@@ -1,0 +1,259 @@
+import React from 'react';
+import { HologramRingStyle } from '../../types';
+import { GoldCrownBadge } from './GoldCrownBadge';
+
+export interface HolographicFrameProps {
+  children: React.ReactNode;
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  style?: HologramRingStyle | string;
+  showCrownBadge?: boolean;
+  className?: string;
+  hasGlow?: boolean;
+}
+
+const sizeClasses = {
+  xs: { 
+    container: 'w-6 h-6', 
+    inner: 'w-5 h-5', 
+    border: 'p-[1.5px]',
+    crownSize: 10,
+    crownOffset: '-top-1 -right-1',
+    sparkleSize: 'w-1 h-1'
+  },
+  sm: { 
+    container: 'w-8 h-8', 
+    inner: 'w-7 h-7', 
+    border: 'p-[2px]',
+    crownSize: 12,
+    crownOffset: '-top-1.5 -right-1',
+    sparkleSize: 'w-1.5 h-1.5'
+  },
+  md: { 
+    container: 'w-11 h-11', 
+    inner: 'w-9 h-9', 
+    border: 'p-[2.5px]',
+    crownSize: 14,
+    crownOffset: '-top-2 -right-1.5',
+    sparkleSize: 'w-2 h-2'
+  },
+  lg: { 
+    container: 'w-16 h-16', 
+    inner: 'w-14 h-14', 
+    border: 'p-[3px]',
+    crownSize: 18,
+    crownOffset: '-top-2.5 -right-2',
+    sparkleSize: 'w-2.5 h-2.5'
+  },
+  xl: { 
+    container: 'w-20 h-20', 
+    inner: 'w-[70px] h-[70px]', 
+    border: 'p-[3.5px]',
+    crownSize: 22,
+    crownOffset: '-top-3 -right-2.5',
+    sparkleSize: 'w-3 h-3'
+  },
+  '2xl': { 
+    container: 'w-24 h-24', 
+    inner: 'w-[84px] h-[84px]', 
+    border: 'p-[4px]',
+    crownSize: 26,
+    crownOffset: '-top-3.5 -right-3',
+    sparkleSize: 'w-3.5 h-3.5'
+  },
+};
+
+export const HolographicFrame: React.FC<HolographicFrameProps> = ({
+  children,
+  size = 'md',
+  style = 'silver_celestial',
+  showCrownBadge = true,
+}) => {
+  const cfg = sizeClasses[size] || sizeClasses.md;
+
+  // Render according to the selected tier
+  switch (style) {
+    // ----------------------------------------------------
+    // TIER 2: SOLAR FLARE HYPER-GOLD (সূর্যের তীব্র গোল্ডেন ও অ্যাম্বার প্লাজমা রশ্মি)
+    // ----------------------------------------------------
+    case 'solar_flare':
+      return (
+        <div className={`relative inline-flex items-center justify-center shrink-0 select-none ${cfg.container}`}>
+          {/* Layer 1: Ambient Solar Plasma Flare Pulse */}
+          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-400 to-orange-600 blur-xs opacity-75 animate-holo-solar-pulse pointer-events-none" />
+
+          {/* Layer 2: Fast Rotating Solar Corona Gradient */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#ff4500,#ffb703,#fff3b0,#fb8500,#ff0054,#ffb703,#ff4500)] animate-spin [animation-duration:3s] pointer-events-none opacity-90" />
+
+          {/* Layer 3: Counter-rotating Flare Highlights */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_180deg,transparent_0deg,#ffffff_70deg,transparent_140deg,#ffb703_220deg,transparent_360deg)] animate-spin [animation-duration:5s] [animation-direction:reverse] pointer-events-none mix-blend-screen opacity-90" />
+
+          {/* Inner Content Avatar Mask */}
+          <div className={`relative z-10 rounded-full bg-neutral-900 overflow-hidden flex items-center justify-center shadow-inner ${cfg.border}`}>
+            <div className={`rounded-full overflow-hidden ${cfg.inner}`}>
+              {children}
+            </div>
+          </div>
+
+          {/* Solar Star Glint */}
+          {(size === 'lg' || size === 'xl' || size === '2xl') && (
+            <div className={`absolute top-0.5 right-0.5 ${cfg.sparkleSize} bg-white rounded-full blur-[0.5px] shadow-[0_0_8px_#fbbf24] animate-ping [animation-duration:2.5s] pointer-events-none z-20`} />
+          )}
+
+          {/* Royal Crown Badge with Amber / Gold glow */}
+          {showCrownBadge && (
+            <div className={`absolute ${cfg.crownOffset} z-30 pointer-events-none transition-transform drop-shadow-[0_2px_8px_rgba(245,158,11,0.8)]`}>
+              <GoldCrownBadge size={cfg.crownSize} />
+            </div>
+          )}
+        </div>
+      );
+
+    // ----------------------------------------------------
+    // TIER 3: COSMIC NEBULA PULSAR (ডিপ ভায়োলেট ও সাইবার সায়ান গ্যালাক্সি পালসেশন)
+    // ----------------------------------------------------
+    case 'cosmic_nebula':
+      return (
+        <div className={`relative inline-flex items-center justify-center shrink-0 select-none ${cfg.container}`}>
+          {/* Layer 1: Deep Violet & Electric Cyan Nebula Glow */}
+          <div className="absolute -inset-0.5 rounded-full bg-gradient-to-r from-violet-600 via-fuchsia-500 to-cyan-400 blur-xs opacity-80 animate-holo-nebula-flow pointer-events-none" />
+
+          {/* Layer 2: Cosmic Multi-Wave Spiral Conic Gradient */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_45deg,#7928ca,#ff0080,#00dfd8,#7928ca,#4338ca,#ff0080,#7928ca)] animate-spin [animation-duration:4s] pointer-events-none" />
+
+          {/* Layer 3: Pulsar Ring Shimmer */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_270deg,transparent_0deg,#a855f7_60deg,#38bdf8_130deg,transparent_200deg,#ffffff_290deg,transparent_360deg)] animate-spin [animation-duration:6s] [animation-direction:reverse] pointer-events-none mix-blend-overlay opacity-90" />
+
+          {/* Inner Content Avatar Mask */}
+          <div className={`relative z-10 rounded-full bg-neutral-950 overflow-hidden flex items-center justify-center shadow-inner ${cfg.border}`}>
+            <div className={`rounded-full overflow-hidden ${cfg.inner}`}>
+              {children}
+            </div>
+          </div>
+
+          {/* Cosmic Galaxy Sparks */}
+          {(size === 'lg' || size === 'xl' || size === '2xl') && (
+            <div className={`absolute bottom-0 left-0 ${cfg.sparkleSize} bg-cyan-300 rounded-full blur-[0.5px] shadow-[0_0_10px_#06b6d4] animate-pulse [animation-duration:1.8s] pointer-events-none z-20`} />
+          )}
+
+          {/* Royal Crown Badge */}
+          {showCrownBadge && (
+            <div className={`absolute ${cfg.crownOffset} z-30 pointer-events-none transition-transform drop-shadow-[0_2px_8px_rgba(168,85,247,0.85)]`}>
+              <GoldCrownBadge size={cfg.crownSize} />
+            </div>
+          )}
+        </div>
+      );
+
+    // ----------------------------------------------------
+    // TIER 4: CYBER MATRIX DRAGON JADE (ড্রাগন জেড পান্না ও নিওন সাইবার গ্রিড রিফ্লেক্স)
+    // ----------------------------------------------------
+    case 'emerald_matrix':
+      return (
+        <div className={`relative inline-flex items-center justify-center shrink-0 select-none ${cfg.container}`}>
+          {/* Layer 1: Jade Green Dragon Aura Pulse */}
+          <div className="absolute -inset-0.5 rounded-full bg-gradient-to-tr from-emerald-500 via-teal-400 to-lime-400 blur-xs opacity-85 animate-holo-emerald-matrix pointer-events-none" />
+
+          {/* Layer 2: Cyber Matrix Laser-Sharp Conic Rotation */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#059669,#10b981,#34d399,#a7f3d0,#065f46,#6ee7b7,#059669)] animate-spin [animation-duration:3.2s] pointer-events-none" />
+
+          {/* Layer 3: High-Tech Emerald Flux Interlacing */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_120deg,transparent_0deg,#ffffff_50deg,#10b981_110deg,transparent_180deg,#6ee7b7_260deg,#ffffff_320deg,transparent_360deg)] animate-spin [animation-duration:4.5s] [animation-direction:reverse] pointer-events-none mix-blend-screen opacity-95" />
+
+          {/* Inner Content Avatar Mask */}
+          <div className={`relative z-10 rounded-full bg-neutral-950 overflow-hidden flex items-center justify-center shadow-inner ${cfg.border}`}>
+            <div className={`rounded-full overflow-hidden ${cfg.inner}`}>
+              {children}
+            </div>
+          </div>
+
+          {/* Jade Matrix Diamond Sparkle */}
+          {(size === 'lg' || size === 'xl' || size === '2xl') && (
+            <div className={`absolute top-0 left-1 ${cfg.sparkleSize} bg-emerald-200 rounded-full blur-[0.5px] shadow-[0_0_10px_#10b981] animate-ping [animation-duration:2.2s] pointer-events-none z-20`} />
+          )}
+
+          {/* Royal Crown Badge */}
+          {showCrownBadge && (
+            <div className={`absolute ${cfg.crownOffset} z-30 pointer-events-none transition-transform drop-shadow-[0_2px_8px_rgba(16,185,129,0.9)]`}>
+              <GoldCrownBadge size={cfg.crownSize} />
+            </div>
+          )}
+        </div>
+      );
+
+    // ----------------------------------------------------
+    // TIER 5: SUPREME DIVINE INFINITY PRISM (সর্বোচ্চ হীরক দ্যুতি, রেইনবো অরোরা ও ইনফিনিট স্পার্কল)
+    // ----------------------------------------------------
+    case 'divine_prism':
+      return (
+        <div className={`relative inline-flex items-center justify-center shrink-0 select-none ${cfg.container}`}>
+          {/* Layer 1: Divine Multiverse Aurora Radiance */}
+          <div className="absolute -inset-1 rounded-full bg-gradient-to-tr from-pink-500 via-purple-500 via-cyan-400 to-yellow-300 blur-xs opacity-90 animate-holo-divine-aurora pointer-events-none" />
+
+          {/* Layer 2: 7-Color Ultra-High Refractive Conic Prism */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#ff007f,#ff7700,#ffd000,#00f0ff,#7000ff,#ff00c8,#ff007f)] animate-spin [animation-duration:2.2s] pointer-events-none" />
+
+          {/* Layer 3: Ultra Fast Counter Rainbow Diamond Flare */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_180deg,#ffffff_0deg,transparent_45deg,#00ffff_90deg,#ff00aa_180deg,#ffff00_270deg,#ffffff_360deg)] animate-spin [animation-duration:3.8s] [animation-direction:reverse] pointer-events-none mix-blend-screen opacity-95" />
+
+          {/* Inner Content Avatar Mask */}
+          <div className={`relative z-10 rounded-full bg-neutral-950 overflow-hidden flex items-center justify-center shadow-inner ${cfg.border}`}>
+            <div className={`rounded-full overflow-hidden ${cfg.inner}`}>
+              {children}
+            </div>
+          </div>
+
+          {/* Orbiting Stardust Prisms */}
+          {(size === 'lg' || size === 'xl' || size === '2xl') && (
+            <>
+              <div className={`absolute top-0 right-1 ${cfg.sparkleSize} bg-white rounded-full blur-[0.5px] shadow-[0_0_12px_#ffffff] animate-ping [animation-duration:1.5s] pointer-events-none z-20`} />
+              <div className={`absolute bottom-0.5 left-1 ${cfg.sparkleSize} bg-pink-300 rounded-full blur-[0.5px] shadow-[0_0_12px_#ec4899] animate-pulse [animation-duration:1.2s] pointer-events-none z-20`} />
+            </>
+          )}
+
+          {/* Royal Crown Badge with Divine Rainbow Reflection */}
+          {showCrownBadge && (
+            <div className={`absolute ${cfg.crownOffset} z-30 pointer-events-none transition-transform drop-shadow-[0_2px_12px_rgba(236,72,153,0.95)] animate-bounce [animation-duration:3s]`}>
+              <GoldCrownBadge size={cfg.crownSize} />
+            </div>
+          )}
+        </div>
+      );
+
+    // ----------------------------------------------------
+    // TIER 1 (DEFAULT): SILVER CELESTIAL HOLOGRAM (ক্লাসিক রূপালী লিকুইড হোলোগ্রাম রিফ্লেকশন)
+    // ----------------------------------------------------
+    case 'silver_celestial':
+    default:
+      return (
+        <div className={`relative inline-flex items-center justify-center shrink-0 select-none ${cfg.container}`}>
+          {/* Layer 1: Ambient Silver-Blue Radial Holographic Halo Glow */}
+          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-cyan-400/40 via-purple-300/30 to-amber-200/40 blur-xs opacity-70 animate-holo-flow pointer-events-none" />
+
+          {/* Layer 2: Primary Rotating Silver Conic Gradient */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,#94a3b8,#e2e8f0,#ffffff,#cbd5e1,#64748b,#cbd5e1,#e2e8f0,#94a3b8)] animate-spin [animation-duration:4s] pointer-events-none opacity-95" />
+
+          {/* Layer 3: Counter-rotating Iridescent Chromatic Dispersion */}
+          <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_180deg,transparent_0deg,rgba(56,189,248,0.7)_60deg,rgba(232,121,249,0.7)_140deg,rgba(253,224,71,0.6)_220deg,transparent_360deg)] animate-spin [animation-duration:6s] [animation-direction:reverse] pointer-events-none mix-blend-overlay opacity-80" />
+
+          {/* Inner Content Avatar Mask */}
+          <div className={`relative z-10 rounded-full bg-white dark:bg-neutral-900 overflow-hidden flex items-center justify-center shadow-inner ${cfg.border}`}>
+            <div className={`rounded-full overflow-hidden ${cfg.inner}`}>
+              {children}
+            </div>
+          </div>
+
+          {/* Floating Starlight Glints */}
+          {(size === 'lg' || size === 'xl' || size === '2xl') && (
+            <div className={`absolute top-0 right-1 ${cfg.sparkleSize} bg-white rounded-full blur-[0.5px] shadow-[0_0_6px_#ffffff] animate-ping [animation-duration:3s] pointer-events-none z-20`} />
+          )}
+
+          {/* Royal Crown Badge */}
+          {showCrownBadge && (
+            <div className={`absolute ${cfg.crownOffset} z-30 pointer-events-none transition-transform drop-shadow-[0_2px_6px_rgba(245,158,11,0.7)]`}>
+              <GoldCrownBadge size={cfg.crownSize} />
+            </div>
+          )}
+        </div>
+      );
+  }
+};

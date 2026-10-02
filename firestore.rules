@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "superadmin" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "super-admin" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "super_admin"
+        ))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin() || isOwner(userId);
+    }
+
+    // Posts Collection
+    match /posts/{postId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+      allow delete: if isSignedIn();
+    }
+
+    // Comments & Replies
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /commentReplies/{replyId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Likes Collection (User-specific deterministic likes)
+    match /likes/{likeId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Follows Collection (User-specific follower relationships)
+    match /follows/{followId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /followRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Stories & Story Views
+    match /stories/{storyId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /storyViews/{viewId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Saved Posts & Collections
+    match /savedPosts/{saveId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    match /collections/{collectionId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (isAdmin() || resource.data.recipientId == request.auth.uid);
+    }
+
+    // Conversations & Messages (Top level and subcollections)
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isSignedIn();
+      }
+    }
+
+    match /messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // WebRTC Signaling Calls
+    match /calls/{callId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Reports & Verification
+    match /reports/{reportId} {
+      allow read: if isAdmin() || isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    match /verificationRequests/{reqId} {
+      allow read: if isAdmin() || isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // Gold Crown Purchase Requests
+    match /goldCrownRequests/{reqId} {
+      allow read: if isAdmin() || isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // Payment Gateway & Pricing Configuration
+    match /paymentSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /countAdjustmentLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Admin Specific Collections
+    match /adminUsers/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /platformSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /moderationActions/{actionId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Shop Products (Creator Marketplace)
+    match /shopProducts/{productId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (isAdmin() || resource.data.sellerUid == request.auth.uid);
+    }
+
+    // Connection testing
+    match /_connection_test/{docId} {
+      allow read, write: if true;
+    }
+
+    // Live Streams & Broadcast Rooms
+    match /live_streams/{roomId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create, update, delete: if isSignedIn();
+      }
+
+      match /reactions/{reactionId} {
+        allow read: if true;
+        allow create, update, delete: if isSignedIn();
+      }
+
+      match /viewers/{viewerId} {
+        allow read: if true;
+        allow create, update, delete: if isSignedIn();
+      }
+    }
+
+    // Notes collection
+    match /notes/{noteId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn();
+    }
+
+    // Default deny for unhandled paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

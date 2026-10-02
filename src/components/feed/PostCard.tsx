@@ -1,0 +1,404 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Heart, MessageCircle, Send, Bookmark, MoreHorizontal, MapPin, Eye, Star, Lock, MessageSquareOff } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Post } from '../../types';
+import { Avatar } from '../common/Avatar';
+import { VerifiedBadge } from '../common/VerifiedBadge';
+import { GoldCrownBadge } from '../common/GoldCrownBadge';
+import { OwnerBadge } from '../common/OwnerBadge';
+import { useAuth } from '../../context/AuthContext';
+import { db } from '../../firebase/config';
+import { doc, onSnapshot } from 'firebase/firestore';
+
+const FILTER_CLASSES: Record<string, string> = {
+  'Normal': 'filter-none',
+  'Clarendon': 'contrast-125 saturate-125 brightness-105',
+  'Juno': 'contrast-115 saturate-140 hue-rotate-5',
+  'Ludwig': 'contrast-105 brightness-110 saturate-90',
+  'Valencia': 'sepia-[0.25] contrast-110 brightness-105',
+  'Noir': 'grayscale contrast-135 brightness-95',
+  'Sepia': 'sepia contrast-115',
+  'Warm': 'sepia-[0.35] saturate-130 hue-rotate-[-10deg]',
+  'Cyber': 'contrast-130 saturate-150 hue-rotate-30',
+};
+
+interface PostCardProps {
+  post: Post;
+  onOpenComments: (post: Post) => void;
+  onOpenShare: (post: Post) => void;
+  onOpenOptions: (post: Post) => void;
+  onViewProfile: (userId: string) => void;
+  onLikeToggle?: (postId: string, isLiked: boolean) => void;
+  onTagClick?: (tag: string) => void;
+}
+
+export const PostCard: React.FC<PostCardProps> = ({
+  post,
+  onOpenComments,
+  onOpenShare,
+  onOpenOptions,
+  onViewProfile,
+  onLikeToggle,
+  onTagClick,
+}) => {
+  const { currentUser, savedPostIds, toggleSavePost, followingIds, toggleFollow, allAccounts, likedPostIds, toggleLikePost } = useAuth();
+  
+  // Real-time listener for the individual post document
+  const [livePost, setLivePost] = useState<Post>(post);
+
+  useEffect(() => {
+    setLivePost(post);
+  }, [post]);
+
+  useEffect(() => {
+    if (!post?.id) return;
+    try {
+      const postRef = doc(db, 'posts', post.id);
+      const unsub = onSnapshot(postRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          setLivePost(prev => ({
+            ...prev,
+            ...data,
+            id: docSnap.id,
+            likesCount: Math.max(0, data.likesCount ?? prev.likesCount ?? 0),
+            commentsCount: Math.max(0, data.commentsCount ?? prev.commentsCount ?? 0),
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || prev.createdAt),
+          } as Post));
+        }
+      }, (err) => {
+        console.warn('PostCard individual doc snapshot listener note:', err);
+      });
+
+      return () => unsub();
+    } catch (e) {
+      console.warn('PostCard onSnapshot setup note:', e);
+    }
+  }, [post?.id]);
+
+  // Deterministic server-authoritative liked status
+  const isLiked = likedPostIds.includes(livePost.id);
+  const likesCount = Math.max(0, livePost.likesCount || 0);
+  const commentsCount = Math.max(0, livePost.commentsCount || 0);
+  const viewsCount = (livePost as any).viewsCount || Math.max(1, likesCount);
+  const [showHeartBurst, setShowHeartBurst] = useState<boolean>(false);
+  const isSaved = savedPostIds.includes(livePost.id);
+  const isFollowingAuthor = followingIds.includes(livePost.authorId);
+  const isOwnPost = currentUser?.uid === livePost.authorId;
+
+  // Resolve live author details from allAccounts if updated
+  const liveAuthor = allAccounts.find(a => a.uid === livePost.authorId);
+  const displayAuthorPhoto = liveAuthor?.photoURL || livePost.authorPhotoURL;
+  const displayAuthorUsername = liveAuthor?.username || livePost.authorUsername;
+  const displayAuthorIsVerified = liveAuthor?.isVerified ?? livePost.authorIsVerified;
+  const displayAuthorHasGoldCrown = liveAuthor?.hasGoldCrown ?? livePost.authorHasGoldCrown;
+
+  const lastTapRef = useRef<number>(0);
+
+  const handleLikeClick = async () => {
+    if (!currentUser) return;
+    const targetState = !isLiked;
+    if (targetState) {
+      setShowHeartBurst(true);
+      setTimeout(() => setShowHeartBurst(false), 900);
+    }
+    if (onLikeToggle) onLikeToggle(livePost.id, targetState);
+    try {
+      await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
+    } catch (err) {
+      console.warn('Like toggle failed:', err);
+    }
+  };
+
+  const handleDoubleTap = async (e: React.MouseEvent) => {
+    const now = Date.now();
+    const DOUBLE_TAP_DELAY = 300;
+    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+      setShowHeartBurst(true);
+      setTimeout(() => setShowHeartBurst(false), 900);
+      if (!isLiked) {
+        if (onLikeToggle) onLikeToggle(livePost.id, true);
+        try {
+          await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
+        } catch (err) {
+          console.warn('Double tap like failed:', err);
+        }
+      }
+    }
+    lastTapRef.current = now;
+  };
+
+  // Format caption with clickable hashtags and mentions
+  const renderFormattedCaption = (text?: string) => {
+    if (!text) return null;
+    const words = (text || '').split(/(\s+)/);
+    return words.map((word, idx) => {
+      if (word && word.startsWith('#') && word.length > 1) {
+        return (
+          <span
+            key={`hashtag-${idx}-${word}`}
+            onClick={() => onTagClick && onTagClick(word.slice(1))}
+            className="text-sky-600 dark:text-sky-400 font-medium cursor-pointer hover:underline"
+          >
+            {word}
+          </span>
+        );
+      }
+      if (word && word.startsWith('@') && word.length > 1) {
+        return (
+          <span
+            key={`mention-${idx}-${word}`}
+            className="text-sky-600 dark:text-sky-400 font-medium cursor-pointer hover:underline"
+          >
+            {word}
+          </span>
+        );
+      }
+      return <React.Fragment key={`text-${idx}`}>{word}</React.Fragment>;
+    });
+  };
+
+  // Format time ago
+  const formatTimeAgo = (dateInput: any) => {
+    if (!dateInput) return 'Just now';
+    const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
+    const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+    if (seconds < 60) return 'Just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  };
+
+  // Aspect ratio classes
+  const aspectClass =
+    livePost.aspectRatio === '4:5'
+      ? 'aspect-[4/5]'
+      : livePost.aspectRatio === '16:9'
+      ? 'aspect-[16/9]'
+      : 'aspect-square';
+
+  return (
+    <article id={`post-card-${livePost.id}`} className="w-full border-b border-neutral-100 dark:border-neutral-900 pb-3 bg-white dark:bg-black select-none">
+      {/* 1. Post Header */}
+      <div className="w-full px-3 py-2.5 flex items-center justify-between">
+        <div
+          onClick={() => onViewProfile(livePost.authorId)}
+          className="flex items-center space-x-2.5 cursor-pointer flex-1 min-w-0"
+        >
+          <Avatar
+            src={displayAuthorPhoto}
+            alt={displayAuthorUsername}
+            size="sm"
+            hasGoldCrown={displayAuthorHasGoldCrown}
+          />
+          <div className="flex flex-col min-w-0">
+            <div className="flex items-center space-x-1">
+              <span className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
+                {displayAuthorUsername}
+              </span>
+              {displayAuthorIsVerified && <VerifiedBadge size={13} />}
+              {displayAuthorHasGoldCrown && <GoldCrownBadge size={14} />}
+              <OwnerBadge user={liveAuthor} size="xs" />
+              {!isOwnPost && !isFollowingAuthor && (
+                <>
+                  <span className="text-neutral-400 text-xs">•</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFollow(livePost.authorId);
+                    }}
+                    className="text-xs font-semibold text-sky-500 hover:text-sky-600 active:opacity-75"
+                  >
+                    Follow
+                  </button>
+                </>
+              )}
+            </div>
+            {livePost.location && (
+              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate flex items-center">
+                <MapPin size={9} className="mr-0.5 inline shrink-0" />
+                {livePost.location}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Right side: Audience Badge & More Options */}
+        <div className="flex items-center space-x-1.5">
+          {livePost.audience === 'close_friends' && (
+            <div className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-[10px] flex items-center space-x-1">
+              <Star size={10} className="fill-emerald-500 text-emerald-500" />
+              <span>Close Friends</span>
+            </div>
+          )}
+
+          {livePost.audience === 'private' && (
+            <div className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-extrabold text-[10px] flex items-center space-x-1">
+              <Lock size={10} className="text-amber-500" />
+              <span>Private</span>
+            </div>
+          )}
+
+          <button
+            onClick={() => onOpenOptions(livePost)}
+            className="p-1 rounded-full text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90"
+            aria-label="Post Options"
+          >
+            <MoreHorizontal size={20} />
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Photo Content with Double-Tap Heart Animation */}
+      <div
+        onClick={handleDoubleTap}
+        className={`w-full relative overflow-hidden bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center cursor-pointer ${aspectClass}`}
+      >
+        <img
+          src={livePost.imageUrl}
+          alt={livePost.caption || 'AiS SYMON post'}
+          className={`w-full h-full object-cover select-none pointer-events-none ${livePost.filter ? (FILTER_CLASSES[livePost.filter] || '') : ''}`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+
+        {/* Double-tap bursting heart */}
+        <AnimatePresence>
+          {showHeartBurst && (
+            <motion.div
+              initial={{ scale: 0, opacity: 0 }}
+              animate={{ scale: [0, 1.2, 1], opacity: [0, 1, 0.9] }}
+              exit={{ scale: 1.3, opacity: 0 }}
+              transition={{ duration: 0.5, ease: 'easeOut' }}
+              className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
+            >
+              <Heart
+                size={96}
+                className="fill-rose-500 text-rose-500 filter drop-shadow-[0_4px_16px_rgba(244,63,94,0.6)]"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* 3. Action Buttons Row */}
+      <div className="w-full px-3 pt-2.5 pb-1 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-4">
+          {/* Like */}
+          <button
+            onClick={handleLikeClick}
+            className="active:scale-80 transition-transform p-0.5"
+            aria-label="Like Post"
+          >
+            <Heart
+              size={24}
+              className={`transition-colors ${
+                isLiked
+                  ? 'fill-rose-500 text-rose-500 stroke-rose-500'
+                  : 'stroke-[1.8] hover:text-neutral-600'
+              }`}
+            />
+          </button>
+
+          {/* Comment */}
+          {!livePost.hideComments ? (
+            <button
+              onClick={() => onOpenComments(livePost)}
+              className="active:scale-80 transition-transform p-0.5"
+              aria-label="Comment"
+            >
+              <MessageCircle size={24} className="stroke-[1.8] -rotate-6 hover:text-neutral-600" />
+            </button>
+          ) : (
+            <span title="Comments are turned off" className="p-0.5 text-neutral-400 dark:text-neutral-600 cursor-not-allowed">
+              <MessageSquareOff size={22} className="stroke-[1.5]" />
+            </span>
+          )}
+
+          {/* Share */}
+          {livePost.allowSharing !== false && (
+            <button
+              onClick={() => onOpenShare(livePost)}
+              className="active:scale-80 transition-transform p-0.5"
+              aria-label="Share"
+            >
+              <Send size={22} className="stroke-[1.8] -rotate-12 hover:text-neutral-600" />
+            </button>
+          )}
+        </div>
+
+        {/* Save / Bookmark */}
+        <button
+          onClick={() => toggleSavePost(livePost.id)}
+          className="active:scale-80 transition-transform p-0.5"
+          aria-label="Save Post"
+        >
+          <Bookmark
+            size={24}
+            className={`transition-colors ${
+              isSaved
+                ? 'fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white stroke-[2]'
+                : 'stroke-[1.8] hover:text-neutral-600'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* 4. Likes & Views Count Row */}
+      <div className="w-full px-3 pt-1 flex items-center justify-between">
+        <span className="font-bold text-xs text-neutral-900 dark:text-neutral-100">
+          {livePost.hideLikesCount && !isOwnPost
+            ? (likesCount > 0 ? 'Liked by others' : 'Be the first to like')
+            : `${likesCount.toLocaleString()} likes`}
+        </span>
+
+        {/* Views indicator */}
+        <div className="flex items-center space-x-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+          <span className="flex items-center space-x-1">
+            <Eye size={12} className="text-neutral-400 dark:text-neutral-500" />
+            <span className="font-medium">{viewsCount.toLocaleString()} views</span>
+          </span>
+        </div>
+      </div>
+
+      {/* 5. Caption & Tags */}
+      {livePost.caption && (
+        <div className="w-full px-3 pt-1 text-xs text-neutral-900 dark:text-neutral-100 leading-snug">
+          <span
+            onClick={() => onViewProfile(livePost.authorId)}
+            className="font-bold mr-1.5 cursor-pointer hover:underline"
+          >
+            {displayAuthorUsername}
+          </span>
+          <span>{renderFormattedCaption(livePost.caption)}</span>
+        </div>
+      )}
+
+      {/* 6. View Comments link */}
+      <div className="w-full px-3 pt-1">
+        {livePost.hideComments ? (
+          <span className="text-[11px] text-neutral-400 italic">
+            Comments are turned off for this post
+          </span>
+        ) : (
+          <button
+            onClick={() => onOpenComments(livePost)}
+            className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+          >
+            {commentsCount > 0 ? `View all ${commentsCount} comments` : 'Add a comment...'}
+          </button>
+        )}
+      </div>
+
+      {/* 7. Timestamp */}
+      <div className="w-full px-3 pt-0.5">
+        <time className="text-[10px] tracking-wider uppercase text-neutral-400 dark:text-neutral-500 font-medium">
+          {formatTimeAgo(livePost.createdAt)}
+        </time>
+      </div>
+    </article>
+  );
+};

@@ -1,0 +1,1672 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { 
+  UserProfile, 
+  Post, 
+  Story, 
+  Comment,
+  AdminRole, 
+  AdminUser, 
+  AuditLog, 
+  ReportItem, 
+  VerificationRequest, 
+  ModerationAction, 
+  AutoFollowConfig, 
+  PlatformSettings, 
+  AnnouncementItem,
+  CountAdjustmentLog,
+  PaymentGatewaySettings,
+  GoldCrownPurchaseRequest,
+  HologramRingStyle
+} from '../types';
+import { 
+  INITIAL_ADMIN_USERS, 
+  INITIAL_AUDIT_LOGS, 
+  INITIAL_REPORTS, 
+  INITIAL_VERIFICATION_REQUESTS, 
+  INITIAL_MODERATION_ACTIONS, 
+  INITIAL_AUTO_FOLLOW_CONFIG, 
+  INITIAL_PLATFORM_SETTINGS, 
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_PAYMENT_GATEWAY_SETTINGS,
+  INITIAL_GOLD_CROWN_REQUESTS
+} from '../data/adminSeedData';
+import { useAuth } from './AuthContext';
+import { db } from '../firebase/config';
+import { doc, updateDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp } from 'firebase/firestore';
+
+interface AdminContextType {
+  // Navigation & Auth
+  isAdminOpen: boolean;
+  isAdminPanelOpen: boolean;
+  openAdminPanel: (initialRoute?: string) => void;
+  closeAdminPanel: () => void;
+  currentAdminRoute: string;
+  setCurrentAdminRoute: (route: string) => void;
+  isAdminAuthenticated: boolean;
+  authenticateAdmin: (passcode: string) => boolean;
+  deauthenticateAdmin: () => void;
+  lockAdminSession: () => void;
+  activeAdminRole: AdminRole;
+
+  // Platform Entities
+  users: UserProfile[];
+  posts: Post[];
+  stories: Story[];
+  comments: Comment[];
+  reports: ReportItem[];
+  verificationRequests: VerificationRequest[];
+  auditLogs: AuditLog[];
+  moderationActions: ModerationAction[];
+  autoFollowConfig: AutoFollowConfig;
+  platformSettings: PlatformSettings;
+  announcements: AnnouncementItem[];
+  adminUsers: AdminUser[];
+  countAdjustmentLogs: CountAdjustmentLog[];
+
+  // User Management
+  toggleUserGoldCrown: (targetUid: string, active: boolean, reason?: string, ringStyle?: HologramRingStyle) => Promise<void>;
+  setUserHologramRing: (targetUid: string, ringStyle: HologramRingStyle, reason?: string) => Promise<void>;
+  toggleUserVerification: (targetUid: string, verified: boolean, reason?: string) => Promise<void>;
+  updateUserStatus: (targetUid: string, status: 'active' | 'restricted' | 'suspended' | 'banned', reason: string, durationDays?: number) => Promise<void>;
+  banUser: (targetUid: string, reason?: string) => Promise<void>;
+  unbanUser: (targetUid: string, reason?: string) => Promise<void>;
+  deleteUserPermanently: (targetUid: string, reason?: string) => Promise<void>;
+  updateUserRole: (targetUid: string, role: 'admin' | 'user', reason?: string) => Promise<void>;
+  warnUser: (targetUid: string, reason: string, severity?: 'low' | 'medium' | 'high' | 'critical') => Promise<void>;
+  adjustUserCount: (targetUid: string, field: 'followersCount' | 'followingCount' | 'postsCount' | 'totalLikesCount', newValue: number, reason: string) => Promise<void>;
+  batchAdjustMetrics: (targetUid: string, metrics: { followersCount?: number; followingCount?: number; postsCount?: number; totalLikesCount?: number; customFollowersDisplay?: string; customFollowingDisplay?: string; customLikesDisplay?: string; customPostsDisplay?: string }, reason?: string) => Promise<void>;
+
+  // Gold Crown Management
+  getGoldCrownUsers: () => UserProfile[];
+  goldCrownRequests: GoldCrownPurchaseRequest[];
+  submitGoldCrownPurchase: (request: Omit<GoldCrownPurchaseRequest, 'id' | 'createdAt' | 'status'>) => Promise<string>;
+  approveGoldCrownRequest: (requestId: string, adminNote?: string) => Promise<void>;
+  rejectGoldCrownRequest: (requestId: string, reason: string) => Promise<void>;
+
+  // Payment & Billing Settings
+  paymentSettings: PaymentGatewaySettings;
+  updatePaymentSettings: (settings: Partial<PaymentGatewaySettings>) => Promise<void>;
+
+  // Auto Follow & Follow Lock Management
+  updateAutoFollowConfig: (config: Partial<AutoFollowConfig>) => Promise<void>;
+  toggleAdminInAutoFollow: (adminUid: string, active: boolean) => Promise<void>;
+  toggleFollowLockUser: (targetUid: string, locked: boolean) => Promise<void>;
+  isUserFollowLocked: (targetUid: string) => boolean;
+  applyAutoFollowToAllExistingUsers: () => Promise<number>;
+  saveAllAdminChanges: () => Promise<void>;
+
+  // Content Management
+  addPost: (newPost: Post) => Promise<void>;
+  updatePostMetrics: (postId: string, metrics: { likesCount?: number; commentsCount?: number }) => Promise<void>;
+  deletePost: (postId: string, reason: string) => Promise<void>;
+  restorePost: (postId: string) => Promise<void>;
+  toggleFeaturedPost: (postId: string) => Promise<void>;
+  deleteStory: (storyId: string, reason: string) => Promise<void>;
+  deleteComment: (commentId: string, reason: string) => Promise<void>;
+
+  // Reports Management
+  submitReport: (report: Omit<ReportItem, 'id' | 'createdAt' | 'status'>) => Promise<string>;
+  resolveReport: (reportId: string, resolutionAction: string, note?: string) => Promise<void>;
+  dismissReport: (reportId: string, reason?: string) => Promise<void>;
+
+  // Verification Management
+  reviewVerificationRequest: (requestId: string, approved: boolean, reason?: string) => Promise<void>;
+
+  // Settings & Announcements
+  updatePlatformSettings: (settings: Partial<PlatformSettings>) => Promise<void>;
+  createAnnouncement: (announcement: Omit<AnnouncementItem, 'id' | 'createdAt' | 'createdBy'>) => Promise<void>;
+  toggleAnnouncement: (id: string, active: boolean) => Promise<void>;
+  deleteAnnouncement: (id: string) => Promise<void>;
+
+  // Admin Management
+  addAdminUser: (userId: string, role: AdminRole, permissions: string[]) => Promise<void>;
+  removeAdminUser: (adminDocId: string) => Promise<void>;
+  updateAdminRole: (adminDocId: string, role: AdminRole, permissions: string[]) => Promise<void>;
+
+  // Search & Filter Helpers
+  getStats: () => {
+    totalUsers: number;
+    activeUsers: number;
+    suspendedUsers: number;
+    bannedUsers: number;
+    goldCrownUsers: number;
+    verifiedUsers: number;
+    totalPosts: number;
+    totalStories: number;
+    totalLikes: number;
+    totalComments: number;
+    pendingReports: number;
+    pendingVerifications: number;
+    pendingGoldCrownRequests: number;
+    totalAuditLogs: number;
+  };
+}
+
+const AdminContext = createContext<AdminContextType | undefined>(undefined);
+
+export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser, allAccounts, updateUserProfile, updateAnyUserProfile, removeAccountByAdmin } = useAuth();
+
+  // Admin routing & authentication state
+  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
+  const [currentAdminRoute, setCurrentAdminRoute] = useState<string>('/admin/dashboard');
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(true); // Default enabled for admin user
+  const [activeAdminRole, setActiveAdminRole] = useState<AdminRole>('super_admin');
+
+  // Platform Entities State with local storage persistence
+  const [users, setUsers] = useState<UserProfile[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_users');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  const [posts, setPosts] = useState<Post[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_posts');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  const [stories, setStories] = useState<Story[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_stories');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  const [comments, setComments] = useState<Comment[]>([]);
+
+  const [reports, setReports] = useState<ReportItem[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_reports');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_REPORTS;
+  });
+
+  const [verificationRequests, setVerificationRequests] = useState<VerificationRequest[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_verifications');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_VERIFICATION_REQUESTS;
+  });
+
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_audit_logs');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_AUDIT_LOGS;
+  });
+
+  const [moderationActions, setModerationActions] = useState<ModerationAction[]>(INITIAL_MODERATION_ACTIONS);
+
+  const [autoFollowConfig, setAutoFollowConfig] = useState<AutoFollowConfig>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_auto_follow');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_AUTO_FOLLOW_CONFIG;
+  });
+
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_platform_settings');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_PLATFORM_SETTINGS;
+  });
+
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_announcements');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_ANNOUNCEMENTS;
+  });
+
+  const [paymentSettings, setPaymentSettings] = useState<PaymentGatewaySettings>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_payment_settings');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_PAYMENT_GATEWAY_SETTINGS;
+  });
+
+  const [goldCrownRequests, setGoldCrownRequests] = useState<GoldCrownPurchaseRequest[]>(() => {
+    try {
+      const stored = localStorage.getItem('aissymon_admin_gold_crown_requests');
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    return INITIAL_GOLD_CROWN_REQUESTS;
+  });
+
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>(INITIAL_ADMIN_USERS);
+  const [countAdjustmentLogs, setCountAdjustmentLogs] = useState<CountAdjustmentLog[]>([]);
+
+  // Automatically keep AdminContext users merged with AuthContext allAccounts
+  useEffect(() => {
+    if (allAccounts && allAccounts.length > 0) {
+      setUsers(prev => {
+        const map = new Map<string, UserProfile>();
+        prev.forEach(u => map.set(u.uid, u));
+        allAccounts.forEach(u => {
+          const existing = map.get(u.uid);
+          map.set(u.uid, { ...existing, ...u });
+        });
+        const merged = Array.from(map.values());
+        try {
+          localStorage.setItem('aissymon_admin_users', JSON.stringify(merged));
+        } catch (e) {}
+        return merged;
+      });
+    }
+  }, [allAccounts]);
+
+  // Live Firestore Synchronization for Users and Content
+  useEffect(() => {
+    try {
+      const usersColRef = collection(db, 'users');
+      const unsubUsers = onSnapshot(usersColRef, (snapshot) => {
+        if (!snapshot.empty) {
+          const liveUsersMap = new Map<string, UserProfile>();
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const uid = data?.uid || docSnap.id;
+            if (uid) {
+              liveUsersMap.set(uid, { uid, ...data } as UserProfile);
+            }
+          });
+
+          setUsers(prev => {
+            const map = new Map<string, UserProfile>();
+            prev.forEach(u => map.set(u.uid, u));
+            liveUsersMap.forEach((u, uid) => {
+              const existing = map.get(uid);
+              map.set(uid, { ...existing, ...u });
+            });
+            const merged = Array.from(map.values());
+            try {
+              localStorage.setItem('aissymon_admin_users', JSON.stringify(merged));
+            } catch (e) {}
+            return merged;
+          });
+        }
+      }, (err) => {
+        console.warn('Admin users live sync note:', err.message);
+      });
+
+      // Verification requests live listener
+      const verifColRef = collection(db, 'verificationRequests');
+      const unsubVerif = onSnapshot(verifColRef, (snapshot) => {
+        if (!snapshot.empty) {
+          const liveVerifs: VerificationRequest[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data() as VerificationRequest;
+            if (data && data.id) liveVerifs.push(data);
+          });
+          setVerificationRequests((prev) => {
+            const map = new Map<string, VerificationRequest>();
+            prev.forEach(v => map.set(v.id, v));
+            liveVerifs.forEach(v => map.set(v.id, v));
+            return Array.from(map.values());
+          });
+        }
+      }, (err) => {
+        console.warn('Admin verifications sync note:', err.message);
+      });
+
+      // Announcements live listener
+      const annColRef = collection(db, 'announcements');
+      const unsubAnn = onSnapshot(annColRef, (snapshot) => {
+        if (!snapshot.empty) {
+          const liveAnns: AnnouncementItem[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data() as AnnouncementItem;
+            if (data && data.id) liveAnns.push(data);
+          });
+          setAnnouncements((prev) => {
+            const map = new Map<string, AnnouncementItem>();
+            prev.forEach(a => map.set(a.id, a));
+            liveAnns.forEach(a => map.set(a.id, a));
+            return Array.from(map.values());
+          });
+        }
+      }, (err) => {
+        console.warn('Admin announcements sync note:', err.message);
+      });
+
+      return () => {
+        unsubUsers();
+        unsubVerif();
+        unsubAnn();
+      };
+    } catch (e) {
+      console.warn('Admin Firestore real-time listeners initialization error:', e);
+    }
+  }, []);
+
+  // Sync users state across context and storage
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_users', JSON.stringify(users));
+  }, [users]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_posts', JSON.stringify(posts));
+  }, [posts]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_reports', JSON.stringify(reports));
+  }, [reports]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_audit_logs', JSON.stringify(auditLogs));
+  }, [auditLogs]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify(autoFollowConfig));
+  }, [autoFollowConfig]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_platform_settings', JSON.stringify(platformSettings));
+  }, [platformSettings]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_announcements', JSON.stringify(announcements));
+  }, [announcements]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_payment_settings', JSON.stringify(paymentSettings));
+  }, [paymentSettings]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_gold_crown_requests', JSON.stringify(goldCrownRequests));
+  }, [goldCrownRequests]);
+
+  // Helper to record an immutable Audit Log
+  const recordAuditLog = (
+    action: string,
+    targetType: AuditLog['targetType'],
+    targetId?: string,
+    targetName?: string,
+    reason?: string,
+    previousState?: any,
+    newState?: any
+  ) => {
+    const newLog: AuditLog = {
+      id: `log_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      adminId: currentUser?.uid || 'unknown_admin',
+      adminUsername: currentUser?.username || 'admin',
+      adminRole: activeAdminRole,
+      action,
+      targetType,
+      targetId,
+      targetName,
+      reason: reason || 'Admin operation executed',
+      previousState,
+      newState,
+      timestamp: new Date(),
+    };
+    setAuditLogs(prev => [newLog, ...prev]);
+
+    // Async write to Firestore collection "adminAuditLogs"
+    try {
+      const logRef = doc(db, 'adminAuditLogs', newLog.id);
+      setDoc(logRef, {
+        ...newLog,
+        timestamp: serverTimestamp(),
+      }).catch(err => console.warn('Firestore Audit Log sync deferred:', err));
+    } catch (e) {
+      console.warn('Audit log write error:', e);
+    }
+  };
+
+  // Open & Close Admin Panel with strict role authentication
+  const openAdminPanel = (initialRoute: string = '/admin/dashboard') => {
+    const role = currentUser?.role?.toLowerCase()?.trim() || '';
+    const isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
+    if (!isAuthorized) {
+      console.warn('Security Alert: Unauthorized access attempt to Admin Suite blocked. Only verified database admins can access.');
+      return;
+    }
+    setCurrentAdminRoute(initialRoute);
+    setIsAdminAuthenticated(true);
+    setIsAdminOpen(true);
+  };
+
+  const closeAdminPanel = () => {
+    setIsAdminOpen(false);
+  };
+
+  // Strict Admin Verification (Strictly tied to user database role)
+  const authenticateAdmin = (_passcode?: string): boolean => {
+    const role = currentUser?.role?.toLowerCase()?.trim() || '';
+    const isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
+    if (isAuthorized) {
+      setIsAdminAuthenticated(true);
+      return true;
+    }
+    setIsAdminAuthenticated(false);
+    return false;
+  };
+
+  const deauthenticateAdmin = () => {
+    setIsAdminAuthenticated(false);
+  };
+
+  // 1. User Management Actions
+  const toggleUserGoldCrown = async (targetUid: string, active: boolean, reason?: string, ringStyle?: HologramRingStyle) => {
+    const targetUser = users.find(u => u.uid === targetUid) || allAccounts.find(u => u.uid === targetUid);
+    const prevVal = targetUser?.hasGoldCrown || false;
+    const assignedStyle = ringStyle || targetUser?.hologramRingStyle || 'silver_celestial';
+
+    setUsers(prev => {
+      const exists = prev.some(u => u.uid === targetUid);
+      if (exists) {
+        return prev.map(u => (u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: active, 
+          hologramRingStyle: active ? assignedStyle : u.hologramRingStyle 
+        } : u));
+      } else if (targetUser) {
+        return [...prev, { ...targetUser, hasGoldCrown: active, hologramRingStyle: active ? assignedStyle : targetUser.hologramRingStyle }];
+      }
+      return prev;
+    });
+
+    // Synchronize to AuthContext so all live views (Profile, Explore, Search, Feed) update instantly
+    await updateAnyUserProfile(targetUid, { 
+      hasGoldCrown: active, 
+      ...(active ? { hologramRingStyle: assignedStyle } : {}) 
+    });
+
+    // Directly persist to local storage for instantaneous offline & reload persistence
+    try {
+      const regAccountsRaw = localStorage.getItem('aissymon_registered_accounts');
+      if (regAccountsRaw) {
+        const regAccounts = JSON.parse(regAccountsRaw) as UserProfile[];
+        const updated = regAccounts.map(u => u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: active, 
+          ...(active ? { hologramRingStyle: assignedStyle } : {}) 
+        } : u);
+        localStorage.setItem('aissymon_registered_accounts', JSON.stringify(updated));
+      }
+      const activeProfRaw = localStorage.getItem('aissymon_active_profile');
+      if (activeProfRaw) {
+        const activeProf = JSON.parse(activeProfRaw) as UserProfile;
+        if (activeProf.uid === targetUid) {
+          localStorage.setItem('aissymon_active_profile', JSON.stringify({ 
+            ...activeProf, 
+            hasGoldCrown: active, 
+            ...(active ? { hologramRingStyle: assignedStyle } : {}) 
+          }));
+        }
+      }
+      const adminUsersRaw = localStorage.getItem('aissymon_admin_users');
+      if (adminUsersRaw) {
+        const adminUsersList = JSON.parse(adminUsersRaw) as UserProfile[];
+        const updated = adminUsersList.map(u => u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: active, 
+          ...(active ? { hologramRingStyle: assignedStyle } : {}) 
+        } : u);
+        localStorage.setItem('aissymon_admin_users', JSON.stringify(updated));
+      }
+    } catch (e) {
+      console.warn('Local storage sync note:', e);
+    }
+
+    recordAuditLog(
+      active ? 'ACTIVATE_GOLD_CROWN' : 'DEACTIVATE_GOLD_CROWN',
+      'user',
+      targetUid,
+      targetUser?.username || targetUid,
+      reason || (active ? `Admin granted Gold Crown privileges (${assignedStyle})` : 'Admin revoked Gold Crown privileges'),
+      { hasGoldCrown: prevVal },
+      { hasGoldCrown: active, hologramRingStyle: assignedStyle }
+    );
+
+    // Sync to Firestore using setDoc with merge: true so it never throws if document is new
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      const updateData: Record<string, any> = { 
+        hasGoldCrown: active,
+        updatedAt: serverTimestamp(),
+      };
+      if (active && assignedStyle) {
+        updateData.hologramRingStyle = assignedStyle;
+      }
+      await setDoc(userRef, updateData, { merge: true });
+    } catch (e) {
+      console.warn('Firestore user update deferred:', e);
+    }
+  };
+
+  const setUserHologramRing = async (targetUid: string, ringStyle: HologramRingStyle, reason?: string) => {
+    const targetUser = users.find(u => u.uid === targetUid) || allAccounts.find(u => u.uid === targetUid);
+    const prevStyle = targetUser?.hologramRingStyle || 'silver_celestial';
+
+    setUsers(prev => {
+      const exists = prev.some(u => u.uid === targetUid);
+      if (exists) {
+        return prev.map(u => (u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: true, 
+          hologramRingStyle: ringStyle 
+        } : u));
+      } else if (targetUser) {
+        return [...prev, { ...targetUser, hasGoldCrown: true, hologramRingStyle: ringStyle }];
+      }
+      return prev;
+    });
+
+    // Synchronize to AuthContext so all live views (Profile, Explore, Search, Feed) update instantly
+    await updateAnyUserProfile(targetUid, { 
+      hasGoldCrown: true, 
+      hologramRingStyle: ringStyle 
+    });
+
+    // Directly persist to local storage for instantaneous offline & reload persistence
+    try {
+      const regAccountsRaw = localStorage.getItem('aissymon_registered_accounts');
+      if (regAccountsRaw) {
+        const regAccounts = JSON.parse(regAccountsRaw) as UserProfile[];
+        const updated = regAccounts.map(u => u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: true, 
+          hologramRingStyle: ringStyle 
+        } : u);
+        localStorage.setItem('aissymon_registered_accounts', JSON.stringify(updated));
+      }
+      const activeProfRaw = localStorage.getItem('aissymon_active_profile');
+      if (activeProfRaw) {
+        const activeProf = JSON.parse(activeProfRaw) as UserProfile;
+        if (activeProf.uid === targetUid) {
+          localStorage.setItem('aissymon_active_profile', JSON.stringify({ 
+            ...activeProf, 
+            hasGoldCrown: true, 
+            hologramRingStyle: ringStyle 
+          }));
+        }
+      }
+      const adminUsersRaw = localStorage.getItem('aissymon_admin_users');
+      if (adminUsersRaw) {
+        const adminUsersList = JSON.parse(adminUsersRaw) as UserProfile[];
+        const updated = adminUsersList.map(u => u.uid === targetUid ? { 
+          ...u, 
+          hasGoldCrown: true, 
+          hologramRingStyle: ringStyle 
+        } : u);
+        localStorage.setItem('aissymon_admin_users', JSON.stringify(updated));
+      }
+    } catch (e) {
+      console.warn('Local storage sync note:', e);
+    }
+
+    recordAuditLog(
+      'UPDATE_HOLOGRAM_RING',
+      'user',
+      targetUid,
+      targetUser?.username || targetUid,
+      reason || `Admin updated hologram ring style to ${ringStyle}`,
+      { hologramRingStyle: prevStyle },
+      { hologramRingStyle: ringStyle, hasGoldCrown: true }
+    );
+
+    // Sync to Firestore using setDoc with merge: true so it never throws if document is new
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await setDoc(userRef, { 
+        hasGoldCrown: true, 
+        hologramRingStyle: ringStyle,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Firestore hologram ring update deferred:', e);
+    }
+  };
+
+  const toggleUserVerification = async (targetUid: string, verified: boolean, reason?: string) => {
+    const targetUser = users.find(u => u.uid === targetUid);
+    const prevVal = targetUser?.isVerified || false;
+
+    setUsers(prev =>
+      prev.map(u => (u.uid === targetUid ? { ...u, isVerified: verified } : u))
+    );
+
+    // Synchronize to AuthContext immediately
+    await updateAnyUserProfile(targetUid, { isVerified: verified });
+
+    // Directly persist to local storage for instantaneous offline & reload persistence
+    try {
+      const regAccountsRaw = localStorage.getItem('aissymon_registered_accounts');
+      if (regAccountsRaw) {
+        const regAccounts = JSON.parse(regAccountsRaw) as UserProfile[];
+        const updated = regAccounts.map(u => u.uid === targetUid ? { ...u, isVerified: verified } : u);
+        localStorage.setItem('aissymon_registered_accounts', JSON.stringify(updated));
+      }
+      const activeProfRaw = localStorage.getItem('aissymon_active_profile');
+      if (activeProfRaw) {
+        const activeProf = JSON.parse(activeProfRaw) as UserProfile;
+        if (activeProf.uid === targetUid) {
+          localStorage.setItem('aissymon_active_profile', JSON.stringify({ ...activeProf, isVerified: verified }));
+        }
+      }
+    } catch (e) {
+      console.warn('Local storage sync note:', e);
+    }
+
+    recordAuditLog(
+      verified ? 'GRANT_VERIFICATION' : 'REVOKE_VERIFICATION',
+      'verification',
+      targetUid,
+      targetUser?.username || targetUid,
+      reason || (verified ? 'Admin granted official verified badge' : 'Admin revoked verified badge'),
+      { isVerified: prevVal },
+      { isVerified: verified }
+    );
+
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await setDoc(userRef, { 
+        isVerified: verified,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn(e);
+    }
+  };
+
+  const updateUserStatus = async (
+    targetUid: string,
+    status: 'active' | 'restricted' | 'suspended' | 'banned',
+    reason: string,
+    durationDays?: number
+  ) => {
+    const targetUser = users.find(u => u.uid === targetUid);
+    const prevStatus = targetUser?.accountStatus || 'active';
+
+    setUsers(prev =>
+      prev.map(u => (u.uid === targetUid ? { ...u, accountStatus: status } : u))
+    );
+
+    const modAction: ModerationAction = {
+      id: `mod_${Date.now()}`,
+      targetId: targetUid,
+      targetType: 'user',
+      targetAuthorUsername: targetUser?.username,
+      actionType: status === 'active' ? 'unban' : status === 'banned' ? 'ban' : status === 'suspended' ? 'suspend' : 'restrict',
+      adminId: currentUser?.uid || 'admin_aissymon_001',
+      adminUsername: currentUser?.username || 'aissymon_official',
+      reason,
+      severity: status === 'banned' ? 'critical' : status === 'suspended' ? 'high' : 'medium',
+      durationDays,
+      createdAt: new Date(),
+    };
+    setModerationActions(prev => [modAction, ...prev]);
+
+    recordAuditLog(
+      `CHANGE_ACCOUNT_STATUS_${status.toUpperCase()}`,
+      'user',
+      targetUid,
+      targetUser?.username || targetUid,
+      reason,
+      { accountStatus: prevStatus },
+      { accountStatus: status, durationDays }
+    );
+
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await updateDoc(userRef, { accountStatus: status });
+    } catch (e) {
+      console.warn(e);
+    }
+  };
+
+  const banUser = async (targetUid: string, reason?: string) => {
+    await updateUserStatus(targetUid, 'banned', reason || 'Direct administrative ban enforced');
+  };
+
+  const unbanUser = async (targetUid: string, reason?: string) => {
+    await updateUserStatus(targetUid, 'active', reason || 'Administrative unban - account restored to active');
+  };
+
+  const deleteUserPermanently = async (targetUid: string, reason?: string) => {
+    const targetUser = users.find(u => u.uid === targetUid) || allAccounts.find(u => u.uid === targetUid);
+    if (!targetUser) return;
+    
+    // Strict protection: Master Admin account cannot be removed or banned
+    if (
+      targetUser.role === 'admin' ||
+      targetUser.uid === 'admin_aissymon_sksaimun' ||
+      targetUser.email?.toLowerCase().trim() === 'sksaimun013@gmail.com' ||
+      targetUid === currentUser?.uid
+    ) {
+      throw new Error('মাস্টার এডমিন একাউন্ট ডিলিট বা ব্যান করা সম্পূর্ণ নিষিদ্ধ।');
+    }
+
+    setUsers(prev => {
+      const filtered = prev.filter(u => u.uid !== targetUid);
+      try {
+        localStorage.setItem('aissymon_admin_users', JSON.stringify(filtered));
+      } catch (e) {}
+      return filtered;
+    });
+
+    try {
+      if (removeAccountByAdmin) {
+        await removeAccountByAdmin(targetUid);
+      }
+    } catch (e) {
+      console.warn('removeAccountByAdmin note:', e);
+    }
+
+    // Delete all posts belonging to this deleted user
+    const userPosts = posts.filter(p => p.authorId === targetUid || p.userId === targetUid);
+    for (const p of userPosts) {
+      try {
+        await deletePost(p.id, 'User account permanently deleted by master admin');
+      } catch (e) {}
+    }
+
+    recordAuditLog(
+      'DELETE_USER_PERMANENTLY',
+      'user',
+      targetUid,
+      targetUser.username || targetUid,
+      reason || 'Permanent account and content removal by master admin',
+      targetUser,
+      null
+    );
+
+    window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+  };
+
+  const updateUserRole = async (targetUid: string, role: 'admin' | 'user', reason?: string) => {
+    if (role === 'admin') {
+      console.warn('Security Policy Violation: Admin role elevation via UI/client is strictly forbidden. Admins must be set manually in Firebase Console.');
+      return;
+    }
+
+    const targetUser = users.find(u => u.uid === targetUid);
+    const prevRole = targetUser?.role || 'user';
+
+    setUsers(prev =>
+      prev.map(u => (u.uid === targetUid ? { ...u, role } : u))
+    );
+
+    setAdminUsers(prev => prev.filter(a => a.userId !== targetUid));
+
+    recordAuditLog(
+      'REVOKE_ADMIN_ACCESS',
+      'user',
+      targetUid,
+      `@${targetUser?.username || targetUid}`,
+      reason || `Updated account role from ${prevRole} to ${role.toUpperCase()}`,
+      { role: prevRole },
+      { role }
+    );
+
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await setDoc(userRef, {
+        role,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+
+      const adminDocRef = doc(db, 'adminUsers', targetUid);
+      await deleteDoc(adminDocRef).catch(() => {});
+    } catch (e) {
+      console.warn('Firestore update role note:', e);
+    }
+  };
+
+  const warnUser = async (
+    targetUid: string,
+    reason: string,
+    severity: 'low' | 'medium' | 'high' | 'critical' = 'low'
+  ) => {
+    const targetUser = users.find(u => u.uid === targetUid);
+    const modAction: ModerationAction = {
+      id: `mod_${Date.now()}`,
+      targetId: targetUid,
+      targetType: 'user',
+      targetAuthorUsername: targetUser?.username,
+      actionType: 'warn',
+      adminId: currentUser?.uid || 'admin_aissymon_001',
+      adminUsername: currentUser?.username || 'aissymon_official',
+      reason,
+      severity,
+      createdAt: new Date(),
+    };
+    setModerationActions(prev => [modAction, ...prev]);
+
+    recordAuditLog(
+      'WARN_USER',
+      'user',
+      targetUid,
+      targetUser?.username || targetUid,
+      reason,
+      null,
+      { warningSeverity: severity }
+    );
+  };
+
+  // Safe Count Adjustment
+  const adjustUserCount = async (
+    targetUid: string,
+    field: 'followersCount' | 'followingCount' | 'postsCount' | 'totalLikesCount',
+    newValue: number,
+    reason: string
+  ) => {
+    const targetUser = users.find(u => u.uid === targetUid);
+    if (!targetUser) return;
+    const beforeValue = targetUser[field] || 0;
+
+    setUsers(prev =>
+      prev.map(u => (u.uid === targetUid ? { ...u, [field]: newValue } : u))
+    );
+
+    const countLog: CountAdjustmentLog = {
+      id: `count_${Date.now()}`,
+      targetUserId: targetUid,
+      targetUsername: targetUser.username,
+      field,
+      beforeValue,
+      newValue,
+      reason,
+      adminId: currentUser?.uid || 'admin_aissymon_001',
+      adminUsername: currentUser?.username || 'aissymon_official',
+      timestamp: new Date(),
+    };
+    setCountAdjustmentLogs(prev => [countLog, ...prev]);
+
+    recordAuditLog(
+      'SAFE_COUNT_ADJUSTMENT',
+      'count_adjustment',
+      targetUid,
+      `${targetUser.username} (${field})`,
+      reason,
+      { [field]: beforeValue },
+      { [field]: newValue }
+    );
+
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await updateDoc(userRef, { [field]: newValue });
+    } catch (e) {
+      console.warn(e);
+    }
+  };
+
+  const batchAdjustMetrics = async (
+    targetUid: string,
+    metrics: { 
+      followersCount?: number; 
+      followingCount?: number; 
+      postsCount?: number; 
+      totalLikesCount?: number;
+      customFollowersDisplay?: string;
+      customFollowingDisplay?: string;
+      customLikesDisplay?: string;
+      customPostsDisplay?: string;
+    },
+    reason: string = 'Administrative Custom Engagement Boost & Re-sync'
+  ) => {
+    const targetUser = users.find(u => u.uid === targetUid) || allAccounts.find(u => u.uid === targetUid);
+    if (!targetUser) return;
+
+    const previousState = {
+      followersCount: targetUser.followersCount || 0,
+      followingCount: targetUser.followingCount || 0,
+      postsCount: targetUser.postsCount || 0,
+      totalLikesCount: targetUser.totalLikesCount || 0,
+    };
+
+    const updatePayload: Record<string, any> = {};
+    if (typeof metrics.followersCount === 'number' && !isNaN(metrics.followersCount)) {
+      updatePayload.followersCount = Math.max(0, metrics.followersCount);
+    }
+    if (typeof metrics.followingCount === 'number' && !isNaN(metrics.followingCount)) {
+      updatePayload.followingCount = Math.max(0, metrics.followingCount);
+    }
+    if (typeof metrics.postsCount === 'number' && !isNaN(metrics.postsCount)) {
+      updatePayload.postsCount = Math.max(0, metrics.postsCount);
+    }
+    if (typeof metrics.totalLikesCount === 'number' && !isNaN(metrics.totalLikesCount)) {
+      updatePayload.totalLikesCount = Math.max(0, metrics.totalLikesCount);
+    }
+    if (metrics.customFollowersDisplay !== undefined) {
+      updatePayload.customFollowersDisplay = metrics.customFollowersDisplay;
+    }
+    if (metrics.customFollowingDisplay !== undefined) {
+      updatePayload.customFollowingDisplay = metrics.customFollowingDisplay;
+    }
+    if (metrics.customLikesDisplay !== undefined) {
+      updatePayload.customLikesDisplay = metrics.customLikesDisplay;
+    }
+    if (metrics.customPostsDisplay !== undefined) {
+      updatePayload.customPostsDisplay = metrics.customPostsDisplay;
+    }
+
+    setUsers(prev => {
+      const updated = prev.map(u => (u.uid === targetUid ? { ...u, ...updatePayload } : u));
+      try {
+        localStorage.setItem('aissymon_admin_users', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    // Record count logs for changed fields
+    Object.entries(updatePayload).forEach(([field, val]) => {
+      if (typeof val === 'number') {
+        const countLog: CountAdjustmentLog = {
+          id: `count_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          targetUserId: targetUid,
+          targetUsername: targetUser.username,
+          field: field as any,
+          beforeValue: (targetUser as any)[field] || 0,
+          newValue: val,
+          reason,
+          adminId: currentUser?.uid || 'admin_aissymon_001',
+          adminUsername: currentUser?.username || 'aissymon_official',
+          timestamp: new Date(),
+        };
+        setCountAdjustmentLogs(prev => [countLog, ...prev]);
+      }
+    });
+
+    recordAuditLog(
+      'BATCH_METRICS_BOOST',
+      'count_adjustment',
+      targetUid,
+      `${targetUser.username} (Batch Boost)`,
+      reason,
+      previousState,
+      updatePayload
+    );
+
+    // Synchronize to AuthContext so all live views (Profile, Explore, Search, Feed) update instantly
+    await updateAnyUserProfile(targetUid, updatePayload);
+
+    try {
+      const userRef = doc(db, 'users', targetUid);
+      await setDoc(userRef, updatePayload, { merge: true });
+    } catch (e) {
+      console.warn('Batch metrics Firestore update warning:', e);
+    }
+  };
+
+  // 2. Gold Crown Helper & Purchase Requests
+  const getGoldCrownUsers = () => {
+    return users.filter(u => u.hasGoldCrown);
+  };
+
+  const submitGoldCrownPurchase = async (
+    requestData: Omit<GoldCrownPurchaseRequest, 'id' | 'createdAt' | 'status'>
+  ): Promise<string> => {
+    const newReq: GoldCrownPurchaseRequest = {
+      ...requestData,
+      id: `gcr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      status: 'pending',
+      createdAt: new Date(),
+    };
+
+    setGoldCrownRequests(prev => [newReq, ...prev]);
+
+    // Record user audit / activity
+    recordAuditLog(
+      'SUBMIT_GOLD_CROWN_PURCHASE',
+      'user',
+      requestData.userId,
+      requestData.username,
+      `Submitted purchase request via ${requestData.method.toUpperCase()} (TrxID: ${requestData.trxId}) for ${requestData.packageName}`,
+      null,
+      newReq
+    );
+
+    return newReq.id;
+  };
+
+  const approveGoldCrownRequest = async (requestId: string, adminNote?: string) => {
+    const req = goldCrownRequests.find(r => r.id === requestId);
+    if (!req) return;
+
+    setGoldCrownRequests(prev =>
+      prev.map(r => (r.id === requestId ? {
+        ...r,
+        status: 'approved',
+        adminNote: adminNote || 'Approved by Admin',
+        reviewedAt: new Date(),
+        reviewedBy: currentUser?.username || 'aissymon_official'
+      } : r))
+    );
+
+    // Grant gold crown to target user
+    await toggleUserGoldCrown(
+      req.userId, 
+      true, 
+      `Approved Gold Crown VIP Payment (TrxID: ${req.trxId}, Method: ${req.method.toUpperCase()})`
+    );
+
+    recordAuditLog(
+      'APPROVE_GOLD_CROWN_PURCHASE',
+      'user',
+      req.userId,
+      req.username,
+      `Approved ${req.packageName} purchase (TrxID: ${req.trxId})`,
+      { status: 'pending' },
+      { status: 'approved', adminNote }
+    );
+  };
+
+  const rejectGoldCrownRequest = async (requestId: string, reason: string) => {
+    const req = goldCrownRequests.find(r => r.id === requestId);
+    if (!req) return;
+
+    setGoldCrownRequests(prev =>
+      prev.map(r => (r.id === requestId ? {
+        ...r,
+        status: 'rejected',
+        adminNote: reason,
+        reviewedAt: new Date(),
+        reviewedBy: currentUser?.username || 'aissymon_official'
+      } : r))
+    );
+
+    recordAuditLog(
+      'REJECT_GOLD_CROWN_PURCHASE',
+      'user',
+      req.userId,
+      req.username,
+      `Rejected ${req.packageName} request (TrxID: ${req.trxId}). Reason: ${reason}`,
+      { status: 'pending' },
+      { status: 'rejected', reason }
+    );
+  };
+
+  const updatePaymentSettings = async (settings: Partial<PaymentGatewaySettings>) => {
+    const prev = paymentSettings;
+    const updated: PaymentGatewaySettings = {
+      ...paymentSettings,
+      ...settings,
+      updatedAt: new Date(),
+      updatedBy: currentUser?.uid || 'admin_aissymon_001',
+    };
+    setPaymentSettings(updated);
+
+    recordAuditLog(
+      'UPDATE_PAYMENT_GATEWAY_SETTINGS',
+      'settings',
+      'payment_gateway',
+      'bKash / Nagad / Rocket Gateway Config',
+      'Updated payment phone numbers, packages and payment instructions',
+      prev,
+      updated
+    );
+  };
+
+  // 3. Automatic Admin Follow & Follow Lock Actions
+  const updateAutoFollowConfig = async (config: Partial<AutoFollowConfig>) => {
+    const prev = autoFollowConfig;
+    const updated = {
+      ...autoFollowConfig,
+      ...config,
+      updatedAt: new Date(),
+      updatedBy: currentUser?.uid || 'admin_aissymon_001',
+    };
+    setAutoFollowConfig(updated);
+    try {
+      localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify(updated));
+      if (updated.followLockedUserIds || updated.adminUserIds) {
+        const lockedList = Array.from(new Set([...(updated.followLockedUserIds || []), ...updated.adminUserIds]));
+        localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(lockedList));
+      }
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+    } catch (e) {
+      console.warn('Storage sync error:', e);
+    }
+
+    recordAuditLog(
+      'UPDATE_AUTO_FOLLOW_CONFIG',
+      'auto_follow',
+      'config_auto_follow',
+      'Platform Auto Follow & Follow Lock Settings',
+      'Updated auto-follow configuration and follow lock targets',
+      prev,
+      updated
+    );
+  };
+
+  const toggleFollowLockUser = async (targetUid: string, locked: boolean) => {
+    const currentLocked = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
+    let newLocked = [...currentLocked];
+    if (locked && !newLocked.includes(targetUid)) {
+      newLocked.push(targetUid);
+    } else if (!locked) {
+      newLocked = newLocked.filter(id => id !== targetUid);
+    }
+    
+    // Ensure admin user IDs are also preserved
+    const newAdminUids = locked
+      ? Array.from(new Set([...autoFollowConfig.adminUserIds, targetUid]))
+      : autoFollowConfig.adminUserIds.filter(id => id !== targetUid);
+
+    await updateAutoFollowConfig({
+      adminUserIds: newAdminUids,
+      followLockedUserIds: newLocked,
+      enabled: true,
+      preventUnfollow: true,
+    });
+
+    setUsers(prev =>
+      prev.map(u => (u.uid === targetUid ? { ...u, isMandatoryFollow: locked } : u))
+    );
+  };
+
+  const isUserFollowLocked = (targetUid: string): boolean => {
+    const lockedList = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
+    return lockedList.includes(targetUid) || targetUid === 'admin_aissymon_001';
+  };
+
+  const toggleAdminInAutoFollow = async (adminUid: string, active: boolean) => {
+    await toggleFollowLockUser(adminUid, active);
+  };
+
+  const applyAutoFollowToAllExistingUsers = async (): Promise<number> => {
+    const targetAdmins = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
+    let count = 0;
+
+    // Update localStorage followings so every user automatically follows locked accounts
+    try {
+      const storedFollowingsRaw = localStorage.getItem('aissymon_user_followings');
+      let followingsMap: Record<string, string[]> = storedFollowingsRaw ? JSON.parse(storedFollowingsRaw) : {};
+      
+      users.forEach(u => {
+        const userFollowings = followingsMap[u.uid] || [];
+        const combined = Array.from(new Set([...userFollowings, ...targetAdmins])).filter(id => id !== u.uid);
+        followingsMap[u.uid] = combined;
+        count += targetAdmins.length;
+      });
+
+      localStorage.setItem('aissymon_user_followings', JSON.stringify(followingsMap));
+      localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(targetAdmins));
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+    } catch (e) {
+      console.warn('Sync existing users error:', e);
+    }
+
+    recordAuditLog(
+      'APPLY_AUTO_FOLLOW_TO_ALL_USERS',
+      'auto_follow',
+      'all_users',
+      `${targetAdmins.length} Follow-Locked Accounts`,
+      `Applied mandatory follow lock to ${users.length} registered accounts`,
+      null,
+      { affectedAccounts: users.length, targetAdmins }
+    );
+    return count;
+  };
+
+  // Master Global Save function for Admin modifications
+  const saveAllAdminChanges = async (): Promise<void> => {
+    try {
+      localStorage.setItem('aissymon_admin_users', JSON.stringify(users));
+      localStorage.setItem('aissymon_admin_posts', JSON.stringify(posts));
+      localStorage.setItem('aissymon_admin_stories', JSON.stringify(stories));
+      localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify(autoFollowConfig));
+      localStorage.setItem('aissymon_platform_settings', JSON.stringify(platformSettings));
+      localStorage.setItem('aissymon_payment_settings', JSON.stringify(paymentSettings));
+      
+      const lockedList = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
+      localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(lockedList));
+
+      // Broadcast global event across app
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'aissymon_admin_users' }));
+    } catch (err) {
+      console.error('saveAllAdminChanges error:', err);
+    }
+  };
+
+  // 4. Content Management Actions
+  const addPost = async (newPost: Post) => {
+    setPosts(prev => [newPost, ...prev]);
+    try {
+      const updated = [newPost, ...posts];
+      localStorage.setItem('aissymon_admin_posts', JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+    } catch (e) {
+      console.warn('addPost error:', e);
+    }
+  };
+
+  const updatePostMetrics = async (postId: string, metrics: { likesCount?: number; commentsCount?: number }) => {
+    setPosts(prev =>
+      prev.map(p => (p.id === postId ? { ...p, ...metrics } : p))
+    );
+    try {
+      const updated = posts.map(p => (p.id === postId ? { ...p, ...metrics } : p));
+      localStorage.setItem('aissymon_admin_posts', JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+      const postRef = doc(db, 'posts', postId);
+      await setDoc(postRef, metrics, { merge: true }).catch(() => {});
+    } catch (e) {
+      console.warn('updatePostMetrics error:', e);
+    }
+  };
+
+  const deletePost = async (postId: string, reason: string) => {
+    const targetPost = posts.find(p => p.id === postId);
+    const updated = posts.filter(p => p.id !== postId);
+    setPosts(updated);
+    try {
+      localStorage.setItem('aissymon_admin_posts', JSON.stringify(updated));
+      try {
+        const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+        localStorage.setItem('aissymon_custom_posts', JSON.stringify(cached.filter(p => p.id !== postId)));
+      } catch {}
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+      await deleteDoc(doc(db, 'posts', postId)).catch(() => {});
+    } catch (e) {
+      console.warn('deletePost error:', e);
+    }
+
+    recordAuditLog(
+      'DELETE_POST',
+      'post',
+      postId,
+      `Post #${postId} by @${targetPost?.authorUsername}`,
+      reason,
+      targetPost,
+      { status: 'deleted' }
+    );
+  };
+
+  const restorePost = async (postId: string) => {
+    recordAuditLog(
+      'RESTORE_POST',
+      'post',
+      postId,
+      `Post #${postId}`,
+      'Admin restored post content'
+    );
+  };
+
+  const toggleFeaturedPost = async (postId: string) => {
+    recordAuditLog(
+      'TOGGLE_FEATURED_POST',
+      'post',
+      postId,
+      `Post #${postId}`,
+      'Toggled explore featured ranking'
+    );
+  };
+
+  const deleteStory = async (storyId: string, reason: string) => {
+    const targetStory = stories.find(s => s.id === storyId);
+    setStories(prev => prev.filter(s => s.id !== storyId));
+
+    recordAuditLog(
+      'DELETE_STORY',
+      'story',
+      storyId,
+      `Story #${storyId} by @${targetStory?.authorUsername}`,
+      reason
+    );
+  };
+
+  const deleteComment = async (commentId: string, reason: string) => {
+    setComments(prev => prev.filter(c => c.id !== commentId));
+    recordAuditLog(
+      'DELETE_COMMENT',
+      'comment',
+      commentId,
+      `Comment #${commentId}`,
+      reason
+    );
+  };
+
+  // 5. Reports Actions
+  const submitReport = async (
+    reportData: Omit<ReportItem, 'id' | 'createdAt' | 'status'>
+  ): Promise<string> => {
+    const newReport: ReportItem = {
+      ...reportData,
+      id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      status: 'pending',
+      createdAt: new Date(),
+    };
+
+    setReports(prev => [newReport, ...prev]);
+
+    recordAuditLog(
+      'SUBMIT_REPORT',
+      'settings',
+      newReport.id,
+      `${newReport.targetType.toUpperCase()}: ${newReport.targetContentSummary || newReport.targetId}`,
+      `Reported by @${newReport.reporterUsername} for reason: ${newReport.reason}`
+    );
+
+    return newReport.id;
+  };
+
+  const resolveReport = async (reportId: string, resolutionAction: string, note?: string) => {
+    setReports(prev =>
+      prev.map(r => (r.id === reportId ? { ...r, status: 'resolved' } : r))
+    );
+
+    recordAuditLog(
+      'RESOLVE_REPORT',
+      'settings',
+      reportId,
+      `Report #${reportId}`,
+      `${resolutionAction} ${note ? `• ${note}` : ''}`
+    );
+  };
+
+  const dismissReport = async (reportId: string, reason?: string) => {
+    setReports(prev =>
+      prev.map(r => (r.id === reportId ? { ...r, status: 'dismissed' } : r))
+    );
+
+    recordAuditLog(
+      'DISMISS_REPORT',
+      'settings',
+      reportId,
+      `Report #${reportId}`,
+      reason || 'Dismissed as non-violating'
+    );
+  };
+
+  // 6. Verification Actions
+  const reviewVerificationRequest = async (requestId: string, approved: boolean, reason?: string) => {
+    const req = verificationRequests.find(r => r.id === requestId);
+    if (!req) return;
+
+    setVerificationRequests(prev =>
+      prev.map(r => (r.id === requestId ? { ...r, status: approved ? 'approved' : 'rejected', reason } : r))
+    );
+
+    if (approved) {
+      await toggleUserVerification(req.userId, true, reason || 'Verification request approved');
+    }
+
+    recordAuditLog(
+      approved ? 'APPROVE_VERIFICATION_REQUEST' : 'REJECT_VERIFICATION_REQUEST',
+      'verification',
+      requestId,
+      `@${req.username} (${req.category})`,
+      reason || (approved ? 'Identity verified successfully' : 'Criteria not met')
+    );
+  };
+
+  // 7. Settings & Announcements
+  const updatePlatformSettings = async (settings: Partial<PlatformSettings>) => {
+    const prev = platformSettings;
+    const updated = { ...platformSettings, ...settings, updatedAt: new Date() };
+    setPlatformSettings(updated);
+
+    recordAuditLog(
+      'UPDATE_PLATFORM_SETTINGS',
+      'settings',
+      'platform_settings',
+      'Platform Configuration',
+      'Updated system settings & toggles',
+      prev,
+      updated
+    );
+  };
+
+  const createAnnouncement = async (announcement: Omit<AnnouncementItem, 'id' | 'createdAt' | 'createdBy'>) => {
+    const newAnn: AnnouncementItem = {
+      ...announcement,
+      id: `ann_${Date.now()}`,
+      createdAt: new Date(),
+      createdBy: currentUser?.uid || 'admin_aissymon_001',
+    };
+    setAnnouncements(prev => [newAnn, ...prev]);
+
+    recordAuditLog(
+      'CREATE_ANNOUNCEMENT',
+      'announcement',
+      newAnn.id,
+      newAnn.title,
+      `Broadcast announcement to ${newAnn.targetAudience}`,
+      null,
+      newAnn
+    );
+  };
+
+  const toggleAnnouncement = async (id: string, active: boolean) => {
+    setAnnouncements(prev =>
+      prev.map(a => (a.id === id ? { ...a, active } : a))
+    );
+  };
+
+  const deleteAnnouncement = async (id: string) => {
+    setAnnouncements(prev => prev.filter(a => a.id !== id));
+    recordAuditLog(
+      'DELETE_ANNOUNCEMENT',
+      'announcement',
+      id,
+      `Announcement #${id}`,
+      'Removed broadcast announcement'
+    );
+  };
+
+  // 8. Admin Management
+  const addAdminUser = async (userId: string, role: AdminRole, permissions: string[]) => {
+    const targetUser = users.find(u => u.uid === userId);
+    if (!targetUser) return;
+
+    const newAdmin: AdminUser = {
+      id: `admin_doc_${Date.now()}`,
+      userId: targetUser.uid,
+      username: targetUser.username,
+      email: targetUser.email,
+      displayName: targetUser.displayName,
+      photoURL: targetUser.photoURL,
+      role,
+      permissions,
+      addedBy: currentUser?.uid || 'admin_aissymon_001',
+      createdAt: new Date(),
+      lastActiveAt: new Date(),
+    };
+    setAdminUsers(prev => [newAdmin, ...prev]);
+
+    // Update user role
+    setUsers(prev =>
+      prev.map(u => (u.uid === userId ? { ...u, role: 'admin' } : u))
+    );
+
+    recordAuditLog(
+      'ADD_ADMIN_USER',
+      'user',
+      userId,
+      targetUser.username,
+      `Assigned ${role.toUpperCase()} role`,
+      null,
+      { role, permissions }
+    );
+  };
+
+  const removeAdminUser = async (adminDocId: string) => {
+    const targetAdmin = adminUsers.find(a => a.id === adminDocId);
+    setAdminUsers(prev => prev.filter(a => a.id !== adminDocId));
+
+    if (targetAdmin) {
+      setUsers(prev =>
+        prev.map(u => (u.uid === targetAdmin.userId ? { ...u, role: 'user' } : u))
+      );
+
+      recordAuditLog(
+        'REVOKE_ADMIN_ACCESS',
+        'user',
+        targetAdmin.userId,
+        targetAdmin.username,
+        `Revoked admin privileges for ${targetAdmin.username}`
+      );
+    }
+  };
+
+  const updateAdminRole = async (adminDocId: string, role: AdminRole, permissions: string[]) => {
+    setAdminUsers(prev =>
+      prev.map(a => (a.id === adminDocId ? { ...a, role, permissions } : a))
+    );
+    recordAuditLog(
+      'UPDATE_ADMIN_PERMISSIONS',
+      'user',
+      adminDocId,
+      `Admin #${adminDocId}`,
+      `Updated role to ${role}`
+    );
+  };
+
+  // 9. Aggregated Stats for Dashboard & Analytics
+  const getStats = () => {
+    const totalUsers = users.length;
+    const activeUsers = users.filter(u => u.accountStatus === 'active').length;
+    const suspendedUsers = users.filter(u => u.accountStatus === 'suspended').length;
+    const bannedUsers = users.filter(u => u.accountStatus === 'banned').length;
+    const goldCrownUsers = users.filter(u => u.hasGoldCrown).length;
+    const verifiedUsers = users.filter(u => u.isVerified).length;
+    const totalPosts = posts.length;
+    const totalStories = stories.length;
+    const totalLikes = posts.reduce((acc, p) => acc + (p.likesCount || 0), 0);
+    const totalComments = posts.reduce((acc, p) => acc + (p.commentsCount || 0), 0);
+    const pendingReports = reports.filter(r => r.status === 'pending').length;
+    const pendingVerifications = verificationRequests.filter(r => r.status === 'pending').length;
+    const pendingGoldCrownRequests = goldCrownRequests.filter(r => r.status === 'pending').length;
+    const totalAuditLogs = auditLogs.length;
+
+    return {
+      totalUsers,
+      activeUsers,
+      suspendedUsers,
+      bannedUsers,
+      goldCrownUsers,
+      verifiedUsers,
+      totalPosts,
+      totalStories,
+      totalLikes,
+      totalComments,
+      pendingReports,
+      pendingVerifications,
+      pendingGoldCrownRequests,
+      totalAuditLogs,
+    };
+  };
+
+  return (
+    <AdminContext.Provider
+      value={{
+        isAdminOpen,
+        isAdminPanelOpen: isAdminOpen,
+        openAdminPanel,
+        closeAdminPanel,
+        currentAdminRoute,
+        setCurrentAdminRoute,
+        isAdminAuthenticated,
+        authenticateAdmin,
+        deauthenticateAdmin,
+        lockAdminSession: deauthenticateAdmin,
+        activeAdminRole,
+        users,
+        posts,
+        stories,
+        comments,
+        reports,
+        verificationRequests,
+        auditLogs,
+        moderationActions,
+        autoFollowConfig,
+        platformSettings,
+        paymentSettings,
+        updatePaymentSettings,
+        announcements,
+        adminUsers,
+        countAdjustmentLogs,
+        toggleUserGoldCrown,
+        setUserHologramRing,
+        toggleUserVerification,
+        updateUserStatus,
+        banUser,
+        unbanUser,
+        deleteUserPermanently,
+        updateUserRole,
+        warnUser,
+        adjustUserCount,
+        batchAdjustMetrics,
+        getGoldCrownUsers,
+        goldCrownRequests,
+        submitGoldCrownPurchase,
+        approveGoldCrownRequest,
+        rejectGoldCrownRequest,
+        updateAutoFollowConfig,
+        toggleAdminInAutoFollow,
+        toggleFollowLockUser,
+        isUserFollowLocked,
+        applyAutoFollowToAllExistingUsers,
+        saveAllAdminChanges,
+        addPost,
+        updatePostMetrics,
+        deletePost,
+        restorePost,
+        toggleFeaturedPost,
+        deleteStory,
+        deleteComment,
+        submitReport,
+        resolveReport,
+        dismissReport,
+        reviewVerificationRequest,
+        updatePlatformSettings,
+        createAnnouncement,
+        toggleAnnouncement,
+        deleteAnnouncement,
+        addAdminUser,
+        removeAdminUser,
+        updateAdminRole,
+        getStats,
+      }}
+    >
+      {children}
+    </AdminContext.Provider>
+  );
+};
+
+export const useAdmin = () => {
+  const context = useContext(AdminContext);
+  if (!context) {
+    throw new Error('useAdmin must be used within an AdminProvider');
+  }
+  return context;
+};

@@ -1,0 +1,184 @@
+import React from 'react';
+import { 
+  Heart, 
+  Send, 
+  ChevronLeft, 
+  Menu, 
+  MoreHorizontal
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { UserProfile } from '../../types';
+
+interface HeaderProps {
+  currentTab: string;
+  title?: string;
+  profileUser?: UserProfile | null;
+  onBack?: () => void;
+  onOpenDirect?: () => void;
+  onOpenNotifications?: () => void;
+  onOpenSettings?: () => void;
+  onOpenOtherUserOptions?: () => void;
+  onSwitchAccount?: () => void;
+  rightAction?: React.ReactNode;
+  unreadNotifications?: number;
+  unreadMessages?: number;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  currentTab,
+  title,
+  profileUser,
+  onBack,
+  onOpenDirect,
+  onOpenNotifications,
+  onOpenSettings,
+  onOpenOtherUserOptions,
+  onSwitchAccount,
+  rightAction,
+  unreadNotifications = 0,
+  unreadMessages = 0,
+}) => {
+  const { currentUser } = useAuth();
+
+  // Home Header
+  if (currentTab === 'home') {
+    return (
+      <header id="app-home-header" className="w-full h-12 px-3.5 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+        {/* Brand Wordmark */}
+        <div id="brand-logo-container" className="flex items-center space-x-2 cursor-pointer">
+          <span className="font-extrabold tracking-tighter text-2xl font-serif italic bg-gradient-to-r from-neutral-900 via-neutral-800 to-amber-600 dark:from-white dark:via-neutral-100 dark:to-amber-400 bg-clip-text text-transparent">
+            AiS SYMON
+          </span>
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
+        </div>
+
+        {/* Action icons */}
+        <div className="flex items-center space-x-2.5 text-neutral-800 dark:text-neutral-200">
+          <button
+            id="header-notifications-btn"
+            onClick={onOpenNotifications}
+            className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            aria-label="Activity Notifications"
+          >
+            <Heart size={21} className="stroke-[1.8]" />
+            {unreadNotifications > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-white dark:border-black" />
+            )}
+          </button>
+
+          {/* Direct Messages Icon Button */}
+          <button
+            id="header-direct-messages-btn"
+            onClick={onOpenDirect}
+            className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            aria-label="Direct Messages"
+          >
+            <Send size={20} className="stroke-[1.8] -rotate-12" />
+            {unreadMessages > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border border-white dark:border-black">
+                {unreadMessages}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+    );
+  }
+
+  // Profile Header (Clean single top bar - displays normal name without verify badge, copy button, or owner badge)
+  if (currentTab === 'profile' && profileUser) {
+    const isOwnProfile = Boolean(currentUser && currentUser.uid === profileUser.uid);
+
+    return (
+      <header id="app-profile-header" className="w-full h-12 px-3.5 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+        <div className="flex items-center space-x-2 min-w-0">
+          {onBack ? (
+            <button
+              id="header-profile-back-btn"
+              onClick={onBack}
+              className="p-1 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+              aria-label="Back"
+            >
+              <ChevronLeft size={25} className="text-neutral-800 dark:text-neutral-200" />
+            </button>
+          ) : null}
+
+          {/* Normal Name (Can be whatever user wants, no copy button, no verify logo, no owner badge) */}
+          <span className="font-extrabold text-base tracking-tight truncate max-w-[220px] text-neutral-900 dark:text-white">
+            {profileUser.displayName || profileUser.username}
+          </span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
+          {rightAction ? (
+            rightAction
+          ) : isOwnProfile ? (
+            onOpenSettings ? (
+              <button
+                id="header-three-line-menu-btn"
+                onClick={onOpenSettings}
+                className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+                aria-label="Options Menu"
+                title="Options"
+              >
+                <Menu size={23} className="stroke-[2]" />
+              </button>
+            ) : null
+          ) : onOpenOtherUserOptions ? (
+            <button
+              id="header-other-user-options-btn"
+              onClick={onOpenOtherUserOptions}
+              className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+              aria-label="User Options"
+              title="Options"
+            >
+              <MoreHorizontal size={22} />
+            </button>
+          ) : (
+            <div className="w-6" />
+          )}
+        </div>
+      </header>
+    );
+  }
+
+  // Generic Sub-screen header
+  return (
+    <header id="app-sub-header" className="w-full h-12 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+      <div className="flex items-center space-x-2">
+        {onBack ? (
+          <button
+            id="header-back-btn"
+            onClick={onBack}
+            className="p-1.5 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            aria-label="Back"
+          >
+            <ChevronLeft size={26} className="text-neutral-800 dark:text-neutral-200" />
+          </button>
+        ) : (
+          <span className="w-6" />
+        )}
+        <h1 className="font-bold text-base tracking-tight truncate max-w-[220px]">
+          {title}
+        </h1>
+      </div>
+
+      <div className="flex items-center space-x-2">
+        {rightAction ? (
+          rightAction
+        ) : onOpenSettings ? (
+          <button
+            id="header-menu-btn"
+            onClick={onOpenSettings}
+            className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            aria-label="Menu"
+          >
+            <Menu size={22} className="stroke-[2]" />
+          </button>
+        ) : (
+          <div className="w-6" />
+        )}
+      </div>
+    </header>
+  );
+};

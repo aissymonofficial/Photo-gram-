@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public user profile and account status",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 30 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "bio": { "type": "string", "maxLength": 250 },
+        "website": { "type": "string", "maxLength": 200 },
+        "isVerified": { "type": "boolean" },
+        "hasGoldCrown": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "isMandatoryFollow": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "deactivated", "restricted", "banned"] },
+        "isPrivate": { "type": "boolean" },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "postsCount": { "type": "number" }
+      },
+      "required": ["uid", "username", "displayName", "email", "isVerified", "hasGoldCrown", "accountStatus"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Image-first social post with caption and metadata",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUsername": { "type": "string", "maxLength": 30 },
+        "authorDisplayName": { "type": "string", "maxLength": 60 },
+        "authorPhotoURL": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "caption": { "type": "string", "maxLength": 2200 },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" }
+      },
+      "required": ["authorId", "imageUrl", "authorUsername"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorUsername": { "type": "string", "maxLength": 30 },
+        "text": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["postId", "authorId", "text"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "24-hour disappearing photo story",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128 },
+        "imageUrl": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["authorId", "imageUrl"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Follow relationship between users",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string", "maxLength": 128 },
+        "followingId": { "type": "string", "maxLength": 128 },
+        "isMandatoryAdminFollow": { "type": "boolean" }
+      },
+      "required": ["followerId", "followingId"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message inside a conversation",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 3000 },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "messageType": { "type": "string", "enum": ["text", "image", "call_log"] }
+      },
+      "required": ["conversationId", "senderId", "messageType"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User accounts and public metadata"
+    },
+    "/posts/{postId}": {
+      "schema": "Post",
+      "description": "Image-first social feed posts"
+    },
+    "/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "User comments on posts"
+    },
+    "/stories/{storyId}": {
+      "schema": "Story",
+      "description": "Stories tray items"
+    },
+    "/follows/{followId}": {
+      "schema": "Follow",
+      "description": "User follow relationships"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Direct chat messages"
+    }
+  }
+}

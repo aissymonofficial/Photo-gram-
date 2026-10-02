@@ -1,0 +1,6 @@
+{
+  "name": "AiS SYMON",
+  "description": "Premium Android photo social platform featuring image-first feed, real-time messaging, ephemeral WebRTC audio/video calls, stories, Gold Crown profiles, and comprehensive social features.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

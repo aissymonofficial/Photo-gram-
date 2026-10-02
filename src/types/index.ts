@@ -1,0 +1,415 @@
+export type HologramRingStyle =
+  | 'silver_celestial'    // Tier 1: সিলভার সেলেস্টিয়াল (Silver Hologram with Starlight)
+  | 'solar_flare'         // Tier 2: সোলার ফ্লেয়ার হাইপার-গোল্ড (Solar Flare Hyper Gold Radiant)
+  | 'cosmic_nebula'       // Tier 3: কসমিক নেবুলা পালসার (Cosmic Nebula Deep Violet & Cyber Cyan)
+  | 'emerald_matrix'      // Tier 4: সাইবার ম্যাট্রিক্স ড্রাগন জেড (Cyber Matrix Emerald Dragon Jade)
+  | 'divine_prism';       // Tier 5: ডিভাইন ইনফিনিটি প্রিজম (Supreme Divine Prism Diamond Light)
+
+export interface UserProfile {
+  uid: string;
+  username: string;
+  displayName: string;
+  email: string;
+  photoURL: string;
+  bio?: string;
+  website?: string;
+  pronouns?: string;
+  gender?: string;
+  isVerified: boolean;
+  hasGoldCrown: boolean;
+  hologramRingStyle?: HologramRingStyle;
+  role?: 'user' | 'admin';
+  isMandatoryFollow?: boolean; // For designated admin accounts
+  accountStatus: 'active' | 'deactivated' | 'restricted' | 'suspended' | 'banned';
+  isPrivate: boolean;
+  isPrivateFollow?: boolean; // When true, followers & following lists are hidden from other users
+  followersCount: number;
+  followingCount: number;
+  postsCount: number;
+  totalLikesCount?: number;
+  customFollowersDisplay?: string;
+  customLikesDisplay?: string;
+  customFollowingDisplay?: string;
+  customPostsDisplay?: string;
+  createdAt: any;
+  updatedAt?: any;
+  blockedUsers?: string[];
+  restrictedUsers?: string[];
+  hiddenWords?: string[];
+  preferences?: {
+    darkMode?: boolean;
+    pauseAllNotifications?: boolean;
+    likeNotifications?: boolean;
+    commentNotifications?: boolean;
+    messageNotifications?: boolean;
+    sensitiveContent?: 'standard' | 'less' | 'more';
+  };
+}
+
+export interface Post {
+  id: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorPhotoURL: string;
+  authorIsVerified: boolean;
+  authorHasGoldCrown: boolean;
+  imageUrl: string;
+  caption: string;
+  filter?: string;
+  aspectRatio?: '1:1' | '4:5' | '16:9';
+  location?: string;
+  taggedUsers?: string[];
+  hashtags?: string[];
+  likesCount: number;
+  commentsCount: number;
+  sharesCount: number;
+  audience?: 'public' | 'followers' | 'close_friends' | 'private';
+  hideLikesCount?: boolean;
+  hideComments?: boolean;
+  allowSharing?: boolean;
+  altText?: string;
+  isArchived?: boolean;
+  createdAt: any;
+  updatedAt?: any;
+}
+
+export interface PostLike {
+  id: string;
+  postId: string;
+  userId: string;
+  username: string;
+  photoURL?: string;
+  createdAt: any;
+}
+
+export interface Comment {
+  id: string;
+  postId: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorPhotoURL: string;
+  authorIsVerified: boolean;
+  authorHasGoldCrown: boolean;
+  text: string;
+  likesCount: number;
+  repliesCount: number;
+  createdAt: any;
+}
+
+export interface CommentReply {
+  id: string;
+  commentId: string;
+  postId: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorPhotoURL: string;
+  authorIsVerified: boolean;
+  authorHasGoldCrown: boolean;
+  text: string;
+  likesCount: number;
+  createdAt: any;
+}
+
+export interface Story {
+  id: string;
+  authorId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorPhotoURL: string;
+  authorIsVerified: boolean;
+  authorHasGoldCrown: boolean;
+  imageUrl: string;
+  caption?: string;
+  createdAt: any;
+  expiresAt: any;
+  viewsCount: number;
+  views?: string[];
+}
+
+export interface FollowRelationship {
+  id: string;
+  followerId: string;
+  followingId: string;
+  isMandatoryAdminFollow?: boolean;
+  createdAt: any;
+}
+
+export interface SavedPostItem {
+  id: string;
+  userId: string;
+  postId: string;
+  collectionId?: string;
+  createdAt: any;
+  postData?: Partial<Post>;
+}
+
+export interface CollectionFolder {
+  id: string;
+  userId: string;
+  name: string;
+  coverImageUrl?: string;
+  postIds: string[];
+  createdAt: any;
+}
+
+export interface Conversation {
+  id: string;
+  participants: string[];
+  participantData: {
+    [uid: string]: {
+      username: string;
+      displayName: string;
+      photoURL: string;
+      isVerified: boolean;
+      hasGoldCrown: boolean;
+    };
+  };
+  lastMessageText?: string;
+  lastMessageTimestamp?: any;
+  lastSenderId?: string;
+  isRequest?: boolean;
+  createdAt: any;
+  updatedAt: any;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderUsername: string;
+  text?: string;
+  imageUrl?: string;
+  audioUrl?: string;
+  audioDuration?: number;
+  messageType: 'text' | 'image' | 'voice' | 'call_log';
+  callInfo?: {
+    type: 'audio' | 'video';
+    durationSeconds?: number;
+    status: 'completed' | 'missed' | 'declined';
+  };
+  liked?: boolean;
+  reaction?: string;
+  readBy?: string[];
+  createdAt: any;
+}
+
+export interface UserNote {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  photoURL: string;
+  text: string;
+  musicTitle?: string;
+  createdAt: any;
+}
+
+export interface NotificationItem {
+  id: string;
+  recipientId: string;
+  senderId: string;
+  senderUsername: string;
+  senderPhotoURL: string;
+  senderIsVerified: boolean;
+  senderHasGoldCrown: boolean;
+  type: 'like' | 'comment' | 'reply' | 'follow' | 'mention' | 'verification_approved' | 'admin_announcement';
+  postId?: string;
+  postImageUrl?: string;
+  commentText?: string;
+  isRead: boolean;
+  createdAt: any;
+}
+
+export interface CallSession {
+  id: string;
+  callerId: string;
+  callerName: string;
+  callerPhoto: string;
+  callerHasGoldCrown: boolean;
+  receiverId: string;
+  receiverName: string;
+  receiverPhoto: string;
+  type: 'audio' | 'video';
+  status: 'calling' | 'ringing' | 'connected' | 'ended' | 'rejected' | 'busy';
+  offer?: any;
+  answer?: any;
+  callerCandidates?: any[];
+  receiverCandidates?: any[];
+  startedAt?: any;
+  endedAt?: any;
+  createdAt: any;
+}
+
+export interface VerificationRequest {
+  id: string;
+  userId: string;
+  username: string;
+  fullName: string;
+  category: string;
+  documentProofUrl: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reason?: string;
+  createdAt: any;
+}
+
+export interface ReportItem {
+  id: string;
+  reporterId: string;
+  reporterUsername?: string;
+  targetType: 'post' | 'user' | 'comment' | 'message' | 'story';
+  targetId: string;
+  targetAuthorUsername?: string;
+  targetContentSummary?: string;
+  reason: string;
+  details?: string;
+  status: 'pending' | 'resolved' | 'dismissed';
+  createdAt: any;
+}
+
+export interface HighlightStory {
+  id: string;
+  title: string;
+  coverImageUrl: string;
+  storyIds: string[];
+}
+
+export type AdminRole = 'super_admin' | 'admin' | 'moderator';
+
+export interface AdminUser {
+  id: string;
+  userId: string;
+  username: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: AdminRole;
+  permissions: string[];
+  addedBy: string;
+  createdAt: any;
+  lastActiveAt: any;
+}
+
+export interface AuditLog {
+  id: string;
+  adminId: string;
+  adminUsername: string;
+  adminRole: AdminRole;
+  action: string;
+  targetId?: string;
+  targetType?: 'user' | 'post' | 'comment' | 'story' | 'settings' | 'auto_follow' | 'announcement' | 'count_adjustment' | 'verification';
+  targetName?: string;
+  reason?: string;
+  previousState?: any;
+  newState?: any;
+  timestamp: any;
+}
+
+export interface ModerationAction {
+  id: string;
+  targetId: string;
+  targetType: 'user' | 'post' | 'comment' | 'story';
+  targetAuthorUsername?: string;
+  actionType: 'warn' | 'restrict' | 'suspend' | 'ban' | 'unban' | 'remove_content' | 'restore_content';
+  adminId: string;
+  adminUsername: string;
+  reason: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  durationDays?: number;
+  createdAt: any;
+}
+
+export interface AutoFollowConfig {
+  enabled: boolean;
+  adminUserIds: string[];
+  followLockedUserIds?: string[];
+  applyToNewUsers: boolean;
+  preventUnfollow: boolean;
+  updatedAt: any;
+  updatedBy: string;
+}
+
+export interface PlatformSettings {
+  maintenanceMode: boolean;
+  userRegistrationOpen: boolean;
+  requireEmailVerification: boolean;
+  defaultTheme: 'dark' | 'light' | 'system';
+  sensitiveContentFilter: boolean;
+  imageMessagingOnlyWithUrl: boolean;
+  ephemeralCallsOnly: boolean;
+  maxStoryHours: number;
+  goldCrownPriceMonthly: number;
+  autoFollowEnabled: boolean;
+  allowComments: boolean;
+  allowDirectMessages: boolean;
+  galleryUploadAccess?: 'all' | 'vip_only';
+  youtubeUrl?: string;
+  telegramUrl?: string;
+  whatsappUrl?: string;
+  facebookUrl?: string;
+  supportEmail?: string;
+  updatedAt: any;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  message: string;
+  type: 'info' | 'warning' | 'celebration' | 'update';
+  targetAudience: 'all' | 'verified' | 'gold_crown' | 'creators';
+  active: boolean;
+  createdAt: any;
+  expiresAt?: any;
+  createdBy: string;
+}
+
+export interface CountAdjustmentLog {
+  id: string;
+  targetUserId: string;
+  targetUsername: string;
+  field: 'followersCount' | 'followingCount' | 'postsCount' | 'totalLikesCount';
+  beforeValue: number;
+  newValue: number;
+  reason: string;
+  adminId: string;
+  adminUsername: string;
+  timestamp: any;
+}
+
+export interface PaymentGatewaySettings {
+  bkashNumber: string;
+  bkashType: string;
+  nagadNumber: string;
+  nagadType: string;
+  rocketNumber: string;
+  rocketType: string;
+  priceMonthly: number;
+  priceThreeMonths: number;
+  priceYearly: number;
+  priceLifetime: number;
+  paymentInstructions: string;
+  isActive: boolean;
+  updatedAt: any;
+  updatedBy: string;
+}
+
+export interface GoldCrownPurchaseRequest {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  photoURL: string;
+  method: 'bkash' | 'nagad' | 'rocket';
+  senderNumber: string;
+  trxId: string;
+  packageType: '1_month' | '3_months' | '1_year' | 'lifetime';
+  packageName: string;
+  amount: number;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  createdAt: any;
+  reviewedAt?: any;
+  reviewedBy?: string;
+}
