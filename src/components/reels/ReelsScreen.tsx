@@ -93,6 +93,8 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
             commentsCount: Math.max(0, data.commentsCount ?? item.commentsCount ?? 0),
           } as Post : item));
         }
+      }, (err) => {
+        console.warn('Current reel listener note (handled):', err);
       });
       return () => unsub();
     } catch (e) {

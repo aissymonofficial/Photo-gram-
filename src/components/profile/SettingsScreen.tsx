@@ -50,6 +50,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
@@ -87,6 +88,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { theme, toggleTheme } = useTheme();
   const { currentUser, allAccounts, switchUserAccount, updateUserProfile } = useAuth();
   const { platformSettings } = useAdmin();
+  const { isInstalled, triggerInstall } = usePWAInstall();
   
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -599,6 +601,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </div>
               <span className="text-xs font-bold text-sky-500 capitalize">{theme}</span>
             </div>
+
+            {/* Install Photogram PWA Option */}
+            {!isInstalled && matchesSearch('install app photogram download home screen pwa android') && (
+              <div
+                onClick={async () => {
+                  await triggerInstall();
+                }}
+                className="p-3.5 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors bg-gradient-to-r from-purple-500/5 via-rose-500/5 to-amber-500/5"
+              >
+                <div className="flex items-center space-x-3">
+                  <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-purple-600 via-rose-500 to-amber-400 flex items-center justify-center text-white shadow-xs shrink-0">
+                    <Download size={11} className="stroke-[2.5]" />
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100">Install Photogram</span>
+                    <span className="text-[10px] text-neutral-500">Add standalone app to home screen</span>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-1.5">
+                  <span className="text-[10px] font-bold text-amber-500 px-2 py-0.5 rounded-full bg-amber-500/10">Install</span>
+                  <ChevronRight size={16} className="text-neutral-400" />
+                </div>
+              </div>
+            )}
 
             {/* Data & Storage */}
             {matchesSearch('data media storage usage high quality video cellular') && (

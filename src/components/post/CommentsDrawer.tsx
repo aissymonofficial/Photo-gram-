@@ -34,16 +34,46 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   onClose,
   onViewProfile,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const [livePost, setLivePost] = useState<Post | null>(post);
   const [comments, setComments] = useState<Comment[]>([]);
   const [inputText, setInputText] = useState<string>('');
   const [replyingTo, setReplyingTo] = useState<{ id: string; username: string } | null>(null);
+  const [likedCommentIds, setLikedCommentIds] = useState<string[]>([]);
 
   // Sync post prop to livePost
   useEffect(() => {
     setLivePost(post);
   }, [post]);
+
+  // Real-time listener for user's liked comments on this post
+  useEffect(() => {
+    if (!isOpen || !currentUser?.uid) {
+      setLikedCommentIds([]);
+      return;
+    }
+    try {
+      const q = query(
+        collection(db, 'commentLikes'),
+        where('userId', '==', currentUser.uid)
+      );
+      const unsub = onSnapshot(q, (snapshot) => {
+        const ids: string[] = [];
+        snapshot.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data && data.commentId) {
+            ids.push(data.commentId);
+          }
+        });
+        setLikedCommentIds(ids);
+      }, (err) => {
+        console.warn('Comment likes listener note:', err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn(e);
+    }
+  }, [isOpen, currentUser?.uid]);
 
   // Real-time document listener on the individual post document
   useEffect(() => {
@@ -192,6 +222,84 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
     }
   };
 
+  const handleToggleLikeComment = async (commentId: string, commentAuthorId?: string) => {
+    if (!currentUser?.uid || !livePost?.id) return;
+    const isLiked = likedCommentIds.includes(commentId);
+    const targetState = !isLiked;
+    const delta = targetState ? 1 : -1;
+
+    setLikedCommentIds(prev =>
+      targetState ? [...prev, commentId] : prev.filter(id => id !== commentId)
+    );
+
+    setComments(prev =>
+      prev.map(c => {
+        if (c.id === commentId) {
+          return {
+            ...c,
+            likesCount: Math.max(0, (c.likesCount || 0) + delta),
+          };
+        }
+        return c;
+      })
+    );
+
+    try {
+      const likeDocId = `${currentUser.uid}_${commentId}`;
+      const likeDocRef = doc(db, 'commentLikes', likeDocId);
+
+      if (targetState) {
+        await setDoc(likeDocRef, {
+          id: likeDocId,
+          userId: currentUser.uid,
+          commentId,
+          postId: livePost.id,
+          createdAt: serverTimestamp(),
+        });
+
+        await setDoc(
+          doc(db, 'comments', commentId),
+          {
+            likesCount: increment(1),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ).catch(() => {});
+
+        // Send notification to comment author if not liking own comment
+        if (commentAuthorId && commentAuthorId !== currentUser.uid) {
+          const notifId = `notif_commentlike_${currentUser.uid}_${commentId}`;
+          await setDoc(doc(db, 'notifications', notifId), {
+            id: notifId,
+            recipientId: commentAuthorId,
+            senderId: currentUser.uid,
+            senderUsername: currentUser.username,
+            senderDisplayName: currentUser.displayName,
+            senderPhotoURL: currentUser.photoURL,
+            senderHasGoldCrown: currentUser.hasGoldCrown || false,
+            type: 'like',
+            postId: livePost.id,
+            postImageUrl: livePost.imageUrl || '',
+            read: false,
+            createdAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+      } else {
+        await deleteDoc(likeDocRef);
+        await setDoc(
+          doc(db, 'comments', commentId),
+          {
+            likesCount: increment(-1),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('Comment like sync error:', err);
+    }
+  };
+
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-xs select-none">
@@ -251,44 +359,71 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
 
             {/* List of comments */}
             {comments.length > 0 ? (
-              comments.map(c => (
-                <div key={c.id} className="flex space-x-3 group">
-                  <Avatar
-                    src={c.authorPhotoURL}
-                    size="sm"
-                    alt={c.authorUsername}
-                    hasGoldCrown={c.authorHasGoldCrown}
-                    onClick={() => onViewProfile && onViewProfile(c.authorId)}
-                  />
-                  <div className="flex-1 text-xs space-y-1">
-                    <div className="flex items-center space-x-1.5">
-                      <span className="font-bold">{c.authorUsername}</span>
-                      {c.authorIsVerified && <VerifiedBadge size={11} />}
-                      {c.authorHasGoldCrown && <GoldCrownBadge size={11} />}
+              comments.map(c => {
+                const isCommentLiked = likedCommentIds.includes(c.id);
+                return (
+                  <div key={c.id} className="flex space-x-3 group justify-between items-start">
+                    <div className="flex space-x-3 flex-1 min-w-0">
+                      <Avatar
+                        src={c.authorPhotoURL}
+                        size="sm"
+                        alt={c.authorUsername}
+                        hasGoldCrown={c.authorHasGoldCrown}
+                        onClick={() => onViewProfile && onViewProfile(c.authorId)}
+                      />
+                      <div className="flex-1 text-xs space-y-1 min-w-0">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="font-bold">{c.authorUsername}</span>
+                          {c.authorIsVerified && <VerifiedBadge size={11} />}
+                          {c.authorHasGoldCrown && <GoldCrownBadge size={11} />}
+                        </div>
+                        <p className="text-neutral-700 dark:text-neutral-300 leading-normal break-words">
+                          {c.text}
+                        </p>
+                        <div className="flex items-center space-x-3 text-[10px] text-neutral-400 font-semibold pt-0.5">
+                          <button
+                            onClick={() => setReplyingTo({ id: c.id, username: c.authorUsername })}
+                            className="hover:text-neutral-600 dark:hover:text-neutral-200"
+                          >
+                            Reply
+                          </button>
+                          {(currentUser?.uid === c.authorId || currentUser?.uid === post.authorId || isAdmin) && (
+                            <button
+                              onClick={() => handleDeleteComment(c.id)}
+                              className="hover:text-rose-500 transition-colors"
+                              title="Delete comment"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-neutral-700 dark:text-neutral-300 leading-normal">
-                      {c.text}
-                    </p>
-                    <div className="flex items-center space-x-3 text-[10px] text-neutral-400 font-semibold pt-0.5">
-                      <button
-                        onClick={() => setReplyingTo({ id: c.id, username: c.authorUsername })}
-                        className="hover:text-neutral-600 dark:hover:text-neutral-200"
-                      >
-                        Reply
-                      </button>
-                      {(currentUser?.uid === c.authorId || currentUser?.uid === post.authorId || currentUser?.role === 'admin') && (
-                        <button
-                          onClick={() => handleDeleteComment(c.id)}
-                          className="hover:text-rose-500 transition-colors"
-                          title="Delete comment"
-                        >
-                          <Trash2 size={11} />
-                        </button>
+
+                    {/* Real-time Comment Like Action */}
+                    <button
+                      onClick={() => handleToggleLikeComment(c.id, c.authorId)}
+                      className="p-1 text-neutral-400 hover:text-rose-500 active:scale-90 transition-transform flex flex-col items-center shrink-0 self-start"
+                      title={isCommentLiked ? 'Unlike comment' : 'Like comment'}
+                      aria-label="Like comment"
+                    >
+                      <Heart
+                        size={12}
+                        className={
+                          isCommentLiked
+                            ? 'fill-rose-500 text-rose-500 stroke-none'
+                            : 'stroke-[1.8]'
+                        }
+                      />
+                      {(c.likesCount || 0) > 0 && (
+                        <span className="text-[9px] text-neutral-400 mt-0.5 font-bold">
+                          {c.likesCount}
+                        </span>
                       )}
-                    </div>
+                    </button>
                   </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-center text-neutral-400 space-y-2">
                 <MessageSquare size={28} className="text-neutral-300 dark:text-neutral-700" />

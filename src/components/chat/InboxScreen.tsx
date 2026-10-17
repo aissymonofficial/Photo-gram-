@@ -53,22 +53,20 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
     try {
       const q = query(collection(db, 'notes'));
       const unsub = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const notesMap = new Map<string, UserNote>();
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (data.userId === currentUser?.uid) {
-              setMyNote(data.text || '');
-            } else {
-              notesMap.set(docSnap.id, {
-                ...data,
-                id: docSnap.id,
-                createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
-              } as UserNote);
-            }
-          });
-          setNotes(Array.from(notesMap.values()));
-        }
+        const notesMap = new Map<string, UserNote>();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data.userId === currentUser?.uid) {
+            setMyNote(data.text || '');
+          } else {
+            notesMap.set(docSnap.id, {
+              ...data,
+              id: docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            } as UserNote);
+          }
+        });
+        setNotes(Array.from(notesMap.values()));
       }, (err) => {
         console.warn('Real-time notes sync note:', err);
       });

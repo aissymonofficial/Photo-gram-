@@ -8,7 +8,27 @@ interface AndroidDeviceWrapperProps {
 
 export const AndroidDeviceWrapper: React.FC<AndroidDeviceWrapperProps> = ({ children }) => {
   const { theme } = useTheme();
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone === true;
+    }
+    return false;
+  });
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  React.useEffect(() => {
+    const mq = window.matchMedia('(display-mode: standalone)');
+    const check = (e: MediaQueryListEvent | MediaQueryList) => {
+      setIsStandalone(e.matches || (window.navigator as any).standalone === true);
+    };
+    check(mq);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', check);
+      return () => mq.removeEventListener('change', check);
+    }
+  }, []);
+
+  const shouldBeFullscreen = isFullscreen || isStandalone;
 
   return (
     <div className="min-h-[100dvh] w-full bg-neutral-100 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex items-center justify-center p-0 md:py-2 md:px-0 transition-colors font-sans antialiased select-none">
@@ -16,7 +36,7 @@ export const AndroidDeviceWrapper: React.FC<AndroidDeviceWrapperProps> = ({ chil
       {/* Mobile App Viewport Container (Seamlessly blended, zero top gap) */}
       <div
         className={`w-full transition-all duration-300 relative flex flex-col bg-white dark:bg-black ${
-          isFullscreen
+          shouldBeFullscreen
             ? 'max-w-none h-[100dvh] rounded-none shadow-none border-0'
             : 'max-w-[430px] h-[100dvh] md:h-[920px] md:max-h-[98vh] md:rounded-[32px] md:shadow-2xl md:border md:border-neutral-200/80 md:dark:border-neutral-800/80 overflow-hidden'
         }`}

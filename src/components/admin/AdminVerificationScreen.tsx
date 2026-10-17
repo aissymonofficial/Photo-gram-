@@ -57,9 +57,7 @@ export const AdminVerificationScreen: React.FC = () => {
   };
 
   const handleRevoke = async (uid: string, username: string) => {
-    if (confirm(`Revoke verified badge for @${username}?`)) {
-      await toggleUserVerification(uid, false, 'Administrative verification revoked');
-    }
+    await toggleUserVerification(uid, false, 'Administrative verification revoked');
   };
 
   return (

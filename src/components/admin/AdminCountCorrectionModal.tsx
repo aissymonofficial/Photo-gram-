@@ -22,6 +22,7 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
   const [reason, setReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isOpen || !user) return null;
 
@@ -29,13 +30,14 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
     const parsed = parseInt(newValue, 10);
     if (isNaN(parsed) || parsed < 0) {
-      alert('Please enter a valid non-negative number');
+      setErrorMessage('Please enter a valid non-negative number');
       return;
     }
     if (!reason.trim()) {
-      alert('A valid reason is required for administrative count adjustments (e.g., data migration, duplicate sync)');
+      setErrorMessage('A valid reason is required for administrative count adjustments (e.g., data migration, duplicate sync)');
       return;
     }
 
@@ -73,6 +75,12 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
               <X size={18} />
             </button>
           </div>
+
+          {errorMessage && (
+            <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+              {errorMessage}
+            </div>
+          )}
 
           {/* User Preview */}
           <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-100 dark:border-neutral-800 flex items-center space-x-3">

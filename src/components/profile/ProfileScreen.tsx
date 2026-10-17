@@ -36,6 +36,8 @@ import { LogoutConfirmModal } from '../auth/LogoutConfirmModal';
 import { YourActivityModal } from './YourActivityModal';
 import { ArchiveModal } from './ArchiveModal';
 import { formatUserMetric } from '../../utils/metricUtils';
+import { db } from '../../firebase/config';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { QrCodeModal } from './QrCodeModal';
 import { CloseFriendsModal } from './CloseFriendsModal';
 import { CreatorToolsModal } from './CreatorToolsModal';
@@ -89,8 +91,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const { currentUser, followingIds, toggleFollow, isMandatoryAdminFollow, allAccounts, likedPostIds } = useAuth();
   const { openAdminPanel } = useAdmin();
   
+  // Real-time listener for target user profile to ensure immediate sync of privacy and counts
+  const [realtimeUser, setRealtimeUser] = useState<UserProfile | null>(null);
+
+  React.useEffect(() => {
+    if (!user?.uid) return;
+    try {
+      const unsub = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
+        if (docSnap.exists()) {
+          setRealtimeUser({ uid: docSnap.id, ...docSnap.data() } as UserProfile);
+        }
+      }, (err) => {
+        console.warn('Realtime profile sync note (handled):', err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn('Realtime profile sync note:', e);
+    }
+  }, [user?.uid]);
+
   // Real-time live profile data
-  const liveUser = (currentUser?.uid === user.uid ? currentUser : null) || allAccounts.find(u => u.uid === user.uid) || user;
+  const liveUser: UserProfile = {
+    ...user,
+    ...(allAccounts.find(u => u.uid === user.uid) || {}),
+    ...(currentUser?.uid === user.uid ? currentUser : {}),
+    ...(realtimeUser || {}),
+  };
 
   const role = currentUser?.role?.toLowerCase()?.trim() || '';
   const isAuthorizedAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
@@ -143,10 +169,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const isOwnProfile = currentUser?.uid === liveUser.uid;
   const isFollowing = followingIds.includes(liveUser.uid);
   const isMandatory = isMandatoryAdminFollow(liveUser.uid);
+  const isPrivateAccountLocked = !isOwnProfile && !isFollowing && Boolean(liveUser?.isPrivate);
 
   // Use pool of allPosts if provided, otherwise posts
   const postPool = allPosts && allPosts.length > 0 ? allPosts : (posts || []);
-  const userPosts = postPool.filter(p => p && p.authorId === liveUser?.uid);
+  const userPosts = postPool.filter(p => p && p.authorId === liveUser?.uid && !p.isArchived);
   const safeSavedPosts = savedPosts || [];
   const likedPosts = postPool.filter(p => p && likedPostIds.includes(p.id));
 
@@ -288,13 +315,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <>
                 <button
                   onClick={onOpenEditProfile}
-                  className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Edit Profile
                 </button>
                 <button
                   onClick={() => setShowQrCode(true)}
-                  className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Share Profile
                 </button>
@@ -305,10 +332,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => {
                     toggleFollow(liveUser.uid).catch(err => console.warn('Follow error:', err));
                   }}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all active:scale-98 flex items-center justify-center space-x-1 ${
+                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 shadow-2xs ${
                     isFollowing
-                      ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white'
-                      : 'bg-sky-500 text-white hover:bg-sky-600 shadow-md'
+                      ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800'
+                      : 'bg-sky-500 text-white hover:bg-sky-600 shadow-sm'
                   }`}
                 >
                   {isFollowing ? (
@@ -323,7 +350,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
                 <button
                   onClick={() => onDirectMessage(liveUser)}
-                  className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Message
                 </button>
@@ -332,41 +359,62 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         </div>
 
-        {/* Story Highlights */}
-        <div className="pt-1">
-          <div className="flex items-center space-x-4 overflow-x-auto no-scrollbar py-1">
-            {isOwnProfile && (
-              <div 
-                onClick={() => setShowArchive(true)}
-                className="flex flex-col items-center space-y-1 shrink-0 cursor-pointer"
-              >
-                <div className="w-14 h-14 rounded-full border border-neutral-300 dark:border-neutral-700 flex items-center justify-center text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-900">
-                  <Plus size={20} />
+        {/* Story Highlights (Visible when account is public or viewer is following) */}
+        {!isPrivateAccountLocked && (
+          <div className="pt-1.5">
+            <div className="flex items-center space-x-4 overflow-x-auto no-scrollbar py-1">
+              {isOwnProfile && (
+                <div 
+                  onClick={() => setShowArchive(true)}
+                  className="flex flex-col items-center space-y-1.5 shrink-0 cursor-pointer group"
+                >
+                  <div className="w-[60px] h-[60px] rounded-full border-2 border-dashed border-neutral-300 dark:border-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-400 group-hover:border-neutral-400 dark:group-hover:border-neutral-500 group-hover:bg-neutral-100/60 dark:group-hover:bg-neutral-900/60 group-active:scale-95 transition-all shadow-2xs">
+                    <Plus size={22} className="stroke-[2]" />
+                  </div>
+                  <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">New</span>
                 </div>
-                <span className="text-[10px] text-neutral-500">New</span>
-              </div>
-            )}
+              )}
 
-            {HIGHLIGHTS.map(hl => (
-              <div
-                key={hl.id}
-                onClick={() => setActiveHighlight(hl)}
-                className="flex flex-col items-center space-y-1 shrink-0 cursor-pointer group"
-              >
-                <div className="w-14 h-14 rounded-full p-[2px] border border-neutral-300 dark:border-neutral-700 overflow-hidden group-active:scale-95 transition-transform">
-                  <img src={hl.cover} alt={hl.title} className="w-full h-full rounded-full object-cover" />
+              {HIGHLIGHTS.map(hl => (
+                <div
+                  key={hl.id}
+                  onClick={() => setActiveHighlight(hl)}
+                  className="flex flex-col items-center space-y-1.5 shrink-0 cursor-pointer group"
+                >
+                  <div className="w-[60px] h-[60px] rounded-full p-[2px] bg-gradient-to-tr from-neutral-200 via-neutral-100 to-neutral-300 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-800 shadow-2xs ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center group-active:scale-95 transition-transform">
+                    <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-black overflow-hidden flex items-center justify-center">
+                      <img src={hl.cover} alt={hl.title} className="w-full h-full rounded-full object-cover" />
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-medium text-neutral-800 dark:text-neutral-200 truncate w-16 text-center tracking-tight">
+                    {hl.title}
+                  </span>
                 </div>
-                <span className="text-[10px] font-medium text-neutral-700 dark:text-neutral-300 truncate w-14 text-center">
-                  {hl.title}
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* 3. Grid / Liked / Saved / Tagged Tabs */}
-      <div className="border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around text-neutral-600 dark:text-neutral-400 shrink-0">
+      {/* 3. Instagram-style Private Account Lock Card OR Grid / Liked / Saved / Tagged Tabs */}
+      {isPrivateAccountLocked ? (
+        <div className="border-t border-neutral-100 dark:border-neutral-900 py-16 px-6 flex flex-col items-center justify-center text-center space-y-3.5 select-none">
+          <div className="w-16 h-16 rounded-full border-2 border-neutral-900 dark:border-white flex items-center justify-center text-neutral-900 dark:text-white shadow-xs">
+            <Lock size={28} className="stroke-[1.75]" />
+          </div>
+          <div className="space-y-1.5 max-w-xs">
+            <h3 className="font-bold text-sm text-neutral-900 dark:text-white">
+              This account is private
+            </h3>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+              Follow this account to see their photos and videos.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Tabs */}
+          <div className="border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around text-neutral-600 dark:text-neutral-400 shrink-0">
         <button
           onClick={() => setActiveTab('posts')}
           className={`flex-1 py-3 flex justify-center border-b-2 transition-all ${
@@ -546,6 +594,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Profile Total Likes & Engagement Breakdown Modal */}
       {showLikesModal && (

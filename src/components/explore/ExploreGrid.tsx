@@ -66,8 +66,8 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
       {displayPosts.length > 0 ? (
         <div className="grid grid-cols-3 gap-0.5 pb-16">
           {displayPosts.map((post, idx) => {
-            // Instagram Explore pattern: every 6th item can be a featured 2x2 block
-            const isFeatured = idx % 6 === 1;
+            const isExplicitlyFeatured = Boolean(post.featuredInExplore || (post as any).isFeatured);
+            const isFeatured = isExplicitlyFeatured || (idx % 6 === 1);
 
             return (
               <div

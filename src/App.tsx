@@ -114,22 +114,23 @@ const MainAppContent: React.FC = () => {
       const q = query(collection(db, 'posts'));
       const unsub = onSnapshot(q, (snapshot) => {
         const postsMap = new Map<string, Post>();
-        if (!snapshot.empty) {
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            postsMap.set(docSnap.id, {
-              ...data,
-              id: docSnap.id,
-              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
-            } as Post);
-          });
-        }
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          postsMap.set(docSnap.id, {
+            ...data,
+            id: docSnap.id,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+          } as Post);
+        });
 
-        // Merge locally created posts cache so user uploaded posts never disappear
+        // Merge recently created posts cache so user uploaded posts never flicker during network sync
         try {
           const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+          const now = Date.now();
+          const recentThresholdMs = 45000;
           cached.forEach(cp => {
-            if (cp && cp.id && !postsMap.has(cp.id)) {
+            const time = new Date(cp.createdAt || 0).getTime();
+            if (cp && cp.id && !postsMap.has(cp.id) && (now - time < recentThresholdMs)) {
               postsMap.set(cp.id, {
                 ...cp,
                 createdAt: new Date(cp.createdAt || Date.now()),
@@ -185,17 +186,15 @@ const MainAppContent: React.FC = () => {
       const q = query(collection(db, 'stories'));
       const unsub = onSnapshot(q, (snapshot) => {
         const storiesMap = new Map<string, Story>();
-        if (!snapshot.empty) {
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            storiesMap.set(docSnap.id, {
-              ...data,
-              id: docSnap.id,
-              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
-              expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt || Date.now() + 86400000),
-            } as Story);
-          });
-        }
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          storiesMap.set(docSnap.id, {
+            ...data,
+            id: docSnap.id,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt || Date.now() + 86400000),
+          } as Story);
+        });
         setStories(Array.from(storiesMap.values()));
       }, (err) => {
         console.warn('Realtime stories sync note:', err);
@@ -236,6 +235,7 @@ const MainAppContent: React.FC = () => {
     setCurrentTab('profile');
     setInboxOpen(false);
     setActiveChatUser(null);
+    setSettingsOpen(false);
   };
 
   // Real-time unread counts for notifications and messages
@@ -314,7 +314,20 @@ const MainAppContent: React.FC = () => {
         isPrivate: false,
         bio: '',
         role: 'user'
-      } as UserProfile : currentUser)
+      } as UserProfile : {
+        uid: viewingProfileId,
+        username: 'user',
+        displayName: 'User',
+        photoURL: '',
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        isVerified: false,
+        hasGoldCrown: false,
+        isPrivate: false,
+        bio: '',
+        role: 'user'
+      } as UserProfile)
     : currentUser;
 
   // Handle Tab Change
@@ -405,8 +418,8 @@ const MainAppContent: React.FC = () => {
                     onViewProfile={handleViewProfile}
                   />
 
-                  {posts.length > 0 ? (
-                    posts.map(post => (
+                  {posts.filter(p => !p.isArchived).length > 0 ? (
+                    posts.filter(p => !p.isArchived).map(post => (
                       <PostCard
                         key={post.id}
                         post={post}
@@ -734,6 +747,7 @@ const MainAppContent: React.FC = () => {
         <ArchiveModal
           isOpen={archiveOpen}
           onClose={() => setArchiveOpen(false)}
+          onOpenPost={p => setSelectedPostDetail(p)}
         />
 
         {/* QR Code Modal */}
@@ -812,7 +826,7 @@ const AppContent: React.FC = () => {
     return (
       <div className="w-full h-screen bg-neutral-950 flex flex-col items-center justify-center text-white space-y-3">
         <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-semibold tracking-wider text-neutral-400">Loading AiS SYMON...</span>
+        <span className="text-xs font-semibold tracking-wider text-neutral-400">Loading AiSGRAM...</span>
       </div>
     );
   }

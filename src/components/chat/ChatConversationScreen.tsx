@@ -100,6 +100,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
 
   // File upload state
   const [isUploadingGallery, setIsUploadingGallery] = useState<boolean>(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Voice note state
@@ -142,23 +143,26 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       const messagesRef = collection(db, 'conversations', convKey, 'messages');
       const q = query(messagesRef, orderBy('createdAt', 'asc'));
       const unsub = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const remoteMsgs: ChatMessage[] = snapshot.docs.map(d => {
-            const data = d.data();
-            return {
-              ...data,
-              id: d.id,
-              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
-            } as ChatMessage;
-          });
-          setMessages(prev => {
-            // merge unique by id
-            const map = new Map<string, ChatMessage>();
-            prev.forEach(m => map.set(m.id, m));
-            remoteMsgs.forEach(m => map.set(m.id, m));
-            return Array.from(map.values());
-          });
-        }
+        const remoteMsgs: ChatMessage[] = snapshot.docs.map(d => {
+          const data = d.data();
+          return {
+            ...data,
+            id: d.id,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+          } as ChatMessage;
+        });
+        setMessages(prev => {
+          const map = new Map<string, ChatMessage>();
+          const remoteIds = new Set(remoteMsgs.map(m => m.id));
+          // Retain recent optimistic messages not yet confirmed by Firestore
+          prev
+            .filter(m => !remoteIds.has(m.id) && (Date.now() - new Date(m.createdAt).getTime() < 12000))
+            .forEach(m => map.set(m.id, m));
+          remoteMsgs.forEach(m => map.set(m.id, m));
+          const list = Array.from(map.values());
+          list.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+          return list;
+        });
       }, (e) => {
         console.warn('Chat Firestore sync note:', e);
       });
@@ -310,7 +314,8 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         await syncConversationParent('📷 Photo');
       } catch (e) {}
     } catch (err: any) {
-      alert(`Could not process photo: ${err?.message || 'Please try another image'}`);
+      setUploadError(`Could not process photo: ${err?.message || 'Please try another image'}`);
+      setTimeout(() => setUploadError(null), 3500);
     } finally {
       setIsUploadingGallery(false);
       if (fileInputRef.current) {
@@ -591,6 +596,12 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         })}
         <div ref={messagesEndRef} />
       </div>
+
+      {uploadError && (
+        <div className="px-4 py-2 bg-rose-500 text-white text-xs font-semibold text-center shrink-0 animate-in fade-in">
+          {uploadError}
+        </div>
+      )}
 
       {/* 3. Bottom Chat Input Bar */}
       <div className="p-2.5 border-t border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center space-x-2 shrink-0 z-10">

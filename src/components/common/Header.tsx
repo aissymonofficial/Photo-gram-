@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserProfile } from '../../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   currentTab: string;
@@ -47,13 +48,16 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Brand Wordmark */}
         <div id="brand-logo-container" className="flex items-center space-x-2 cursor-pointer">
           <span className="font-extrabold tracking-tighter text-2xl font-serif italic bg-gradient-to-r from-neutral-900 via-neutral-800 to-amber-600 dark:from-white dark:via-neutral-100 dark:to-amber-400 bg-clip-text text-transparent">
-            AiS SYMON
+            AiSGRAM
           </span>
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
         </div>
 
         {/* Action icons */}
-        <div className="flex items-center space-x-2.5 text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
+          {/* Small Elegant PWA Install with Hologram Golden Eagle */}
+          <PWAInstallButton />
+
           <button
             id="header-notifications-btn"
             onClick={onOpenNotifications}

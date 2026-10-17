@@ -89,7 +89,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                         {account.hasGoldCrown && <GoldCrownBadge size={14} />}
                       </div>
                       <span className="text-[11px] text-neutral-400 truncate">
-                        {account.role === 'admin'
+                        {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(account.role?.toLowerCase()?.trim() || '')
                           ? 'AiS SYMON Official Admin'
                           : account.displayName || 'Active Account'}
                       </span>

@@ -13,7 +13,8 @@ import {
   TrendingUp, 
   RefreshCw,
   Flame,
-  Check
+  Check,
+  AlertCircle
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
@@ -51,6 +52,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
   const [reason, setReason] = useState<string>('Custom Lifetime Metric Booster');
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
 
   // Sync inputs whenever selected user changes or users state updates
   useEffect(() => {
@@ -131,7 +133,8 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
       setSuccessToast(`🎉 @${selectedUser.username} এর লাইক ও ফলোয়ার্স সফলভাবে সেভ ও রিয়েল-টাইমে আপডেট হয়েছে!`);
       setTimeout(() => setSuccessToast(null), 4000);
     } catch (err: any) {
-      alert(`Error applying booster: ${err?.message || 'Failed'}`);
+      setErrorToast(`Error applying booster: ${err?.message || 'Failed'}`);
+      setTimeout(() => setErrorToast(null), 4000);
     } finally {
       setIsSaving(false);
     }
@@ -176,6 +179,17 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
           >
             <CheckCircle2 size={18} className="shrink-0" />
             <span>{successToast}</span>
+          </motion.div>
+        )}
+        {errorToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="p-3 rounded-2xl bg-rose-500 text-white font-bold text-xs shadow-lg flex items-center space-x-2"
+          >
+            <AlertCircle size={18} className="shrink-0" />
+            <span>{errorToast}</span>
           </motion.div>
         )}
       </AnimatePresence>

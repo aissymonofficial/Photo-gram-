@@ -7,7 +7,8 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
+import { formatUserMetric } from '../../utils/metricUtils';
 
 interface FollowersListModalProps {
   user: UserProfile;
@@ -35,10 +36,34 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Resolve liveUser from pool
-  const liveUser = allAccounts.find(u => u.uid === user?.uid) || (currentUser?.uid === user?.uid ? currentUser : user);
+  // Real-time listener for target user profile to ensure immediate sync of privacy and counts
+  const [realtimeUser, setRealtimeUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !user?.uid) return;
+    try {
+      const unsub = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
+        if (docSnap.exists()) {
+          setRealtimeUser({ uid: docSnap.id, ...docSnap.data() } as UserProfile);
+        }
+      }, (err) => {
+        console.warn('Realtime modal user sync note (handled):', err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn('Realtime modal user sync note:', e);
+    }
+  }, [isOpen, user?.uid]);
+
+  // Resolve liveUser from pool and real-time state
+  const liveUser = realtimeUser || allAccounts.find(u => u.uid === user?.uid) || (currentUser?.uid === user?.uid ? currentUser : user);
   const isMe = currentUser?.uid === liveUser?.uid;
-  const isPrivateFollowLocked = !isMe && Boolean(liveUser?.isPrivateFollow);
+  const isFollowing = followingIds.includes(liveUser?.uid);
+  
+  // Follow is private if:
+  // 1. The account owner enabled `isPrivateFollow: true` (only the owner themselves can see the list)
+  // 2. OR the account is a Private Account (`isPrivate: true`) and viewer is not following them
+  const isPrivateFollowLocked = !isMe && (Boolean(liveUser?.isPrivateFollow) || (Boolean(liveUser?.isPrivate) && !isFollowing));
 
   // Handle owner removing a follower
   const handleRemoveFollower = async (targetUid: string) => {
@@ -86,7 +111,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
       console.warn(e);
       setIsLoading(false);
     }
-  }, [isOpen, user?.uid, activeTab]);
+  }, [isOpen, user?.uid, activeTab, isPrivateFollowLocked]);
 
   if (!isOpen) return null;
 
@@ -138,7 +163,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                 : 'text-neutral-400'
             }`}
           >
-            {liveUser.followersCount || targetUids.length} Followers
+            {formatUserMetric(liveUser.customFollowersDisplay, liveUser.followersCount ?? targetUids.length)} Followers
             {activeTab === 'followers' && (
               <motion.div
                 layoutId="followersTabIndicator"
@@ -154,7 +179,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                 : 'text-neutral-400'
             }`}
           >
-            {liveUser.followingCount || (isMe ? followingIds.length : targetUids.length)} Following
+            {formatUserMetric(liveUser.customFollowingDisplay, liveUser.followingCount ?? (isMe ? followingIds.length : targetUids.length))} Following
             {activeTab === 'following' && (
               <motion.div
                 layoutId="followersTabIndicator"

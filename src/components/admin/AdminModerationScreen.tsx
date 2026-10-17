@@ -51,9 +51,7 @@ export const AdminModerationScreen: React.FC = () => {
   };
 
   const handleUnban = async (uid: string, username?: string) => {
-    if (confirm(`Unban / lift restrictions for @${username || uid}?`)) {
-      await updateUserStatus(uid, 'active', 'Administrative pardon / restriction lifted');
-    }
+    await updateUserStatus(uid, 'active', 'Administrative pardon / restriction lifted');
   };
 
   return (

@@ -32,7 +32,18 @@ import {
 } from '../data/adminSeedData';
 import { useAuth } from './AuthContext';
 import { db } from '../firebase/config';
-import { doc, updateDoc, setDoc, deleteDoc, collection, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { 
+  doc, 
+  updateDoc, 
+  setDoc, 
+  deleteDoc, 
+  collection, 
+  onSnapshot, 
+  serverTimestamp,
+  query,
+  orderBy,
+  increment 
+} from 'firebase/firestore';
 
 interface AdminContextType {
   // Navigation & Auth
@@ -110,6 +121,7 @@ interface AdminContextType {
   dismissReport: (reportId: string, reason?: string) => Promise<void>;
 
   // Verification Management
+  submitVerificationRequest: (req: Omit<VerificationRequest, 'id' | 'createdAt' | 'status'>) => Promise<string>;
   reviewVerificationRequest: (requestId: string, approved: boolean, reason?: string) => Promise<void>;
 
   // Settings & Announcements
@@ -290,88 +302,314 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [allAccounts]);
 
-  // Live Firestore Synchronization for Users and Content
+  // Live Firestore Synchronization for All Admin Entities in Real Time
   useEffect(() => {
+    const unsubs: Array<() => void> = [];
+
     try {
+      // 1. Live Users synchronization
       const usersColRef = collection(db, 'users');
       const unsubUsers = onSnapshot(usersColRef, (snapshot) => {
-        if (!snapshot.empty) {
-          const liveUsersMap = new Map<string, UserProfile>();
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data();
-            const uid = data?.uid || docSnap.id;
-            if (uid) {
-              liveUsersMap.set(uid, { uid, ...data } as UserProfile);
+        const liveUsersMap = new Map<string, UserProfile>();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          const uid = data?.uid || docSnap.id;
+          if (uid) {
+            liveUsersMap.set(uid, { uid, ...data } as UserProfile);
+          }
+        });
+
+        // Merge with allAccounts so local or newly authenticated users remain available
+        if (allAccounts && allAccounts.length > 0) {
+          allAccounts.forEach(acc => {
+            if (acc && acc.uid && !liveUsersMap.has(acc.uid)) {
+              liveUsersMap.set(acc.uid, acc);
             }
           });
-
-          setUsers(prev => {
-            const map = new Map<string, UserProfile>();
-            prev.forEach(u => map.set(u.uid, u));
-            liveUsersMap.forEach((u, uid) => {
-              const existing = map.get(uid);
-              map.set(uid, { ...existing, ...u });
-            });
-            const merged = Array.from(map.values());
-            try {
-              localStorage.setItem('aissymon_admin_users', JSON.stringify(merged));
-            } catch (e) {}
-            return merged;
-          });
         }
+
+        const merged = Array.from(liveUsersMap.values());
+        setUsers(merged);
+        try {
+          localStorage.setItem('aissymon_admin_users', JSON.stringify(merged));
+        } catch (e) {}
       }, (err) => {
         console.warn('Admin users live sync note:', err.message);
       });
+      unsubs.push(unsubUsers);
 
-      // Verification requests live listener
+      // 2. Live Posts synchronization
+      const postsColRef = collection(db, 'posts');
+      const unsubPosts = onSnapshot(postsColRef, (snapshot) => {
+        const postsMap = new Map<string, Post>();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          postsMap.set(docSnap.id, {
+            ...data,
+            id: docSnap.id,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+          } as Post);
+        });
+
+        // Merge locally cached posts
+        try {
+          const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+          cached.forEach(cp => {
+            if (cp && cp.id && !postsMap.has(cp.id)) {
+              postsMap.set(cp.id, {
+                ...cp,
+                createdAt: new Date(cp.createdAt || Date.now()),
+              });
+            }
+          });
+        } catch {}
+
+        const livePosts = Array.from(postsMap.values());
+        livePosts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setPosts(livePosts);
+        try {
+          localStorage.setItem('aissymon_admin_posts', JSON.stringify(livePosts));
+        } catch (e) {}
+      }, (err) => {
+        console.warn('Admin posts sync note:', err.message);
+      });
+      unsubs.push(unsubPosts);
+
+      // 3. Live Stories synchronization
+      const storiesColRef = collection(db, 'stories');
+      const unsubStories = onSnapshot(storiesColRef, (snapshot) => {
+        const storiesMap = new Map<string, Story>();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          storiesMap.set(docSnap.id, {
+            ...data,
+            id: docSnap.id,
+            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt || Date.now() + 86400000),
+          } as Story);
+        });
+        const liveStories = Array.from(storiesMap.values());
+        setStories(liveStories);
+        try {
+          localStorage.setItem('aissymon_admin_stories', JSON.stringify(liveStories));
+        } catch (e) {}
+      }, (err) => {
+        console.warn('Admin stories sync note:', err.message);
+      });
+      unsubs.push(unsubStories);
+
+      // 4. Live Comments synchronization
+      const commentsColRef = collection(db, 'comments');
+      const unsubComments = onSnapshot(commentsColRef, (snapshot) => {
+        const liveComments: Comment[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data && docSnap.id) {
+            liveComments.push({
+              ...data,
+              id: docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            } as Comment);
+          }
+        });
+        setComments(liveComments);
+      }, (err) => {
+        console.warn('Admin comments sync note:', err.message);
+      });
+      unsubs.push(unsubComments);
+
+      // 5. Live Reports synchronization
+      const reportsColRef = collection(db, 'reports');
+      const unsubReports = onSnapshot(reportsColRef, (snapshot) => {
+        const liveReports: ReportItem[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveReports.push({
+              ...data,
+              id: data.id || docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            });
+          }
+        });
+        liveReports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setReports(liveReports);
+        try {
+          localStorage.setItem('aissymon_admin_reports', JSON.stringify(liveReports));
+        } catch (e) {}
+      }, (err) => {
+        console.warn('Admin reports sync note:', err.message);
+      });
+      unsubs.push(unsubReports);
+
+      // 6. Live Gold Crown Requests synchronization
+      const goldCrownColRef = collection(db, 'goldCrownRequests');
+      const unsubGoldCrown = onSnapshot(goldCrownColRef, (snapshot) => {
+        const liveRequests: GoldCrownPurchaseRequest[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveRequests.push({
+              ...data,
+              id: data.id || docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+              reviewedAt: data.reviewedAt?.toDate ? data.reviewedAt.toDate() : data.reviewedAt ? new Date(data.reviewedAt) : undefined,
+            });
+          }
+        });
+        liveRequests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setGoldCrownRequests(liveRequests);
+        try {
+          localStorage.setItem('aissymon_admin_gold_crown_requests', JSON.stringify(liveRequests));
+        } catch (e) {}
+      }, (err) => {
+        console.warn('Admin gold crown requests sync note:', err.message);
+      });
+      unsubs.push(unsubGoldCrown);
+
+      // 7. Live Verification Requests synchronization
       const verifColRef = collection(db, 'verificationRequests');
       const unsubVerif = onSnapshot(verifColRef, (snapshot) => {
-        if (!snapshot.empty) {
-          const liveVerifs: VerificationRequest[] = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as VerificationRequest;
-            if (data && data.id) liveVerifs.push(data);
-          });
-          setVerificationRequests((prev) => {
-            const map = new Map<string, VerificationRequest>();
-            prev.forEach(v => map.set(v.id, v));
-            liveVerifs.forEach(v => map.set(v.id, v));
-            return Array.from(map.values());
-          });
-        }
+        const liveVerifs: VerificationRequest[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveVerifs.push({
+              ...data,
+              id: data.id || docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            });
+          }
+        });
+        liveVerifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        setVerificationRequests(liveVerifs);
+        try {
+          localStorage.setItem('aissymon_admin_verifications', JSON.stringify(liveVerifs));
+        } catch (e) {}
       }, (err) => {
         console.warn('Admin verifications sync note:', err.message);
       });
+      unsubs.push(unsubVerif);
 
-      // Announcements live listener
+      // 8. Live Announcements synchronization
       const annColRef = collection(db, 'announcements');
       const unsubAnn = onSnapshot(annColRef, (snapshot) => {
-        if (!snapshot.empty) {
-          const liveAnns: AnnouncementItem[] = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as AnnouncementItem;
-            if (data && data.id) liveAnns.push(data);
-          });
-          setAnnouncements((prev) => {
-            const map = new Map<string, AnnouncementItem>();
-            prev.forEach(a => map.set(a.id, a));
-            liveAnns.forEach(a => map.set(a.id, a));
-            return Array.from(map.values());
-          });
-        }
+        const liveAnns: AnnouncementItem[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveAnns.push({
+              ...data,
+              id: data.id || docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            });
+          }
+        });
+        setAnnouncements(liveAnns);
+        try {
+          localStorage.setItem('aissymon_admin_announcements', JSON.stringify(liveAnns));
+        } catch (e) {}
       }, (err) => {
         console.warn('Admin announcements sync note:', err.message);
       });
+      unsubs.push(unsubAnn);
 
-      return () => {
-        unsubUsers();
-        unsubVerif();
-        unsubAnn();
-      };
+      // 9. Live Payment Settings synchronization
+      const paySettingDocRef = doc(db, 'paymentSettings', 'config');
+      const unsubPaySettings = onSnapshot(paySettingDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() as PaymentGatewaySettings;
+          setPaymentSettings(prev => ({ ...prev, ...data }));
+          try {
+            localStorage.setItem('aissymon_admin_payment_settings', JSON.stringify({ ...paymentSettings, ...data }));
+          } catch (e) {}
+        }
+      }, (err) => {
+        console.warn('Admin payment settings sync note:', err.message);
+      });
+      unsubs.push(unsubPaySettings);
+
+      // 10. Live Platform Settings synchronization
+      const platSettingDocRef = doc(db, 'platformSettings', 'general');
+      const unsubPlatSettings = onSnapshot(platSettingDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() as PlatformSettings;
+          setPlatformSettings(prev => ({ ...prev, ...data }));
+          try {
+            localStorage.setItem('aissymon_admin_platform_settings', JSON.stringify({ ...platformSettings, ...data }));
+          } catch (e) {}
+        }
+      }, (err) => {
+        console.warn('Admin platform settings sync note:', err.message);
+      });
+      unsubs.push(unsubPlatSettings);
+
+      // 11. Live Auto-Follow Config synchronization
+      const autoFollowDocRef = doc(db, 'platformSettings', 'autoFollow');
+      const unsubAutoFollow = onSnapshot(autoFollowDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data() as AutoFollowConfig;
+          setAutoFollowConfig(prev => ({ ...prev, ...data }));
+          try {
+            localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify({ ...autoFollowConfig, ...data }));
+          } catch (e) {}
+        }
+      }, (err) => {
+        console.warn('Admin auto follow sync note:', err.message);
+      });
+      unsubs.push(unsubAutoFollow);
+
+      // 12. Live Admin Users synchronization
+      const adminUsersColRef = collection(db, 'adminUsers');
+      const unsubAdminUsers = onSnapshot(adminUsersColRef, (snapshot) => {
+        const liveAdmins: AdminUser[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveAdmins.push({
+              ...data,
+              id: data.id || docSnap.id,
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
+            });
+          }
+        });
+        setAdminUsers(liveAdmins);
+      }, (err) => {
+        console.warn('Admin users directory sync note:', err.message);
+      });
+      unsubs.push(unsubAdminUsers);
+
+      // 13. Live Audit Logs synchronization
+      const auditColRef = collection(db, 'adminAuditLogs');
+      const unsubAudit = onSnapshot(auditColRef, (snapshot) => {
+        const liveLogs: AuditLog[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data) {
+            liveLogs.push({
+              ...data,
+              id: data.id || docSnap.id,
+              timestamp: data.timestamp?.toDate ? data.timestamp.toDate() : new Date(data.timestamp || Date.now()),
+            });
+          }
+        });
+        liveLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        setAuditLogs(liveLogs);
+      }, (err) => {
+        console.warn('Admin audit logs sync note:', err.message);
+      });
+      unsubs.push(unsubAudit);
+
     } catch (e) {
       console.warn('Admin Firestore real-time listeners initialization error:', e);
     }
-  }, []);
+
+    return () => {
+      unsubs.forEach(unsub => {
+        try { unsub(); } catch (e) {}
+      });
+    };
+  }, [allAccounts]);
 
   // Sync users state across context and storage
   useEffect(() => {
@@ -409,6 +647,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     localStorage.setItem('aissymon_admin_gold_crown_requests', JSON.stringify(goldCrownRequests));
   }, [goldCrownRequests]);
+
+  useEffect(() => {
+    localStorage.setItem('aissymon_admin_verifications', JSON.stringify(verificationRequests));
+  }, [verificationRequests]);
 
   // Helper to record an immutable Audit Log
   const recordAuditLog = (
@@ -745,9 +987,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     try {
       const userRef = doc(db, 'users', targetUid);
-      await updateDoc(userRef, { accountStatus: status });
+      await setDoc(userRef, { accountStatus: status, updatedAt: serverTimestamp() }, { merge: true });
+      await updateAnyUserProfile(targetUid, { accountStatus: status });
+      const modRef = doc(db, 'moderationActions', modAction.id);
+      await setDoc(modRef, {
+        ...modAction,
+        createdAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
     } catch (e) {
-      console.warn(e);
+      console.warn('updateUserStatus note:', e);
     }
   };
 
@@ -764,10 +1012,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!targetUser) return;
     
     // Strict protection: Master Admin account cannot be removed or banned
+    const targetRole = targetUser.role?.toLowerCase()?.trim() || '';
     if (
-      targetUser.role === 'admin' ||
-      targetUser.uid === 'admin_aissymon_sksaimun' ||
-      targetUser.email?.toLowerCase().trim() === 'sksaimun013@gmail.com' ||
+      ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(targetRole) ||
       targetUid === currentUser?.uid
     ) {
       throw new Error('মাস্টার এডমিন একাউন্ট ডিলিট বা ব্যান করা সম্পূর্ণ নিষিদ্ধ।');
@@ -787,6 +1034,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } catch (e) {
       console.warn('removeAccountByAdmin note:', e);
+    }
+
+    try {
+      await deleteDoc(doc(db, 'users', targetUid));
+    } catch (e) {
+      console.warn('deleteDoc users error:', e);
     }
 
     // Delete all posts belonging to this deleted user
@@ -921,9 +1174,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     try {
       const userRef = doc(db, 'users', targetUid);
-      await updateDoc(userRef, { [field]: newValue });
+      await setDoc(userRef, { [field]: newValue, updatedAt: serverTimestamp() }, { merge: true });
+      await updateAnyUserProfile(targetUid, { [field]: newValue });
+      const logRef = doc(db, 'countAdjustmentLogs', countLog.id);
+      await setDoc(logRef, { ...countLog, timestamp: serverTimestamp() }, { merge: true }).catch(() => {});
     } catch (e) {
-      console.warn(e);
+      console.warn('adjustUserCount note:', e);
     }
   };
 
@@ -1042,6 +1298,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setGoldCrownRequests(prev => [newReq, ...prev]);
 
+    try {
+      const reqRef = doc(db, 'goldCrownRequests', newReq.id);
+      await setDoc(reqRef, {
+        ...newReq,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Firestore gold crown request note:', e);
+    }
+
     // Record user audit / activity
     recordAuditLog(
       'SUBMIT_GOLD_CROWN_PURCHASE',
@@ -1069,6 +1335,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         reviewedBy: currentUser?.username || 'aissymon_official'
       } : r))
     );
+
+    try {
+      const reqRef = doc(db, 'goldCrownRequests', requestId);
+      await setDoc(reqRef, {
+        status: 'approved',
+        adminNote: adminNote || 'Approved by Admin',
+        reviewedAt: serverTimestamp(),
+        reviewedBy: currentUser?.username || 'aissymon_official'
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Firestore approve request note:', e);
+    }
 
     // Grant gold crown to target user
     await toggleUserGoldCrown(
@@ -1102,6 +1380,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } : r))
     );
 
+    try {
+      const reqRef = doc(db, 'goldCrownRequests', requestId);
+      await setDoc(reqRef, {
+        status: 'rejected',
+        adminNote: reason,
+        reviewedAt: serverTimestamp(),
+        reviewedBy: currentUser?.username || 'aissymon_official'
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Firestore reject request note:', e);
+    }
+
     recordAuditLog(
       'REJECT_GOLD_CROWN_PURCHASE',
       'user',
@@ -1122,6 +1412,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       updatedBy: currentUser?.uid || 'admin_aissymon_001',
     };
     setPaymentSettings(updated);
+
+    try {
+      const payRef = doc(db, 'paymentSettings', 'config');
+      await setDoc(payRef, {
+        ...updated,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Firestore payment settings note:', e);
+    }
 
     recordAuditLog(
       'UPDATE_PAYMENT_GATEWAY_SETTINGS',
@@ -1150,6 +1450,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const lockedList = Array.from(new Set([...(updated.followLockedUserIds || []), ...updated.adminUserIds]));
         localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(lockedList));
       }
+      const autoRef = doc(db, 'platformSettings', 'autoFollow');
+      await setDoc(autoRef, {
+        ...updated,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
       window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
     } catch (e) {
       console.warn('Storage sync error:', e);
@@ -1220,6 +1525,21 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem('aissymon_user_followings', JSON.stringify(followingsMap));
       localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(targetAdmins));
       window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+
+      // Also persist to Firestore follows collection
+      for (const u of users) {
+        for (const adminId of targetAdmins) {
+          if (u.uid !== adminId) {
+            const followDocId = `${u.uid}_${adminId}`;
+            setDoc(doc(db, 'follows', followDocId), {
+              followerId: u.uid,
+              followingId: adminId,
+              isMandatoryAdminFollow: true,
+              createdAt: serverTimestamp(),
+            }, { merge: true }).catch(() => {});
+          }
+        }
+      }
     } catch (e) {
       console.warn('Sync existing users error:', e);
     }
@@ -1249,6 +1569,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const lockedList = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
       localStorage.setItem('aissymon_follow_locked_ids', JSON.stringify(lockedList));
 
+      // Persist platformSettings, paymentSettings, and autoFollow to Firestore
+      await setDoc(doc(db, 'platformSettings', 'general'), {
+        ...platformSettings,
+        updatedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
+
+      await setDoc(doc(db, 'paymentSettings', 'config'), {
+        ...paymentSettings,
+        updatedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
+
+      await setDoc(doc(db, 'platformSettings', 'autoFollow'), {
+        ...autoFollowConfig,
+        updatedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
+
       // Broadcast global event across app
       window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
       window.dispatchEvent(new StorageEvent('storage', { key: 'aissymon_admin_users' }));
@@ -1263,6 +1599,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const updated = [newPost, ...posts];
       localStorage.setItem('aissymon_admin_posts', JSON.stringify(updated));
+      const postRef = doc(db, 'posts', newPost.id);
+      await setDoc(postRef, {
+        ...newPost,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
       window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
     } catch (e) {
       console.warn('addPost error:', e);
@@ -1322,18 +1663,38 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const toggleFeaturedPost = async (postId: string) => {
+    const targetPost = posts.find(p => p.id === postId);
+    const isCurrentlyFeatured = !!(targetPost as any)?.isFeatured || !!(targetPost as any)?.featuredInExplore;
+    const nextFeatured = !isCurrentlyFeatured;
+
+    setPosts(prev => prev.map(p => p.id === postId ? { ...p, isFeatured: nextFeatured, featuredInExplore: nextFeatured } : p));
+
+    try {
+      const postRef = doc(db, 'posts', postId);
+      await setDoc(postRef, { isFeatured: nextFeatured, featuredInExplore: nextFeatured }, { merge: true });
+    } catch (e) {
+      console.warn('toggleFeaturedPost note:', e);
+    }
+
     recordAuditLog(
       'TOGGLE_FEATURED_POST',
       'post',
       postId,
       `Post #${postId}`,
-      'Toggled explore featured ranking'
+      nextFeatured ? 'Marked as featured on Explore' : 'Removed from featured on Explore'
     );
   };
 
   const deleteStory = async (storyId: string, reason: string) => {
     const targetStory = stories.find(s => s.id === storyId);
     setStories(prev => prev.filter(s => s.id !== storyId));
+
+    try {
+      await deleteDoc(doc(db, 'stories', storyId));
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+    } catch (e) {
+      console.warn('deleteStory note:', e);
+    }
 
     recordAuditLog(
       'DELETE_STORY',
@@ -1345,7 +1706,19 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const deleteComment = async (commentId: string, reason: string) => {
+    const targetComment = comments.find(c => c.id === commentId);
     setComments(prev => prev.filter(c => c.id !== commentId));
+
+    try {
+      await deleteDoc(doc(db, 'comments', commentId));
+      if (targetComment?.postId) {
+        const postRef = doc(db, 'posts', targetComment.postId);
+        await updateDoc(postRef, { commentsCount: increment(-1) }).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('deleteComment note:', e);
+    }
+
     recordAuditLog(
       'DELETE_COMMENT',
       'comment',
@@ -1368,6 +1741,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setReports(prev => [newReport, ...prev]);
 
+    try {
+      const repRef = doc(db, 'reports', newReport.id);
+      await setDoc(repRef, {
+        ...newReport,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('submitReport note:', e);
+    }
+
     recordAuditLog(
       'SUBMIT_REPORT',
       'settings',
@@ -1384,6 +1767,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prev.map(r => (r.id === reportId ? { ...r, status: 'resolved' } : r))
     );
 
+    try {
+      const repRef = doc(db, 'reports', reportId);
+      await setDoc(repRef, {
+        status: 'resolved',
+        resolutionAction,
+        note: note || '',
+        resolvedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('resolveReport note:', e);
+    }
+
     recordAuditLog(
       'RESOLVE_REPORT',
       'settings',
@@ -1398,6 +1793,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prev.map(r => (r.id === reportId ? { ...r, status: 'dismissed' } : r))
     );
 
+    try {
+      const repRef = doc(db, 'reports', reportId);
+      await setDoc(repRef, {
+        status: 'dismissed',
+        dismissReason: reason || 'Dismissed as non-violating',
+        dismissedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('dismissReport note:', e);
+    }
+
     recordAuditLog(
       'DISMISS_REPORT',
       'settings',
@@ -1408,6 +1814,39 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // 6. Verification Actions
+  const submitVerificationRequest = async (
+    reqData: Omit<VerificationRequest, 'id' | 'createdAt' | 'status'>
+  ): Promise<string> => {
+    const newReq: VerificationRequest = {
+      ...reqData,
+      id: `verif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      status: 'pending',
+      createdAt: new Date(),
+    };
+
+    setVerificationRequests(prev => [newReq, ...prev]);
+
+    try {
+      const verifRef = doc(db, 'verificationRequests', newReq.id);
+      await setDoc(verifRef, {
+        ...newReq,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('submitVerificationRequest note:', e);
+    }
+
+    recordAuditLog(
+      'SUBMIT_VERIFICATION_REQUEST',
+      'verification',
+      newReq.id,
+      `@${newReq.username} (${newReq.category})`,
+      'Submitted identity verification request'
+    );
+
+    return newReq.id;
+  };
+
   const reviewVerificationRequest = async (requestId: string, approved: boolean, reason?: string) => {
     const req = verificationRequests.find(r => r.id === requestId);
     if (!req) return;
@@ -1415,6 +1854,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setVerificationRequests(prev =>
       prev.map(r => (r.id === requestId ? { ...r, status: approved ? 'approved' : 'rejected', reason } : r))
     );
+
+    try {
+      const verifRef = doc(db, 'verificationRequests', requestId);
+      await setDoc(verifRef, {
+        status: approved ? 'approved' : 'rejected',
+        reason: reason || '',
+        reviewedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('reviewVerificationRequest note:', e);
+    }
 
     if (approved) {
       await toggleUserVerification(req.userId, true, reason || 'Verification request approved');
@@ -1434,6 +1884,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const prev = platformSettings;
     const updated = { ...platformSettings, ...settings, updatedAt: new Date() };
     setPlatformSettings(updated);
+
+    try {
+      const platRef = doc(db, 'platformSettings', 'general');
+      await setDoc(platRef, {
+        ...updated,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+    } catch (e) {
+      console.warn('updatePlatformSettings note:', e);
+    }
 
     recordAuditLog(
       'UPDATE_PLATFORM_SETTINGS',
@@ -1455,6 +1916,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
     setAnnouncements(prev => [newAnn, ...prev]);
 
+    try {
+      const annRef = doc(db, 'announcements', newAnn.id);
+      await setDoc(annRef, {
+        ...newAnn,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('createAnnouncement note:', e);
+    }
+
     recordAuditLog(
       'CREATE_ANNOUNCEMENT',
       'announcement',
@@ -1470,10 +1941,27 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setAnnouncements(prev =>
       prev.map(a => (a.id === id ? { ...a, active } : a))
     );
+
+    try {
+      const annRef = doc(db, 'announcements', id);
+      await setDoc(annRef, {
+        active,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('toggleAnnouncement note:', e);
+    }
   };
 
   const deleteAnnouncement = async (id: string) => {
     setAnnouncements(prev => prev.filter(a => a.id !== id));
+
+    try {
+      await deleteDoc(doc(db, 'announcements', id));
+    } catch (e) {
+      console.warn('deleteAnnouncement note:', e);
+    }
+
     recordAuditLog(
       'DELETE_ANNOUNCEMENT',
       'announcement',
@@ -1508,6 +1996,19 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prev.map(u => (u.uid === userId ? { ...u, role: 'admin' } : u))
     );
 
+    try {
+      const adminRef = doc(db, 'adminUsers', userId);
+      await setDoc(adminRef, {
+        ...newAdmin,
+        createdAt: serverTimestamp(),
+      }, { merge: true });
+      const userRef = doc(db, 'users', userId);
+      await setDoc(userRef, { role: 'admin', updatedAt: serverTimestamp() }, { merge: true });
+      await updateAnyUserProfile(userId, { role: 'admin' });
+    } catch (e) {
+      console.warn('addAdminUser note:', e);
+    }
+
     recordAuditLog(
       'ADD_ADMIN_USER',
       'user',
@@ -1522,6 +2023,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const removeAdminUser = async (adminDocId: string) => {
     const targetAdmin = adminUsers.find(a => a.id === adminDocId);
     setAdminUsers(prev => prev.filter(a => a.id !== adminDocId));
+
+    try {
+      await deleteDoc(doc(db, 'adminUsers', adminDocId));
+      if (targetAdmin) {
+        await deleteDoc(doc(db, 'adminUsers', targetAdmin.userId)).catch(() => {});
+        const userRef = doc(db, 'users', targetAdmin.userId);
+        await setDoc(userRef, { role: 'user', updatedAt: serverTimestamp() }, { merge: true });
+        await updateAnyUserProfile(targetAdmin.userId, { role: 'user' });
+      }
+    } catch (e) {
+      console.warn('removeAdminUser note:', e);
+    }
 
     if (targetAdmin) {
       setUsers(prev =>
@@ -1542,6 +2055,14 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setAdminUsers(prev =>
       prev.map(a => (a.id === adminDocId ? { ...a, role, permissions } : a))
     );
+
+    try {
+      const adminRef = doc(db, 'adminUsers', adminDocId);
+      await setDoc(adminRef, { role, permissions, updatedAt: serverTimestamp() }, { merge: true });
+    } catch (e) {
+      console.warn('updateAdminRole note:', e);
+    }
+
     recordAuditLog(
       'UPDATE_ADMIN_PERMISSIONS',
       'user',
@@ -1647,6 +2168,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         submitReport,
         resolveReport,
         dismissReport,
+        submitVerificationRequest,
         reviewVerificationRequest,
         updatePlatformSettings,
         createAnnouncement,

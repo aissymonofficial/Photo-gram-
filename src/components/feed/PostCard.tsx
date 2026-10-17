@@ -92,6 +92,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   const displayAuthorUsername = liveAuthor?.username || livePost.authorUsername;
   const displayAuthorIsVerified = liveAuthor?.isVerified ?? livePost.authorIsVerified;
   const displayAuthorHasGoldCrown = liveAuthor?.hasGoldCrown ?? livePost.authorHasGoldCrown;
+  const displayAuthorRingStyle = liveAuthor?.hologramRingStyle;
 
   const lastTapRef = useRef<number>(0);
 
@@ -193,6 +194,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             alt={displayAuthorUsername}
             size="sm"
             hasGoldCrown={displayAuthorHasGoldCrown}
+            hologramRingStyle={displayAuthorRingStyle}
           />
           <div className="flex flex-col min-w-0">
             <div className="flex items-center space-x-1">

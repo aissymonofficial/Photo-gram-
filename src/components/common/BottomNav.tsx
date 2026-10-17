@@ -11,13 +11,11 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, unreadActivity = false }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
   const { openAdminPanel, goldCrownRequests, reports } = useAdmin();
 
-  const isAuthorizedAdmin = 
-    currentUser?.role?.toLowerCase() === 'admin' || 
-    currentUser?.email?.toLowerCase() === 'sksaimun013@gmail.com' || 
-    currentUser?.username?.toLowerCase() === 'aissymon_official';
+  const role = currentUser?.role?.toLowerCase()?.trim() || '';
+  const isAuthorizedAdmin = isAdmin || ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
 
   const pendingAdminItems = 
     goldCrownRequests.filter(r => r.status === 'pending').length +

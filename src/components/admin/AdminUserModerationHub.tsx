@@ -75,7 +75,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
       await updateAnyUserProfile(user.uid, { hasGoldCrown: nextVal });
       showToast(nextVal ? `👑 @${user.username} কে গোল্ডেন ক্রাউন দেওয়া হয়েছে!` : `👑 @${user.username} এর গোল্ডেন ক্রাউন উঠানো হয়েছে!`);
     } catch (e: any) {
-      alert(`Action failed: ${e?.message || 'Error'}`);
+      showToast(`⚠️ Action failed: ${e?.message || 'Error'}`);
     } finally {
       setIsProcessingUid(null);
     }
@@ -94,7 +94,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
       await updateAnyUserProfile(user.uid, { isVerified: nextVal });
       showToast(nextVal ? `✓ @${user.username} এর আইডি সফলভাবে ভেরিফাই করা হয়েছে!` : `✕ @${user.username} এর ভেরিফাই ব্যাজ উঠানো হয়েছে!`);
     } catch (e: any) {
-      alert(`Action failed: ${e?.message || 'Error'}`);
+      showToast(`⚠️ Action failed: ${e?.message || 'Error'}`);
     } finally {
       setIsProcessingUid(null);
     }
@@ -115,7 +115,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
         showToast(`🚫 @${user.username} কে ব্যান করা হয়েছে!`);
       }
     } catch (e: any) {
-      alert(`Action failed: ${e?.message || 'Error'}`);
+      showToast(`⚠️ Action failed: ${e?.message || 'Error'}`);
     } finally {
       setIsProcessingUid(null);
     }
@@ -138,7 +138,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
     if (activeFilter === 'verified') return user.isVerified;
     if (activeFilter === 'banned') return user.accountStatus === 'banned';
     if (activeFilter === 'suspended') return user.accountStatus === 'suspended';
-    if (activeFilter === 'admins') return user.role === 'admin';
+    if (activeFilter === 'admins') return ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '');
     return true;
   });
 
@@ -146,7 +146,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
   const verifiedCount = users.filter(u => u.isVerified).length;
   const bannedCount = users.filter(u => u.accountStatus === 'banned').length;
   const suspendedCount = users.filter(u => u.accountStatus === 'suspended').length;
-  const adminCount = users.filter(u => u.role === 'admin').length;
+  const adminCount = users.filter(u => ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || '')).length;
 
   return (
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-28 text-neutral-900 dark:text-neutral-100">
@@ -279,7 +279,7 @@ export const AdminUserModerationHub: React.FC<AdminUserModerationHubProps> = ({
                         </span>
                         {user.isVerified && <VerifiedBadge size={13} />}
                         {user.hasGoldCrown && <GoldCrownBadge size={13} />}
-                        {user.role === 'admin' && (
+                        {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') && (
                           <span className="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300 border border-purple-300 dark:border-purple-800">
                             Admin
                           </span>

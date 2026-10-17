@@ -161,7 +161,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
               }`}>
                 {user.accountStatus}
               </span>
-              {user.role === 'admin' && (
+              {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') && (
                 <span className="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300 text-[9px] font-bold">
                   ADMIN
                 </span>
@@ -241,7 +241,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                   {/* Role Display (Database Managed Only) */}
                   <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-700/60 flex items-center justify-between">
                     <div className="flex items-center space-x-2.5">
-                      <Shield size={18} className={user.role === 'admin' || user.role === 'super_admin' ? 'text-purple-500' : 'text-neutral-400'} />
+                      <Shield size={18} className={['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') ? 'text-purple-500' : 'text-neutral-400'} />
                       <div>
                         <span className="text-xs font-bold block">Account Authority (Role)</span>
                         <span className="text-[10px] text-neutral-400">

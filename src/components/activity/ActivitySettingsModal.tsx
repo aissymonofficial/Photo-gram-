@@ -111,10 +111,17 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
     setIsClearing(false);
   };
 
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+
   // Clear all notifications
   const handleClearAllHistory = async () => {
     if (!currentUser?.uid) return;
-    if (!window.confirm('Clear all activity notifications from your feed?')) return;
+    if (!confirmClearHistory) {
+      setConfirmClearHistory(true);
+      setTimeout(() => setConfirmClearHistory(false), 4000);
+      return;
+    }
+    setConfirmClearHistory(false);
     setIsClearing(true);
     try {
       const q = query(collection(db, 'notifications'), where('recipientId', '==', currentUser.uid));
@@ -251,13 +258,19 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 <button
                   onClick={handleClearAllHistory}
                   disabled={isClearing}
-                  className="w-full p-3 flex items-center justify-between text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 active:bg-rose-100 dark:active:bg-rose-950/40 transition-colors"
+                  className={`w-full p-3 flex items-center justify-between text-xs font-semibold transition-colors ${
+                    confirmClearHistory
+                      ? 'bg-rose-500 text-white'
+                      : 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 active:bg-rose-100 dark:active:bg-rose-950/40'
+                  }`}
                 >
                   <div className="flex items-center space-x-2.5">
                     <Trash2 size={16} />
-                    <span>Clear activity history</span>
+                    <span>{confirmClearHistory ? 'Are you sure? Tap to confirm' : 'Clear activity history'}</span>
                   </div>
-                  <span className="text-[10px] text-rose-400 font-normal">Delete</span>
+                  <span className={`text-[10px] font-normal ${confirmClearHistory ? 'text-white' : 'text-rose-400'}`}>
+                    {confirmClearHistory ? 'Confirm' : 'Delete'}
+                  </span>
                 </button>
               </div>
             </div>

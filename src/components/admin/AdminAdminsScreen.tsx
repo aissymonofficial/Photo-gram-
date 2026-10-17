@@ -15,7 +15,7 @@ export const AdminAdminsScreen: React.FC = () => {
   const { users, adminUsers } = useAdmin();
 
   // Retrieve all users configured as admin or super_admin from database
-  const dbAdmins = users.filter(u => u.role === 'admin' || u.role === 'super_admin');
+  const dbAdmins = users.filter(u => ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || ''));
   
   // Combine unique administrators
   const combinedAdmins = [...dbAdmins];

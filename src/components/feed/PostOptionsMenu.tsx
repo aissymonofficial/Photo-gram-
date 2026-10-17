@@ -27,6 +27,7 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
   const { currentUser, toggleSavePost, savedPostIds, toggleFollow, followingIds } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!isOpen || !post) return null;
 
@@ -44,9 +45,16 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
   };
 
   const handleDeletePost = async () => {
-    if (!window.confirm('Are you sure you want to delete this post?')) return;
     setIsDeleting(true);
     try {
+      try {
+        const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+        localStorage.setItem('aissymon_custom_posts', JSON.stringify(cached.filter(p => p.id !== post.id)));
+        const adminCached: Post[] = JSON.parse(localStorage.getItem('aissymon_admin_posts') || '[]');
+        localStorage.setItem('aissymon_admin_posts', JSON.stringify(adminCached.filter(p => p.id !== post.id)));
+        window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+      } catch {}
+
       await deleteDoc(doc(db, 'posts', post.id));
       if (currentUser?.uid) {
         await updateDoc(doc(db, 'users', currentUser.uid), {

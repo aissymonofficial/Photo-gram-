@@ -34,6 +34,14 @@ export const AdminSettingsScreen: React.FC = () => {
   const [facebookUrl, setFacebookUrl] = useState(platformSettings.facebookUrl || 'https://facebook.com/AiSSYMON');
   const [supportEmail, setSupportEmail] = useState(platformSettings.supportEmail || 'support@aissymon.com');
 
+  React.useEffect(() => {
+    if (platformSettings.youtubeUrl) setYoutubeUrl(platformSettings.youtubeUrl);
+    if (platformSettings.telegramUrl) setTelegramUrl(platformSettings.telegramUrl);
+    if (platformSettings.whatsappUrl) setWhatsappUrl(platformSettings.whatsappUrl);
+    if (platformSettings.facebookUrl) setFacebookUrl(platformSettings.facebookUrl);
+    if (platformSettings.supportEmail) setSupportEmail(platformSettings.supportEmail);
+  }, [platformSettings]);
+
   const handleToggle = async (key: keyof typeof platformSettings) => {
     const updated = {
       ...platformSettings,

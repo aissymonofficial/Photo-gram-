@@ -21,7 +21,7 @@ import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
 
 export const AdminReportsScreen: React.FC = () => {
-  const { reports, resolveReport, dismissReport, deletePost, deleteComment, updateUserStatus, warnUser, users, posts } = useAdmin();
+  const { reports, resolveReport, dismissReport, deletePost, deleteComment, updateUserStatus, warnUser, users, posts, comments } = useAdmin();
   const [activeType, setActiveType] = useState<'all' | 'post' | 'user' | 'comment' | 'message'>('all');
   const [activeStatus, setActiveStatus] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('pending');
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
@@ -32,6 +32,23 @@ export const AdminReportsScreen: React.FC = () => {
     if (activeStatus !== 'all' && r.status !== activeStatus) return false;
     return true;
   });
+
+  const findAuthorUid = (report: ReportItem): string => {
+    if (report.targetType === 'user') return report.targetId;
+    if (report.targetType === 'post') {
+      const foundPost = posts.find(p => p.id === report.targetId);
+      if (foundPost?.authorId) return foundPost.authorId;
+    }
+    if (report.targetType === 'comment') {
+      const foundComment = (comments || []).find(c => c.id === report.targetId);
+      if (foundComment?.authorId) return foundComment.authorId;
+    }
+    if (report.targetAuthorUsername) {
+      const foundUser = users.find(u => u.username.toLowerCase() === report.targetAuthorUsername?.toLowerCase());
+      if (foundUser?.uid) return foundUser.uid;
+    }
+    return report.targetId;
+  };
 
   const handleAction = async (action: 'resolve' | 'dismiss' | 'remove_content' | 'warn_user' | 'ban_user') => {
     if (!selectedReport) return;
@@ -48,11 +65,11 @@ export const AdminReportsScreen: React.FC = () => {
       }
       await resolveReport(selectedReport.id, 'Content removed from platform', actionNote);
     } else if (action === 'warn_user') {
-      const reporterOrTarget = selectedReport.targetType === 'user' ? selectedReport.targetId : 'user_marcus_003';
-      await warnUser(reporterOrTarget, actionNote || 'Warning issued following report review', 'high');
+      const targetUid = findAuthorUid(selectedReport);
+      await warnUser(targetUid, actionNote || 'Warning issued following report review', 'high');
       await resolveReport(selectedReport.id, 'Warning issued to author', actionNote);
     } else if (action === 'ban_user') {
-      const targetUid = selectedReport.targetType === 'user' ? selectedReport.targetId : 'user_marcus_003';
+      const targetUid = findAuthorUid(selectedReport);
       await updateUserStatus(targetUid, 'banned', actionNote || `Banned via Report #${selectedReport.id}`);
       await resolveReport(selectedReport.id, 'User permanently banned', actionNote);
     }

@@ -40,10 +40,12 @@ import { parseMetricInput, formatNumber } from '../../utils/metricUtils';
 
 interface AdminAllUserManagementScreenProps {
   onBackToDashboard?: () => void;
+  initialUserUid?: string;
 }
 
 export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreenProps> = ({
-  onBackToDashboard
+  onBackToDashboard,
+  initialUserUid
 }) => {
   const { 
     users, 
@@ -101,18 +103,19 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
   const sortedAndFilteredUsers = useMemo(() => {
     // Determine admin checking function
     const isUserAdmin = (u: UserProfile) => {
-      const email = (u.email || '').toLowerCase().trim();
+      const r = (u.role || '').toLowerCase().trim();
       return (
-        u.role === 'admin' ||
-        email === 'sksaimun013@gmail.com' ||
-        u.uid === 'admin_aissymon_sksaimun' ||
-        (currentUser && u.uid === currentUser.uid && currentUser.role === 'admin')
+        r === 'admin' ||
+        r === 'superadmin' ||
+        r === 'super-admin' ||
+        r === 'super_admin' ||
+        (currentUser && u.uid === currentUser.uid && ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(currentUser.role?.toLowerCase()?.trim() || ''))
       );
     };
 
     // Make sure currentUser (if admin) exists in the master list
     let fullList = [...users];
-    if (currentUser && currentUser.role === 'admin') {
+    if (currentUser && isUserAdmin(currentUser)) {
       const exists = fullList.some(u => u.uid === currentUser.uid || u.email?.toLowerCase() === currentUser.email?.toLowerCase());
       if (!exists) {
         fullList.push(currentUser);
@@ -176,15 +179,26 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
     setSelectedPostForBoost(null);
   };
 
+  // Auto-select user if initialUserUid was passed
+  useEffect(() => {
+    if (initialUserUid && users.length > 0) {
+      const match = users.find(u => u.uid === initialUserUid);
+      if (match) {
+        handleSelectUser(match);
+      }
+    }
+  }, [initialUserUid, users]);
+
   // Real-time update check if user is admin
   const isSelectedAdmin = useMemo(() => {
     if (!selectedUser) return false;
-    const email = (selectedUser.email || '').toLowerCase().trim();
+    const r = (selectedUser.role || '').toLowerCase().trim();
     return (
-      selectedUser.role === 'admin' ||
-      email === 'sksaimun013@gmail.com' ||
-      selectedUser.uid === 'admin_aissymon_sksaimun' ||
-      (currentUser && selectedUser.uid === currentUser.uid && currentUser.role === 'admin')
+      r === 'admin' ||
+      r === 'superadmin' ||
+      r === 'super-admin' ||
+      r === 'super_admin' ||
+      (currentUser && selectedUser.uid === currentUser.uid && ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(currentUser.role?.toLowerCase()?.trim() || ''))
     );
   }, [selectedUser, currentUser]);
 
@@ -1270,11 +1284,13 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
               </div>
             ) : (
               sortedAndFilteredUsers.map((user, idx) => {
+                const r = (user.role || '').toLowerCase().trim();
                 const isAdmin = (
-                  user.role === 'admin' ||
-                  user.email?.toLowerCase().trim() === 'sksaimun013@gmail.com' ||
-                  user.uid === 'admin_aissymon_sksaimun' ||
-                  (currentUser && user.uid === currentUser.uid && currentUser.role === 'admin')
+                  r === 'admin' ||
+                  r === 'superadmin' ||
+                  r === 'super-admin' ||
+                  r === 'super_admin' ||
+                  (currentUser && user.uid === currentUser.uid && ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(currentUser.role?.toLowerCase()?.trim() || ''))
                 );
 
                 const isBanned = user.accountStatus === 'banned';

@@ -40,12 +40,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const [details, setDetails] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = async () => {
     if (!selectedReason) return;
     setIsSubmitting(true);
+    setErrorText(null);
     try {
       if (submitReport) {
         await submitReport({
@@ -61,7 +63,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       }
       setIsSuccess(true);
     } catch (err: any) {
-      alert('Failed to submit report. Please try again.');
+      setErrorText('Failed to submit report. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -71,6 +73,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     setSelectedReason(null);
     setDetails('');
     setIsSuccess(false);
+    setErrorText(null);
     onClose();
   };
 
@@ -139,6 +142,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                     className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden resize-none"
                   />
                 </div>
+
+                {errorText && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+                    {errorText}
+                  </div>
+                )}
 
                 <div className="flex gap-2 pt-2">
                   <button

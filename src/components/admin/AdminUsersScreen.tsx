@@ -42,7 +42,7 @@ export const AdminUsersScreen: React.FC = () => {
     if (filterType === 'verified') return u.isVerified;
     if (filterType === 'suspended') return u.accountStatus === 'suspended';
     if (filterType === 'banned') return u.accountStatus === 'banned';
-    if (filterType === 'admins') return u.role === 'admin' || u.email === 'sksaimun013@gmail.com';
+    if (filterType === 'admins') return ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || '');
     return true;
   });
 
@@ -69,7 +69,7 @@ export const AdminUsersScreen: React.FC = () => {
             { id: 'verified', label: `Verified (${users.filter(u => u.isVerified).length})` },
             { id: 'suspended', label: `Suspended (${users.filter(u => u.accountStatus === 'suspended').length})` },
             { id: 'banned', label: `Banned (${users.filter(u => u.accountStatus === 'banned').length})` },
-            { id: 'admins', label: `Admins (${users.filter(u => u.role === 'admin').length})` },
+            { id: 'admins', label: `Admins (${users.filter(u => ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || '')).length})` },
           ].map(tab => (
             <button
               key={tab.id}
@@ -123,7 +123,7 @@ export const AdminUsersScreen: React.FC = () => {
 
               {/* Status & Action */}
               <div className="flex items-center space-x-2 shrink-0">
-                {user.role === 'admin' && (
+                {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') && (
                   <span className="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300 text-[9px] font-extrabold uppercase">
                     ADMIN
                   </span>

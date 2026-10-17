@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Image as ImageIcon, Sparkles, Check, Link } from 'lucide-react';
+import { X, Image as ImageIcon, Sparkles, Check, Link, Upload } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Story } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { compressImage } from '../../utils/imageCompressor';
 
 interface CreateStoryModalProps {
   isOpen: boolean;
@@ -25,9 +26,33 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   onStoryCreated,
 }) => {
   const { currentUser } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageUrl, setImageUrl] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
   const [previewError, setPreviewError] = useState<boolean>(false);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    setPreviewError(false);
+    try {
+      const compressed = await compressImage(file, 1080, 0.78);
+      setImageUrl(compressed);
+    } catch (err) {
+      console.warn('Compress fallback:', err);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          setImageUrl(event.target.result as string);
+        }
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -89,11 +114,31 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
             </button>
           </div>
 
+          {/* Upload from Gallery / Camera Roll */}
+          <div className="space-y-1.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="w-full py-2.5 px-3 bg-neutral-800 hover:bg-neutral-750 active:scale-98 border border-neutral-700/80 rounded-xl text-xs font-semibold text-white flex items-center justify-center space-x-2 transition-all cursor-pointer"
+            >
+              <Upload size={14} className="text-amber-400" />
+              <span>{isUploading ? 'Compressing & uploading...' : 'Upload from Device Gallery'}</span>
+            </button>
+          </div>
+
           {/* Image URL Input */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-semibold text-neutral-400 flex items-center space-x-1">
               <Link size={12} />
-              <span>Image URL / Link (Direct image link)</span>
+              <span>Or Paste Image Link (URL)</span>
             </label>
             <input
               type="url"

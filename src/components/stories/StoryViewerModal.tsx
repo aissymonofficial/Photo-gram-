@@ -1,11 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Heart, Send, Eye, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import { X, Heart, Send, Eye, ChevronLeft, ChevronRight, Check, Trash2 } from 'lucide-react';
 import { Story } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { useAuth } from '../../context/AuthContext';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { 
+  doc, 
+  setDoc, 
+  deleteDoc,
+  serverTimestamp, 
+  increment, 
+  collection, 
+  query, 
+  where, 
+  onSnapshot 
+} from 'firebase/firestore';
 import { db } from '../../firebase/config';
 
 interface StoryViewerModalProps {
@@ -30,6 +40,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [replyText, setReplyText] = useState<string>('');
   const [isLiked, setIsLiked] = useState<boolean>(false);
   const [showViewers, setShowViewers] = useState<boolean>(false);
+  const [realViewers, setRealViewers] = useState<any[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -93,6 +104,62 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       handleNext();
     }
   }, [progress, handleNext]);
+
+  // Record real-time story view in Firestore
+  useEffect(() => {
+    const activeStory = stories[currentIndex] || stories[0];
+    if (!isOpen || !activeStory?.id || !currentUser?.uid) return;
+    if (activeStory.authorId === currentUser.uid) return;
+
+    try {
+      const viewDocId = `${activeStory.id}_${currentUser.uid}`;
+      const viewRef = doc(db, 'storyViews', viewDocId);
+      setDoc(viewRef, {
+        id: viewDocId,
+        storyId: activeStory.id,
+        viewerId: currentUser.uid,
+        viewerUsername: currentUser.username,
+        viewerDisplayName: currentUser.displayName,
+        viewerPhotoURL: currentUser.photoURL || '',
+        viewerHasGoldCrown: !!currentUser.hasGoldCrown,
+        viewedAt: serverTimestamp(),
+      }, { merge: true }).catch(() => {});
+
+      const storyRef = doc(db, 'stories', activeStory.id);
+      setDoc(storyRef, {
+        viewsCount: increment(1),
+      }, { merge: true }).catch(() => {});
+    } catch (e) {
+      console.warn('Record story view note:', e);
+    }
+  }, [isOpen, currentIndex, stories, currentUser?.uid]);
+
+  // Real-time story viewers listener
+  useEffect(() => {
+    const activeStory = stories[currentIndex] || stories[0];
+    if (!isOpen || !activeStory?.id) {
+      setRealViewers([]);
+      return;
+    }
+    try {
+      const q = query(
+        collection(db, 'storyViews'),
+        where('storyId', '==', activeStory.id)
+      );
+      const unsub = onSnapshot(q, (snap) => {
+        const viewersList: any[] = [];
+        snap.forEach(d => {
+          viewersList.push({ id: d.id, ...d.data() });
+        });
+        setRealViewers(viewersList);
+      }, (err) => {
+        console.warn('Real-time story viewers listener note:', err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.warn(e);
+    }
+  }, [isOpen, currentIndex, stories]);
 
   if (!isOpen || !stories?.length) return null;
 
@@ -158,6 +225,17 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     }
   };
 
+  const handleDeleteMyStory = async () => {
+    if (!currentStory?.id || !currentUser?.uid) return;
+    try {
+      await deleteDoc(doc(db, 'stories', currentStory.id));
+      showToast('Story deleted');
+      onClose();
+    } catch (e) {
+      console.warn('Delete story error:', e);
+    }
+  };
+
   return (
     <AnimatePresence>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black select-none">
@@ -211,7 +289,17 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2.5">
+              {isOwnStory && (
+                <button
+                  onClick={handleDeleteMyStory}
+                  className="p-1 rounded-full text-white/80 hover:text-rose-400 active:scale-90 transition-colors"
+                  title="Delete story"
+                  aria-label="Delete story"
+                >
+                  <Trash2 size={20} />
+                </button>
+              )}
               <button
                 onClick={onClose}
                 className="p-1 rounded-full text-white/90 hover:text-white active:scale-90"
@@ -266,7 +354,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                 className="w-full py-2.5 px-4 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center space-x-2 text-xs font-semibold hover:bg-white/30 active:scale-95 transition-all"
               >
                 <Eye size={16} />
-                <span>Seen by {currentStory.viewsCount || 34} viewers</span>
+                <span>Seen by {realViewers.length > 0 ? realViewers.length : (currentStory.viewsCount || 0)} viewers</span>
               </button>
             ) : (
               <>
@@ -314,7 +402,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           {showViewers && (
             <div className="absolute inset-0 bg-black/85 z-40 p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-                <span className="font-bold text-sm text-white">Story Viewers</span>
+                <span className="font-bold text-sm text-white">
+                  Story Viewers ({realViewers.length > 0 ? realViewers.length : (currentStory.viewsCount || 0)})
+                </span>
                 <button
                   onClick={() => setShowViewers(false)}
                   className="text-neutral-400 hover:text-white"
@@ -324,20 +414,39 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </div>
 
               <div className="flex-1 overflow-y-auto py-3 space-y-3">
-                <div className="flex items-center space-x-3">
-                  <Avatar size="sm" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-white">elena.visuals</span>
-                    <span className="text-[10px] text-neutral-400">Viewed 15m ago</span>
+                {realViewers.length > 0 ? (
+                  realViewers.map(v => (
+                    <div 
+                      key={v.id} 
+                      onClick={() => {
+                        setShowViewers(false);
+                        onClose();
+                        onViewProfile?.(v.viewerId);
+                      }}
+                      className="flex items-center space-x-3 cursor-pointer hover:opacity-80 active:scale-98 transition-all"
+                    >
+                      <Avatar 
+                        src={v.viewerPhotoURL} 
+                        size="sm" 
+                        hasGoldCrown={v.viewerHasGoldCrown} 
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-xs font-semibold text-white truncate">
+                          @{v.viewerUsername}
+                        </span>
+                        <span className="text-[10px] text-neutral-400">
+                          {v.viewerDisplayName || 'Viewer'}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-10 text-center text-neutral-400 space-y-2">
+                    <Eye size={24} className="text-neutral-600" />
+                    <span className="text-xs font-semibold text-neutral-300">No viewers yet</span>
+                    <span className="text-[11px] text-neutral-500">When people view your story, they will appear here in real-time.</span>
                   </div>
-                </div>
-                <div className="flex items-center space-x-3">
-                  <Avatar size="sm" hasGoldCrown={true} />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-white">marcus.street</span>
-                    <span className="text-[10px] text-neutral-400">Viewed 32m ago</span>
-                  </div>
-                </div>
+                )}
               </div>
 
               <button

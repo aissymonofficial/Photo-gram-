@@ -35,6 +35,8 @@ export const SavedPostsModal: React.FC<SavedPostsModalProps> = ({
           } as Post);
         });
         setAllPosts(list);
+      }, (err) => {
+        console.warn('SavedPostsModal onSnapshot note (handled):', err);
       });
       return () => unsub();
     } catch (e) {}

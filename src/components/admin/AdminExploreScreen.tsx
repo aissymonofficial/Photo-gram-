@@ -16,7 +16,7 @@ export const AdminExploreScreen: React.FC = () => {
   const { posts, toggleFeaturedPost } = useAdmin();
   const [activeTab, setActiveTab] = useState<'featured' | 'all' | 'topics'>('featured');
 
-  const featuredPosts = posts.filter(p => p.featuredInExplore);
+  const featuredPosts = posts.filter(p => p.featuredInExplore || (p as any).isFeatured);
 
   return (
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-24 text-neutral-900 dark:text-neutral-100">
@@ -97,7 +97,7 @@ export const AdminExploreScreen: React.FC = () => {
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
-                {post.featuredInExplore && (
+                {(post.featuredInExplore || (post as any).isFeatured) && (
                   <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-bold shadow-xs">
                     FEATURED
                   </div>
@@ -109,7 +109,7 @@ export const AdminExploreScreen: React.FC = () => {
                 <button
                   onClick={() => toggleFeaturedPost(post.id)}
                   className={`p-1.5 rounded-xl border text-[10px] font-bold active:scale-95 transition-all ${
-                    post.featuredInExplore
+                    (post.featuredInExplore || (post as any).isFeatured)
                       ? 'bg-amber-500 text-black border-amber-500'
                       : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500 border-neutral-200 dark:border-neutral-700'
                   }`}

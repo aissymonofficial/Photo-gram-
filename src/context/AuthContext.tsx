@@ -188,6 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const updated = exists ? filteredPrev.map(u => u.uid === account.uid ? account : u) : [account, ...filteredPrev];
       try {
         localStorage.setItem('aissymon_registered_accounts', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
       } catch (e) {
         console.error(e);
       }
@@ -388,9 +389,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      // Check for Admin Creator email (sksaimun013@gmail.com)
-      const isAdminEmail = cleanEmail === 'sksaimun013@gmail.com';
-
       // Check ONLY by email against allAccounts
       let matchedAccount = allAccounts.find(
         acc => acc.email?.toLowerCase().trim() === cleanEmail
@@ -435,9 +433,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
+        // Check if account has admin role in Firestore or adminUsers collection
+        let isDbAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedAccount.role?.toLowerCase()?.trim() || '');
+        if (!isDbAdmin && matchedAccount.uid) {
+          try {
+            const adminDoc = await getDoc(doc(db, 'adminUsers', matchedAccount.uid));
+            if (adminDoc.exists()) {
+              isDbAdmin = true;
+            } else if (matchedAccount.email) {
+              const adminByEmail = await getDoc(doc(db, 'adminUsers', matchedAccount.email.toLowerCase().trim()));
+              if (adminByEmail.exists()) isDbAdmin = true;
+            }
+          } catch (e) {}
+        }
+
         const resolvedProfile: UserProfile = {
           ...matchedAccount,
-          ...(isAdminEmail ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+          ...(isDbAdmin ? { role: 'admin' } : {})
         };
 
         setCurrentUser(resolvedProfile);
@@ -449,27 +461,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
         if (cred.user) {
+          let isAuthorizedFirebaseAdmin = false;
+          try {
+            const adminDoc = await getDoc(doc(db, 'adminUsers', cred.user.uid));
+            if (adminDoc.exists()) {
+              isAuthorizedFirebaseAdmin = true;
+            } else if (cred.user.email) {
+              const adminByEmail = await getDoc(doc(db, 'adminUsers', cred.user.email.toLowerCase().trim()));
+              if (adminByEmail.exists()) isAuthorizedFirebaseAdmin = true;
+            }
+          } catch (e) {}
+
           const userDoc = await getDoc(doc(db, 'users', cred.user.uid));
           if (userDoc.exists()) {
             const profile = userDoc.data() as UserProfile;
-            setCurrentUser(profile);
-            saveCustomAccount(profile);
+            const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(profile.role?.toLowerCase()?.trim() || '');
+            const resolvedProfile: UserProfile = {
+              ...profile,
+              ...((isDocAdmin || isAuthorizedFirebaseAdmin) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+            };
+            setCurrentUser(resolvedProfile);
+            saveCustomAccount(resolvedProfile);
             return;
           } else {
-            const cleanUsername = (cred.user.email?.split('@')[0] || `user_${cred.user.uid.slice(0, 5)}`).toLowerCase().replace(/[^a-z0-9_.]/g, '');
+
+            const derivedUsername = (cred.user.email?.split('@')[0] || `user_${cred.user.uid.slice(0, 5)}`).toLowerCase().replace(/[^a-z0-9_.]/g, '');
             const fallbackProfile: UserProfile = {
               uid: cred.user.uid,
-              username: cleanUsername,
-              displayName: cred.user.displayName || cleanUsername,
+              username: derivedUsername,
+              displayName: cred.user.displayName || derivedUsername,
               email: cred.user.email || cleanEmail,
               photoURL: cred.user.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80`,
-              bio: isAdminEmail ? 'Official Creator & Admin of AiS SYMON ✨' : 'Creative storyteller on AiS SYMON ✨',
+              bio: isAuthorizedFirebaseAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
               website: '',
               pronouns: '',
               gender: '',
-              isVerified: isAdminEmail ? true : false,
-              hasGoldCrown: isAdminEmail ? true : false,
-              role: isAdminEmail ? 'admin' : 'user',
+              isVerified: isAuthorizedFirebaseAdmin,
+              hasGoldCrown: isAuthorizedFirebaseAdmin,
+              role: isAuthorizedFirebaseAdmin ? 'admin' : 'user',
               isMandatoryFollow: false,
               accountStatus: 'active',
               isPrivate: false,
@@ -607,10 +636,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (matchedLocalAccount) {
         const isPasswordValid = await verifyPasswordForAccount(matchedLocalAccount, cleanPass);
         if (isPasswordValid) {
-          const isAdmin = normEmail === 'sksaimun013@gmail.com' || cleanUsername === 'aissymon_official' || cleanUsername === 'sksaimun';
+          let isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedLocalAccount.role?.toLowerCase()?.trim() || '');
+          if (!isAuthorized && matchedLocalAccount.uid) {
+            try {
+              const adminDoc = await getDoc(doc(db, 'adminUsers', matchedLocalAccount.uid));
+              if (adminDoc.exists()) {
+                isAuthorized = true;
+              } else if (matchedLocalAccount.email) {
+                const adminByEmail = await getDoc(doc(db, 'adminUsers', matchedLocalAccount.email.toLowerCase().trim()));
+                if (adminByEmail.exists()) isAuthorized = true;
+              }
+            } catch (e) {}
+          }
           const resolvedProfile: UserProfile = {
             ...matchedLocalAccount,
-            ...(isAdmin ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+            ...(isAuthorized ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
           };
           setCurrentUser(resolvedProfile);
           saveCustomAccount(resolvedProfile);
@@ -633,10 +673,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (matchedDoc) {
             const isPasswordValid = await verifyPasswordForAccount(matchedDoc, cleanPass);
             if (isPasswordValid) {
-              const isAdmin = normEmail === 'sksaimun013@gmail.com' || cleanUsername === 'aissymon_official';
+              let isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedDoc.role?.toLowerCase()?.trim() || '');
+              if (!isAuthorized && matchedDoc.uid) {
+                try {
+                  const adminDoc = await getDoc(doc(db, 'adminUsers', matchedDoc.uid));
+                  if (adminDoc.exists()) {
+                    isAuthorized = true;
+                  } else if (matchedDoc.email) {
+                    const adminByEmail = await getDoc(doc(db, 'adminUsers', matchedDoc.email.toLowerCase().trim()));
+                    if (adminByEmail.exists()) isAuthorized = true;
+                  }
+                } catch (e) {}
+              }
               const resolvedProfile: UserProfile = {
                 ...matchedDoc,
-                ...(isAdmin ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+                ...(isAuthorized ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
               };
               setCurrentUser(resolvedProfile);
               saveCustomAccount(resolvedProfile);
@@ -686,7 +737,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveCredential(cleanEmail, cleanPass);
       saveCredential(cleanUsername, cleanPass);
 
-      const isAdmin = cleanEmail.toLowerCase() === 'sksaimun013@gmail.com' || cleanUsername === 'aissymon_official' || cleanUsername === 'sksaimun';
+      // Check if this new user UID or email was granted admin in Firebase adminUsers collection
+      let isAuthorizedNewAdmin = false;
+      try {
+        const adminDoc = await getDoc(doc(db, 'adminUsers', uid));
+        if (adminDoc.exists()) {
+          isAuthorizedNewAdmin = true;
+        } else {
+          const adminByEmail = await getDoc(doc(db, 'adminUsers', cleanEmail.toLowerCase()));
+          if (adminByEmail.exists()) isAuthorizedNewAdmin = true;
+        }
+      } catch (e) {}
 
       const newProfile: UserProfile = {
         uid: uid,
@@ -694,13 +755,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         displayName: cleanDisplayName || cleanUsername,
         email: cleanEmail,
         photoURL: photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80`,
-        bio: isAdmin ? 'Official Creator & Admin of AiS SYMON ✨' : 'Creative storyteller on AiS SYMON ✨',
+        bio: isAuthorizedNewAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
         website: '',
         pronouns: '',
         gender: '',
-        isVerified: isAdmin ? true : false,
-        hasGoldCrown: isAdmin ? true : false,
-        role: isAdmin ? 'admin' : 'user',
+        isVerified: isAuthorizedNewAdmin,
+        hasGoldCrown: isAuthorizedNewAdmin,
+        role: isAuthorizedNewAdmin ? 'admin' : 'user',
         isMandatoryFollow: false,
         accountStatus: 'active',
         isPrivate: false,
@@ -737,11 +798,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user) {
+        // Check if user was granted admin in adminUsers collection
+        let isAuthorizedFromAdminDb = false;
+        try {
+          const adminDoc = await getDoc(doc(db, 'adminUsers', res.user.uid));
+          if (adminDoc.exists()) {
+            isAuthorizedFromAdminDb = true;
+          } else if (res.user.email) {
+            const adminByEmail = await getDoc(doc(db, 'adminUsers', res.user.email.toLowerCase()));
+            if (adminByEmail.exists()) isAuthorizedFromAdminDb = true;
+          }
+        } catch (e) {}
+
         const userDoc = await getDoc(doc(db, 'users', res.user.uid));
         if (userDoc.exists()) {
           const profile = userDoc.data() as UserProfile;
-          setCurrentUser(profile);
-          saveCustomAccount(profile);
+          const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(profile.role?.toLowerCase()?.trim() || '');
+          const resolvedProfile: UserProfile = {
+            ...profile,
+            ...((isDocAdmin || isAuthorizedFromAdminDb) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+          };
+          setCurrentUser(resolvedProfile);
+          saveCustomAccount(resolvedProfile);
         } else {
           const newProfile: UserProfile = {
             uid: res.user.uid,
@@ -749,13 +827,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             displayName: res.user.displayName || res.user.email?.split('@')[0] || 'AiS Creator',
             email: res.user.email || '',
             photoURL: res.user.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
-            bio: 'Creative storyteller on AiS SYMON ✨',
+            bio: isAuthorizedFromAdminDb ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
             website: '',
             pronouns: '',
             gender: '',
-            isVerified: false,
-            hasGoldCrown: false,
-            role: 'user',
+            isVerified: isAuthorizedFromAdminDb,
+            hasGoldCrown: isAuthorizedFromAdminDb,
+            role: isAuthorizedFromAdminDb ? 'admin' : 'user',
             isMandatoryFollow: false,
             accountStatus: 'active',
             isPrivate: false,
@@ -1017,6 +1095,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const isMandatoryAdminFollow = (targetUid: string) => {
+    if (!targetUid) return false;
+    const acc = allAccounts.find(a => a.uid === targetUid);
+    if (acc?.isMandatoryAdminFollow || (acc as any)?.isMandatoryFollow) return true;
     return mandatoryAdminUids.includes(targetUid);
   };
 
@@ -1109,9 +1190,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const toggleFollow = async (targetUserId: string): Promise<boolean> => {
-    if (!currentUser) return false;
-
     const isCurrentlyFollowing = followingIds.includes(targetUserId);
+
+    // Prevent non-admin users from unfollowing mandatory admin accounts
+    if (isCurrentlyFollowing && isMandatoryAdminFollow(targetUserId) && !isUserAdmin) {
+      return true;
+    }
+
     const delta = isCurrentlyFollowing ? -1 : 1;
     const newFollowing = isCurrentlyFollowing
       ? followingIds.filter(id => id !== targetUserId)
@@ -1302,9 +1387,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const removeAccountByAdmin = async (targetUid: string) => {
-    // Admin cannot be deleted
-    if (targetUid === 'admin_aissymon_sksaimun' || targetUid === currentUser?.uid) {
-      throw new Error('Master Admin account cannot be deleted or banned.');
+    // Admin or self cannot be deleted
+    const targetUser = allAccounts.find(u => u.uid === targetUid);
+    const isTargetAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(targetUser?.role?.toLowerCase()?.trim() || '');
+    if (targetUid === currentUser?.uid || isTargetAdmin) {
+      throw new Error('Platform administrator accounts cannot be deleted or banned.');
     }
 
     setAllAccounts(prev => {
@@ -1331,8 +1418,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const isUserAdmin = Boolean(
+    currentUser?.role && 
+    ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(currentUser.role.toLowerCase().trim())
+  );
+
   const toggleGoldCrown = async (targetUserId: string, active: boolean) => {
-    if (currentUser?.role !== 'admin') {
+    if (!isUserAdmin) {
       throw new Error('Only authorized platform administrators can manage Gold Crown privileges.');
     }
     try {
@@ -1344,7 +1436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const toggleMandatoryAdminFollow = async (adminUserId: string, active: boolean) => {
-    if (currentUser?.role !== 'admin') {
+    if (!isUserAdmin) {
       throw new Error('Only administrators can configure automatic mandatory follows.');
     }
     if (active) {
@@ -1359,11 +1451,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.warn(e);
     }
   };
-
-  const isUserAdmin = Boolean(
-    currentUser?.role && 
-    ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(currentUser.role.toLowerCase().trim())
-  );
 
   return (
     <AuthContext.Provider

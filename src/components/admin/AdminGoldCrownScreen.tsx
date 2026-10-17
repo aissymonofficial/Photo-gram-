@@ -122,9 +122,7 @@ export const AdminGoldCrownScreen: React.FC = () => {
   };
 
   const handleRevokeCrown = async (uid: string, username: string) => {
-    if (confirm(`Are you sure you want to deactivate Gold Crown for @${username}?`)) {
-      await toggleUserGoldCrown(uid, false, 'Administrative Gold Crown deactivation');
-    }
+    await toggleUserGoldCrown(uid, false, 'Administrative Gold Crown deactivation');
   };
 
   const handleConfirmApprove = async () => {

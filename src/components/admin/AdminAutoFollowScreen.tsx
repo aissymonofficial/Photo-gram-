@@ -15,7 +15,8 @@ import {
   Search,
   Save,
   Shield,
-  UserCheck
+  UserCheck,
+  AlertCircle
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
@@ -38,6 +39,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [applyResult, setApplyResult] = useState<string | null>(null);
   const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const lockedUids = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
@@ -68,16 +70,22 @@ export const AdminAutoFollowScreen: React.FC = () => {
       setSaveToast('🎉 ফলো লক সেটিংস ও সকল তথ্য সফলভাবে সেভ এবং রিয়েল-টাইমে সিঙ্ক করা হয়েছে!');
       setTimeout(() => setSaveToast(null), 4000);
     } catch (err: any) {
-      alert(`Save error: ${err?.message || 'Failed'}`);
+      setErrorToast(`Save error: ${err?.message || 'Failed'}`);
+      setTimeout(() => setErrorToast(null), 4000);
     } finally {
       setIsSaving(false);
     }
   };
 
+  const [confirmApplyAll, setConfirmApplyAll] = useState(false);
+
   const handleApplyToAll = async () => {
-    if (!confirm('আপনি কি নিশ্চিত যে বর্তমান সকল নিবন্ধিত অ্যাকাউন্টের ফলোয়িং তালিকায় এই লক করা আইডিগুলো যুক্ত করতে চান?')) {
+    if (!confirmApplyAll) {
+      setConfirmApplyAll(true);
+      setTimeout(() => setConfirmApplyAll(false), 4000);
       return;
     }
+    setConfirmApplyAll(false);
     setIsApplying(true);
     const count = await applyAutoFollowToAllExistingUsers();
     setIsApplying(false);
@@ -138,10 +146,12 @@ export const AdminAutoFollowScreen: React.FC = () => {
           <button
             onClick={handleApplyToAll}
             disabled={isApplying || !autoFollowConfig.enabled}
-            className="py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md active:scale-98 flex items-center justify-center space-x-1.5 disabled:opacity-40"
+            className={`py-2.5 px-3 rounded-xl text-white text-xs font-bold shadow-md active:scale-98 flex items-center justify-center space-x-1.5 disabled:opacity-40 transition-colors ${
+              confirmApplyAll ? 'bg-amber-600 animate-pulse' : 'bg-purple-600 hover:bg-purple-700'
+            }`}
           >
             <RefreshCw size={14} className={isApplying ? 'animate-spin' : ''} />
-            <span>{isApplying ? 'সিঙ্ক হচ্ছে...' : '⚡ সবার জন্য কার্যকর করুন'}</span>
+            <span>{isApplying ? 'সিঙ্ক হচ্ছে...' : confirmApplyAll ? '⚠️ নিশ্চিত করতে পুনরায় চাপুন' : '⚡ সবার জন্য কার্যকর করুন'}</span>
           </button>
         </div>
 
@@ -156,6 +166,18 @@ export const AdminAutoFollowScreen: React.FC = () => {
             >
               <CheckCircle2 size={16} />
               <span>{saveToast}</span>
+            </motion.div>
+          )}
+
+          {errorToast && (
+            <motion.div
+              initial={{ opacity: 0, y: -5 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="p-2.5 rounded-xl bg-rose-500 text-white text-xs font-bold flex items-center space-x-2 shadow-md"
+            >
+              <AlertCircle size={16} />
+              <span>{errorToast}</span>
             </motion.div>
           )}
 

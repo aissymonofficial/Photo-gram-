@@ -14,6 +14,12 @@ import { Avatar } from '../common/Avatar';
 export const AdminCommentsScreen: React.FC = () => {
   const { comments, deleteComment, warnUser } = useAdmin();
   const [searchQuery, setSearchQuery] = useState('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   const filteredComments = comments.filter(c =>
     c.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -21,17 +27,13 @@ export const AdminCommentsScreen: React.FC = () => {
   );
 
   const handleDelete = async (commentId: string) => {
-    if (confirm('Delete this comment?')) {
-      await deleteComment(commentId, 'Administrative removal of comment');
-    }
+    await deleteComment(commentId, 'Administrative removal of comment');
+    showToast('🗑️ মন্তব্যটি সফলভাবে রিমুভ করা হয়েছে');
   };
 
   const handleWarnAuthor = async (authorId: string, authorUsername: string) => {
-    const reason = prompt(`Reason for warning @${authorUsername}:`, 'Inappropriate comment conduct');
-    if (reason) {
-      await warnUser(authorId, reason, 'medium');
-      alert(`Warning issued to @${authorUsername}`);
-    }
+    await warnUser(authorId, 'Inappropriate comment conduct', 'medium');
+    showToast(`⚠️ @${authorUsername} কে সতর্কবার্তা পাঠানো হয়েছে`);
   };
 
   return (
@@ -53,6 +55,12 @@ export const AdminCommentsScreen: React.FC = () => {
             className="w-full bg-white dark:bg-neutral-900 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-amber-500 border border-neutral-200 dark:border-neutral-800 shadow-xs"
           />
         </div>
+
+        {toastMessage && (
+          <div className="p-3 rounded-2xl bg-neutral-900 dark:bg-white text-white dark:text-black text-xs font-bold shadow-lg animate-in fade-in">
+            {toastMessage}
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">

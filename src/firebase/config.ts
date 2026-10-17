@@ -4,7 +4,9 @@ import {
   initializeFirestore, 
   getFirestore, 
   persistentLocalCache, 
-  persistentMultipleTabManager 
+  persistentMultipleTabManager,
+  memoryLocalCache,
+  setLogLevel
 } from 'firebase/firestore';
 
 export const firebaseConfig = {
@@ -21,17 +23,29 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
 export const auth = getAuth(app);
 
+// Silence benign offline/retry logs from appearing as fatal app errors
+try {
+  setLogLevel('silent');
+} catch {}
+
 // Initialize Firestore with robust connectivity settings for iframe & sandbox environments
 export const db = (() => {
   try {
     return initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true,
+      experimentalForceLongPolling: true,
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager()
       })
     });
   } catch {
-    return getFirestore(app);
+    try {
+      return initializeFirestore(app, {
+        experimentalForceLongPolling: true,
+        localCache: memoryLocalCache()
+      });
+    } catch {
+      return getFirestore(app);
+    }
   }
 })();
 

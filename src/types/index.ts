@@ -1,9 +1,14 @@
 export type HologramRingStyle =
-  | 'silver_celestial'    // Tier 1: সিলভার সেলেস্টিয়াল (Silver Hologram with Starlight)
-  | 'solar_flare'         // Tier 2: সোলার ফ্লেয়ার হাইপার-গোল্ড (Solar Flare Hyper Gold Radiant)
-  | 'cosmic_nebula'       // Tier 3: কসমিক নেবুলা পালসার (Cosmic Nebula Deep Violet & Cyber Cyan)
-  | 'emerald_matrix'      // Tier 4: সাইবার ম্যাট্রিক্স ড্রাগন জেড (Cyber Matrix Emerald Dragon Jade)
-  | 'divine_prism';       // Tier 5: ডিভাইন ইনফিনিটি প্রিজম (Supreme Divine Prism Diamond Light)
+  | 'silver_celestial'       // Tier 1: সিলভার সেলেস্টিয়াল (Silver Hologram with Starlight)
+  | 'solar_flare'            // Tier 2: সোলার ফ্লেয়ার হাইপার-গোল্ড (Solar Flare Hyper Gold Radiant)
+  | 'cosmic_nebula'          // Tier 3: কসমিক নেবুলা পালসার (Cosmic Nebula Deep Violet & Cyber Cyan)
+  | 'emerald_matrix'         // Tier 4: সাইবার ম্যাট্রিক্স ড্রাগন জেড (Cyber Matrix Emerald Dragon Jade)
+  | 'divine_prism'           // Tier 5: ডিভাইন ইনফিনিটি প্রিজম (Supreme Divine Prism Diamond Light)
+  | 'royal_amethyst_crown'   // Tier 6: রয়্যাল অ্যামিথিস্ট ইম্পেরিয়াল (Royal Amethyst Sovereign Gold)
+  | 'crimson_phoenix_fire'   // Tier 7: ফিনিক্স ক্রিপ্টনিক রুবি (Crimson Phoenix Eternal Fire)
+  | 'sapphire_chronos_abyss' // Tier 8: স্যাফায়ার ক্রোনো অ্যাবিস (Sapphire Chronos Ocean Lightning)
+  | 'obsidian_black_gold'    // Tier 9: ব্ল্যাক অবসিডিয়ান গোল্ডেন এম্পায়ার (Obsidian Golden Empire 24K)
+  | 'celestial_god_prism';   // Tier 10: সুপ্রিম কসমিক গডহেড ইনফিনিটি (Supreme Celestial Godhead Spectrum)
 
 export interface UserProfile {
   uid: string;

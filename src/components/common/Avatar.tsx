@@ -75,14 +75,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   }
 
   // 2. Story Ring styling logic
-  let storyRingClasses = '';
-  if (hasStory) {
-    if (isStorySeen) {
-      storyRingClasses = 'bg-neutral-300 dark:bg-neutral-700';
-    } else {
-      storyRingClasses = 'bg-gradient-to-tr from-amber-500 via-rose-500 to-fuchsia-600';
-    }
-  }
+  const isLargeAvatar = size === 'xl' || size === '2xl';
 
   return (
     <div
@@ -94,9 +87,27 @@ export const Avatar: React.FC<AvatarProps> = ({
       {/* Outer Story Ring if hasStory */}
       {hasStory ? (
         <div
-          className={`w-full h-full rounded-full flex items-center justify-center transition-all ${cfg.ring} ${storyRingClasses}`}
+          className={`w-full h-full rounded-full flex items-center justify-center transition-all ${cfg.ring} ${
+            isStorySeen
+              ? 'bg-neutral-300 dark:bg-neutral-700'
+              : 'bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] shadow-[0_0_12px_rgba(220,39,67,0.35)]'
+          }`}
         >
-          <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-neutral-950 flex items-center justify-center">
+          <div className="w-full h-full rounded-full p-[2px] bg-white dark:bg-neutral-950 flex items-center justify-center">
+            <img
+              src={imgError || !src ? defaultAvatar : src}
+              alt={alt}
+              onError={() => setImgError(true)}
+              className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+        </div>
+      ) : isLargeAvatar ? (
+        /* Luxury Studio Double Ring for Profile Screen & Large Avatars */
+        <div className="w-full h-full rounded-full p-[2px] bg-gradient-to-tr from-neutral-200 via-neutral-100 to-neutral-300 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-850 shadow-xs ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center">
+          <div className="w-full h-full rounded-full p-[2px] bg-white dark:bg-neutral-950 flex items-center justify-center overflow-hidden">
             <img
               src={imgError || !src ? defaultAvatar : src}
               alt={alt}
@@ -112,15 +123,15 @@ export const Avatar: React.FC<AvatarProps> = ({
           src={imgError || !src ? defaultAvatar : src}
           alt={alt}
           onError={() => setImgError(true)}
-          className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/80"
+          className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/80 shadow-2xs"
           loading="lazy"
           referrerPolicy="no-referrer"
         />
       )}
 
       {/* Optional verified check on bottom right for extra clarity */}
-      {isVerified && (size === 'xl' || size === '2xl') && (
-        <div className="absolute bottom-0 right-0 z-10 pointer-events-none">
+      {isVerified && isLargeAvatar && (
+        <div className="absolute bottom-0 right-0 z-10 pointer-events-none drop-shadow-xs">
           <VerifiedBadge size={18} />
         </div>
       )}

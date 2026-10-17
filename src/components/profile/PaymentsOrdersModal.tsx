@@ -20,7 +20,7 @@ interface PaymentsOrdersModalProps {
 
 export const PaymentsOrdersModal: React.FC<PaymentsOrdersModalProps> = ({ isOpen, onClose }) => {
   const { currentUser } = useAuth();
-  const { paymentGatewaySettings } = useAdmin();
+  const { paymentSettings } = useAdmin();
 
   if (!isOpen) return null;
 
@@ -78,11 +78,11 @@ export const PaymentsOrdersModal: React.FC<PaymentsOrdersModalProps> = ({ isOpen
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-pink-500/10 border border-pink-500/20 text-pink-600 dark:text-pink-400 font-bold">
               <span>bKash Personal Send Money</span>
-              <span className="font-mono text-xs">{paymentGatewaySettings?.bkashNumber || '01700000000'}</span>
+              <span className="font-mono text-xs">{paymentSettings?.bkashNumber || '01700000000'}</span>
             </div>
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 font-bold">
               <span>Nagad Personal Send Money</span>
-              <span className="font-mono text-xs">{paymentGatewaySettings?.nagadNumber || '01800000000'}</span>
+              <span className="font-mono text-xs">{paymentSettings?.nagadNumber || '01800000000'}</span>
             </div>
           </div>
         </div>

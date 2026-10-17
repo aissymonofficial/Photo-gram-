@@ -83,8 +83,8 @@ const DEFAULT_PRODUCTS: ShopProduct[] = [
     originalPrice: 1200,
     currency: 'BDT',
     description: 'মোবাইল ও পিসির জন্য লাইটরুমের বেস্ট সিনেমাটিক কালার গ্রেডিং প্রিসেট। ১-ক্লিকে ইনস্টাগ্রাম রেডি ছবি তৈরি করুন।',
-    seller: 'sksaimun_creator',
-    sellerDisplayName: 'Sk Saimun',
+    seller: 'official_creator',
+    sellerDisplayName: 'Official Studio',
     sellerAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80',
     sellerIsVerified: true,
     sellerHasGoldCrown: true,
@@ -203,24 +203,22 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
   // Real-time Firestore sync for shop products
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'shopProducts'), (snapshot) => {
-      if (!snapshot.empty) {
-        const firestoreProds: ShopProduct[] = [];
-        snapshot.forEach(docSnap => {
-          firestoreProds.push({ id: docSnap.id, ...docSnap.data() } as ShopProduct);
-        });
-        
-        // Sort newest first
-        firestoreProds.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-        
-        // Combine firestore user products with default preset products if not already included
-        const combined = [...firestoreProds];
-        DEFAULT_PRODUCTS.forEach(dp => {
-          if (!combined.some(p => p.id === dp.id)) {
-            combined.push(dp);
-          }
-        });
-        setProducts(combined);
-      }
+      const firestoreProds: ShopProduct[] = [];
+      snapshot.forEach(docSnap => {
+        firestoreProds.push({ id: docSnap.id, ...docSnap.data() } as ShopProduct);
+      });
+      
+      // Sort newest first
+      firestoreProds.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      
+      // Combine firestore user products with default preset products if not already included
+      const combined = [...firestoreProds];
+      DEFAULT_PRODUCTS.forEach(dp => {
+        if (!combined.some(p => p.id === dp.id)) {
+          combined.push(dp);
+        }
+      });
+      setProducts(combined);
     }, (err) => {
       console.warn('Firestore shopProducts snapshot error (offline fallback):', err);
     });
@@ -336,16 +334,22 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     }, 1200);
   };
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   const handleDeleteProduct = async (productId: string) => {
-    if (window.confirm('আপনি কি নিশ্চিত এই পণ্যটি মার্কেটপ্লেস থেকে মুছে ফেলতে চান?')) {
-      try {
-        await deleteDoc(doc(db, 'shopProducts', productId));
-      } catch (err) {
-        console.warn('Could not delete product from Firestore:', err);
-      }
-      setProducts(prev => prev.filter(p => p.id !== productId));
-      setSelectedProduct(null);
+    if (confirmDeleteId !== productId) {
+      setConfirmDeleteId(productId);
+      setTimeout(() => setConfirmDeleteId(null), 4000);
+      return;
     }
+    setConfirmDeleteId(null);
+    try {
+      await deleteDoc(doc(db, 'shopProducts', productId));
+    } catch (err) {
+      console.warn('Could not delete product from Firestore:', err);
+    }
+    setProducts(prev => prev.filter(p => p.id !== productId));
+    setSelectedProduct(null);
   };
 
   const totalPrice = cartItems.reduce((sum, item) => sum + item.price, 0);
@@ -985,10 +989,17 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                 {currentUser && (currentUser.uid === selectedProduct.sellerUid || currentUser.username === selectedProduct.seller) && (
                   <button
                     onClick={() => handleDeleteProduct(selectedProduct.id)}
-                    className="p-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold text-xs"
-                    title="Delete Product"
+                    className={`p-3 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition-all ${
+                      confirmDeleteId === selectedProduct.id
+                        ? 'bg-rose-600 text-white shadow-md animate-pulse'
+                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400'
+                    }`}
+                    title={confirmDeleteId === selectedProduct.id ? 'মুছে ফেলতে পুনরায় ট্যাপ করুন' : 'Delete Product'}
                   >
                     <Trash2 size={16} />
+                    {confirmDeleteId === selectedProduct.id && (
+                      <span className="text-[10px]">নিশ্চিত?</span>
+                    )}
                   </button>
                 )}
               </div>

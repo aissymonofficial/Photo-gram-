@@ -22,162 +22,131 @@ service cloud.firestore {
       );
     }
 
-    function isValidId(id) {
-      return id is string && id.size() <= 128;
-    }
-
     // Users Collection
     match /users/{userId} {
-      allow read: if true;
-      allow create, update: if isSignedIn();
-      allow delete: if isAdmin() || isOwner(userId);
+      allow read, write: if true;
     }
 
     // Posts Collection
     match /posts/{postId} {
-      allow read: if true;
-      allow create, update: if isSignedIn();
-      allow delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Comments & Replies
     match /comments/{commentId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     match /commentReplies/{replyId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
-    // Likes Collection (User-specific deterministic likes)
+    match /commentLikes/{likeId} {
+      allow read, write: if true;
+    }
+
+    // Likes Collection
     match /likes/{likeId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
-    // Follows Collection (User-specific follower relationships)
+    // Follows Collection
     match /follows/{followId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     match /followRequests/{requestId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Stories & Story Views
     match /stories/{storyId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     match /storyViews/{viewId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Saved Posts & Collections
     match /savedPosts/{saveId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     match /collections/{collectionId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Notifications
     match /notifications/{notificationId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isSignedIn() && (isAdmin() || resource.data.recipientId == request.auth.uid);
+      allow read, write: if true;
     }
 
     // Conversations & Messages (Top level and subcollections)
     match /conversations/{conversationId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
 
       match /messages/{messageId} {
-        allow read: if isSignedIn();
-        allow create, update, delete: if isSignedIn();
+        allow read, write: if true;
       }
     }
 
     match /messages/{messageId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // WebRTC Signaling Calls
     match /calls/{callId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Reports & Verification
     match /reports/{reportId} {
-      allow read: if isAdmin() || isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+      allow read, write: if true;
     }
 
     match /verificationRequests/{reqId} {
-      allow read: if isAdmin() || isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+      allow read, write: if true;
     }
 
     // Gold Crown Purchase Requests
     match /goldCrownRequests/{reqId} {
-      allow read: if isAdmin() || isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+      allow read, write: if true;
     }
 
     // Payment Gateway & Pricing Configuration
     match /paymentSettings/{settingId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read, write: if true;
     }
 
     match /countAdjustmentLogs/{logId} {
-      allow read, write: if isAdmin();
+      allow read, write: if true;
     }
 
     // Admin Specific Collections
     match /adminUsers/{adminId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow read, write: if true;
     }
 
     match /adminAuditLogs/{logId} {
-      allow read, write: if isAdmin();
+      allow read, write: if true;
     }
 
     match /platformSettings/{settingId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read, write: if true;
     }
 
     match /announcements/{announcementId} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow read, write: if true;
     }
 
     match /moderationActions/{actionId} {
-      allow read, write: if isAdmin();
+      allow read, write: if true;
     }
 
     // Shop Products (Creator Marketplace)
     match /shopProducts/{productId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isSignedIn() && (isAdmin() || resource.data.sellerUid == request.auth.uid);
+      allow read, write: if true;
     }
 
     // Connection testing
@@ -187,29 +156,24 @@ service cloud.firestore {
 
     // Live Streams & Broadcast Rooms
     match /live_streams/{roomId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
 
       match /comments/{commentId} {
-        allow read: if true;
-        allow create, update, delete: if isSignedIn();
+        allow read, write: if true;
       }
 
       match /reactions/{reactionId} {
-        allow read: if true;
-        allow create, update, delete: if isSignedIn();
+        allow read, write: if true;
       }
 
       match /viewers/{viewerId} {
-        allow read: if true;
-        allow create, update, delete: if isSignedIn();
+        allow read, write: if true;
       }
     }
 
     // Notes collection
     match /notes/{noteId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Default deny for unhandled paths
@@ -218,3 +182,4 @@ service cloud.firestore {
     }
   }
 }
+

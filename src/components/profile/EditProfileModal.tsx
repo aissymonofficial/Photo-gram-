@@ -27,6 +27,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     currentUser?.hologramRingStyle || 'silver_celestial'
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [showPhotoOptions, setShowPhotoOptions] = useState(false);
   const [showPhotoUrlPrompt, setShowPhotoUrlPrompt] = useState(false);
 
@@ -78,10 +79,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
   if (!isOpen || !currentUser) return null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormError(null);
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 8 * 1024 * 1024) {
-        alert('Image size is too large (max 8MB). Please choose a smaller photo.');
+        setFormError('Image size is too large (max 8MB). Please choose a smaller photo.');
         return;
       }
       const reader = new FileReader();
@@ -97,20 +99,21 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
   };
 
   const handleSave = async () => {
+    setFormError(null);
     const cleanUser = username.toLowerCase().trim().replace(/[^a-z0-9_.]/g, '');
     if (!cleanUser || cleanUser.length < 3) {
-      alert('Username must be at least 3 characters.');
+      setFormError('Username must be at least 3 characters.');
       return;
     }
     if (usernameStatus === 'unavailable') {
-      alert(`ইউজারনেম @${cleanUser} ইতোমধ্যে নেওয়া হয়ে গেছে! অনুগ্রহ করে অন্য একটি ইউনিক ইউজারনেম দিন।`);
+      setFormError(`ইউজারনেম @${cleanUser} ইতোমধ্যে নেওয়া হয়ে গেছে! অনুগ্রহ করে অন্য একটি ইউনিক ইউজারনেম দিন।`);
       return;
     }
 
     if (cleanUser !== currentUser.username.toLowerCase().trim()) {
       const isAvailable = await checkUsernameAvailability(cleanUser, currentUser.uid);
       if (!isAvailable.available) {
-        alert(`ইউজারনেম @${cleanUser} ইতোমধ্যে অন্য কেউ ব্যবহার করছে! একই ইউজারনেম একাধিক ব্যক্তি দিতে পারবে না।`);
+        setFormError(`ইউজারনেম @${cleanUser} ইতোমধ্যে অন্য কেউ ব্যবহার করছে! একই ইউজারনেম একাধিক ব্যক্তি দিতে পারবে না।`);
         return;
       }
     }
@@ -130,7 +133,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
       });
       onClose();
     } catch (err: any) {
-      alert(err.message || 'Failed to update profile');
+      setFormError(err.message || 'Failed to update profile');
     } finally {
       setIsSaving(false);
     }
@@ -162,6 +165,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
         {/* Scrollable Form */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-12">
+          {formError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-between">
+              <span>{formError}</span>
+              <button type="button" onClick={() => setFormError(null)} className="ml-2 text-rose-400 hover:text-rose-600">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
           {/* Avatar Edit Section */}
           <div className="flex flex-col items-center justify-center space-y-2 pb-2">
             <div className="relative group">

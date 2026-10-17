@@ -13,7 +13,7 @@ import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
 
 export const AdminSecurityScreen: React.FC = () => {
-  const { currentAdminUser, lockAdminSession } = useAdmin();
+  const { lockAdminSession } = useAdmin();
   const { currentUser } = useAuth();
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');

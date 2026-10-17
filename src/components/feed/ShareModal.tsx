@@ -6,6 +6,8 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
+import { db } from '../../firebase/config';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 interface ShareModalProps {
   post: Post | null;
@@ -28,8 +30,37 @@ export const ShareModal: React.FC<ShareModalProps> = ({ post, isOpen, onClose })
         u.displayName.toLowerCase().includes(search.toLowerCase()))
   );
 
-  const handleSend = (uid: string) => {
+  const handleSend = async (uid: string) => {
     setSentUids(prev => [...prev, uid]);
+    if (!currentUser?.uid || !post?.id) return;
+    try {
+      const convKey = [currentUser.uid, uid].sort().join('_');
+      const msgId = `msg_share_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const msgRef = doc(db, 'conversations', convKey, 'messages', msgId);
+      await setDoc(msgRef, {
+        id: msgId,
+        conversationId: convKey,
+        senderId: currentUser.uid,
+        senderUsername: currentUser.username,
+        text: `Shared post by @${post.authorUsername}: ${post.caption || 'Photo'}`,
+        imageUrl: post.imageUrl,
+        messageType: 'image',
+        createdAt: serverTimestamp(),
+      });
+
+      const convRef = doc(db, 'conversations', convKey);
+      await setDoc(convRef, {
+        id: convKey,
+        participants: [currentUser.uid, uid],
+        lastMessage: `Shared a photo by @${post.authorUsername}`,
+        lastMessageSenderId: currentUser.uid,
+        lastMessageAt: serverTimestamp(),
+        unreadBy: [uid],
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    } catch (e) {
+      console.warn('Share message note:', e);
+    }
   };
 
   const handleCopy = () => {

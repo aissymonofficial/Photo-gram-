@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Crown, 
@@ -36,6 +36,7 @@ import { AdminLoginScreen } from './AdminLoginScreen';
 import { AdminDashboardScreen } from './AdminDashboardScreen';
 import { AdminAllUserManagementScreen } from './AdminAllUserManagementScreen';
 import { AdminGoldCrownScreen } from './AdminGoldCrownScreen';
+import { AdminVerificationScreen } from './AdminVerificationScreen';
 import { AdminAutoFollowScreen } from './AdminAutoFollowScreen';
 import { AdminPostsScreen } from './AdminPostsScreen';
 import { AdminStoriesScreen } from './AdminStoriesScreen';
@@ -67,6 +68,11 @@ export const AdminPanel: React.FC = () => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedUserModal, setSelectedUserModal] = useState<UserProfile | null>(null);
   const [boosterUserUid, setBoosterUserUid] = useState<string | undefined>(undefined);
+
+  const liveSelectedUser = useMemo(() => {
+    if (!selectedUserModal) return null;
+    return users.find(u => u.uid === selectedUserModal.uid) || selectedUserModal;
+  }, [selectedUserModal, users]);
 
   const stats = getStats();
   const isOpen = isAdminPanelOpen ?? isAdminOpen ?? false;
@@ -101,6 +107,13 @@ export const AdminPanel: React.FC = () => {
           icon: Crown, 
           badge: stats.pendingGoldCrownRequests > 0 ? `${stats.pendingGoldCrownRequests} new` : `${stats.goldCrownUsers}`, 
           alert: stats.pendingGoldCrownRequests > 0 
+        },
+        { 
+          id: '/admin/verification', 
+          label: '✓ ব্লু ব্যাজ ভেরিফিকেশন (Verification)', 
+          icon: CheckCircle2, 
+          badge: stats.pendingVerifications > 0 ? `${stats.pendingVerifications} new` : `${stats.verifiedUsers}`, 
+          alert: stats.pendingVerifications > 0 
         },
       ]
     },
@@ -214,9 +227,17 @@ export const AdminPanel: React.FC = () => {
                 currentAdminRoute === '/admin/users' || 
                 currentAdminRoute === '/admin/booster' || 
                 currentAdminRoute === '/admin/moderation-hub' ||
-                currentAdminRoute === '/admin/moderation' ||
-                currentAdminRoute === '/admin/verification') && (
-                <AdminAllUserManagementScreen onBackToDashboard={() => setCurrentAdminRoute('/admin/dashboard')} />
+                currentAdminRoute === '/admin/moderation') && (
+                <AdminAllUserManagementScreen 
+                  initialUserUid={boosterUserUid}
+                  onBackToDashboard={() => {
+                    setBoosterUserUid(undefined);
+                    setCurrentAdminRoute('/admin/dashboard');
+                  }} 
+                />
+              )}
+              {currentAdminRoute === '/admin/verification' && (
+                <AdminVerificationScreen />
               )}
               {currentAdminRoute === '/admin/gold-crown' && (
                 <AdminGoldCrownScreen />
@@ -401,7 +422,7 @@ export const AdminPanel: React.FC = () => {
 
             {/* Global User Modal */}
             <AdminUserProfileModal
-              user={selectedUserModal}
+              user={liveSelectedUser}
               isOpen={!!selectedUserModal}
               onClose={() => setSelectedUserModal(null)}
             />

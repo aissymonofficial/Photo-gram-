@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Background: Ultra-luxurious Deep Obsidian Obsidian-Gold Radial -->
+    <radialGradient id="darkBackdrop" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#1c180e"/>
+      <stop offset="55%" stop-color="#0c0b08"/>
+      <stop offset="100%" stop-color="#050504"/>
+    </radialGradient>
+
+    <!-- Holographic Gold Gradient (Primary Metallic Shimmer) -->
+    <linearGradient id="holoGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFEAA7"/>
+      <stop offset="20%" stop-color="#FDCB6E"/>
+      <stop offset="40%" stop-color="#FFF275"/>
+      <stop offset="60%" stop-color="#D4AF37"/>
+      <stop offset="80%" stop-color="#F39C12"/>
+      <stop offset="100%" stop-color="#FEEAA7"/>
+    </linearGradient>
+
+    <!-- Holographic Iridescent Sheen (Cyan-Magenta-Yellow Hologram Refraction) -->
+    <linearGradient id="holoIridescent" x1="10%" y1="90%" x2="90%" y2="10%">
+      <stop offset="0%" stop-color="#00F5D4" stop-opacity="0.35"/>
+      <stop offset="25%" stop-color="#7B2CBF" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#FFF066" stop-opacity="0.45"/>
+      <stop offset="75%" stop-color="#FF007F" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#00BBF9" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <!-- Bright Gold Highlight -->
+    <linearGradient id="brightGold" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#C59B27"/>
+      <stop offset="45%" stop-color="#FFDF73"/>
+      <stop offset="75%" stop-color="#FFF8D6"/>
+      <stop offset="100%" stop-color="#F9A825"/>
+    </linearGradient>
+
+    <!-- Holographic Horizon Sheen (horizontal shimmer) -->
+    <linearGradient id="holoBeam" x1="0%" y1="0%" x2="100%" y2="30%">
+      <stop offset="0%" stop-color="#FFFAF0" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#FFFDF5" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#E0F7FA" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#FFF9C4" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#FFFAF0" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft Drop Shadow for Outer Frame -->
+    <filter id="goldGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feColorMatrix type="matrix" values="
+        0 0 0 0 0.98
+        0 0 0 0 0.82
+        0 0 0 0 0.28
+        0 0 0 0.5 0" in="blur" result="glow"/>
+      <feMerge>
+        <feMergeNode in="glow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Crisp Drop Shadow for Eagle -->
+    <filter id="eagleShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#000000" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+
+  <!-- Full Background Frame -->
+  <rect width="512" height="512" rx="118" fill="url(#darkBackdrop)"/>
+
+  <!-- Centered Scaled Content for Safe Zone -->
+  <g transform="translate(0, 0) scale(1)">
+    <!-- Outer Holographic Golden Squircle Rim -->
+    <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="url(#holoGoldGrad)" stroke-width="6" opacity="0.85" filter="url(#goldGlow)"/>
+    
+    <!-- Hologram Prismatic Rim Overlay -->
+    <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="url(#holoIridescent)" stroke-width="4" opacity="0.9"/>
+
+    <!-- Subtle Inner Camera & Social Aperture Ring in Hologram Gold -->
+    <circle cx="256" cy="256" r="198" fill="none" stroke="url(#holoGoldGrad)" stroke-width="1.8" stroke-opacity="0.4" stroke-dasharray="6 6"/>
+    <circle cx="256" cy="256" r="186" fill="none" stroke="url(#brightGold)" stroke-width="1.2" stroke-opacity="0.25"/>
+
+    <!-- Outer Corner Star Accents -->
+    <circle cx="88" cy="88" r="4" fill="url(#brightGold)"/>
+    <circle cx="424" cy="88" r="4" fill="url(#brightGold)"/>
+    <circle cx="88" cy="424" r="4" fill="url(#brightGold)"/>
+    <circle cx="424" cy="424" r="4" fill="url(#brightGold)"/>
+
+    <!-- Center Holographic Sunburst Aura behind Eagle -->
+    <circle cx="256" cy="242" r="130" fill="url(#holoGoldGrad)" opacity="0.08"/>
+    <circle cx="256" cy="242" r="95" fill="url(#holoIridescent)" opacity="0.12"/>
+
+    <!-- ==================== THE MAJESTIC HOLOGRAPHIC GOLDEN EAGLE ==================== -->
+    <g id="hologram-eagle" filter="url(#eagleShadow)">
+      <!-- EAGLE WINGS LEFT (Multi-layered Feather Quills) -->
+      <!-- Tier 1: Outer Primary High Wing Feathers Left -->
+      <path d="M 235 220 
+               C 210 195, 175 160, 115 142
+               C 138 165, 155 188, 158 208
+               C 142 195, 120 185, 96 178
+               C 118 200, 138 220, 142 238
+               C 126 226, 108 218, 88 214
+               C 110 234, 130 252, 138 268
+               C 124 258, 108 252, 94 250
+               C 116 268, 136 284, 156 295
+               C 176 306, 206 314, 235 285 Z"
+            fill="url(#holoGoldGrad)" stroke="#FFEAA7" stroke-width="1.5"/>
+
+      <!-- Tier 1: Outer Primary High Wing Feathers Right (Symmetric Mirror) -->
+      <path d="M 277 220 
+               C 302 195, 337 160, 397 142
+               C 374 165, 357 188, 354 208
+               C 370 195, 392 185, 416 178
+               C 394 200, 374 220, 370 238
+               C 386 226, 404 218, 424 214
+               C 402 234, 382 252, 374 268
+               C 388 258, 404 252, 418 250
+               C 396 268, 376 284, 356 295
+               C 336 306, 306 314, 277 285 Z"
+            fill="url(#holoGoldGrad)" stroke="#FFEAA7" stroke-width="1.5"/>
+
+      <!-- Holographic Rainbow Sheen Layer on Left Wing -->
+      <path d="M 235 220 
+               C 210 195, 175 160, 115 142
+               C 138 165, 155 188, 158 208
+               C 142 195, 120 185, 96 178
+               C 118 200, 138 220, 142 238
+               C 126 226, 108 218, 88 214
+               C 110 234, 130 252, 138 268
+               C 124 258, 108 252, 94 250
+               C 116 268, 136 284, 156 295
+               C 176 306, 206 314, 235 285 Z"
+            fill="url(#holoIridescent)" opacity="0.4"/>
+
+      <!-- Holographic Rainbow Sheen Layer on Right Wing -->
+      <path d="M 277 220 
+               C 302 195, 337 160, 397 142
+               C 374 165, 357 188, 354 208
+               C 370 195, 392 185, 416 178
+               C 394 200, 374 220, 370 238
+               C 386 226, 404 218, 424 214
+               C 402 234, 382 252, 374 268
+               C 388 258, 404 252, 418 250
+               C 396 268, 376 284, 356 295
+               C 336 306, 306 314, 277 285 Z"
+            fill="url(#holoIridescent)" opacity="0.4"/>
+
+      <!-- Tier 2: Mid-Wing Secondary Feathers Left -->
+      <path d="M 236 235
+               C 218 220, 190 200, 154 188
+               C 168 205, 180 222, 185 240
+               C 170 232, 155 225, 138 222
+               C 152 238, 168 254, 176 270
+               C 192 278, 215 282, 236 262 Z"
+            fill="url(#brightGold)" stroke="#FFF8D6" stroke-width="1.2"/>
+
+      <!-- Tier 2: Mid-Wing Secondary Feathers Right -->
+      <path d="M 276 235
+               C 294 220, 322 200, 358 188
+               C 344 205, 332 222, 327 240
+               C 342 232, 357 225, 374 222
+               C 360 238, 344 254, 336 270
+               C 320 278, 297 282, 276 262 Z"
+            fill="url(#brightGold)" stroke="#FFF8D6" stroke-width="1.2"/>
+
+      <!-- EAGLE FAN TAIL FEATHERS -->
+      <path d="M 240 310
+               L 225 365
+               L 238 360
+               L 246 375
+               L 256 368
+               L 266 375
+               L 274 360
+               L 287 365
+               L 272 310
+               Z"
+            fill="url(#holoGoldGrad)" stroke="#FFEAA7" stroke-width="1.5"/>
+
+      <!-- Eagle Tail Center Highlight -->
+      <path d="M 250 315 L 256 366 L 262 315 Z" fill="#FFF8D6" opacity="0.7"/>
+
+      <!-- EAGLE TORSO & BREASTPLATE -->
+      <path d="M 256 195
+               C 244 212, 236 235, 236 268
+               C 236 295, 246 318, 256 328
+               C 266 318, 276 295, 276 268
+               C 276 235, 268 212, 256 195 Z"
+            fill="url(#brightGold)" stroke="#FFF9C4" stroke-width="1.8"/>
+
+      <!-- Torso Muscle & Feather Details -->
+      <path d="M 246 235 C 252 245, 260 245, 266 235" fill="none" stroke="#8D6E63" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+      <path d="M 244 255 C 252 267, 260 267, 268 255" fill="none" stroke="#8D6E63" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+      <path d="M 246 275 C 252 285, 260 285, 266 275" fill="none" stroke="#8D6E63" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+
+      <!-- Torso Core: AiSGRAM Holographic Star / Lens Jewel -->
+      <circle cx="256" cy="265" r="9" fill="url(#darkBackdrop)" stroke="url(#holoGoldGrad)" stroke-width="2"/>
+      <polygon points="256,259 258,263 262,265 258,267 256,271 254,267 250,265 254,263" fill="#FFF275"/>
+
+      <!-- EAGLE MAJESTIC HEAD & CROWN -->
+      <!-- Head Base -->
+      <path d="M 256 142
+               C 250 148, 242 156, 242 168
+               C 242 182, 246 194, 256 200
+               C 266 194, 270 182, 270 168
+               C 270 156, 262 148, 256 142 Z"
+            fill="url(#brightGold)" stroke="#FFFDF5" stroke-width="2"/>
+
+      <!-- Crown Crest Feathers Top -->
+      <polygon points="256,134 252,146 256,143 260,146" fill="#FFF9C4"/>
+      <polygon points="248,138 246,148 250,146" fill="#FDCB6E"/>
+      <polygon points="264,138 262,146 266,148" fill="#FDCB6E"/>
+
+      <!-- Eagle Fierce Profile / Beak -->
+      <path d="M 256 166
+               L 267 176
+               C 262 182, 258 184, 256 186
+               C 254 184, 250 182, 245 176
+               Z"
+            fill="#FFF59D" stroke="#D4AF37" stroke-width="1.2"/>
+      <!-- Hooked Beak Tip -->
+      <path d="M 256 168 L 261 178 C 258 182, 255 183, 256 186" fill="none" stroke="#F57F17" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- Eyes (Piercing Eyes in Golden Glow) -->
+      <circle cx="249" cy="168" r="2.2" fill="#0C0B08"/>
+      <circle cx="249.5" cy="167.5" r="0.8" fill="#FFFDF5"/>
+      <circle cx="263" cy="168" r="2.2" fill="#0C0B08"/>
+      <circle cx="262.5" cy="167.5" r="0.8" fill="#FFFDF5"/>
+
+      <!-- Holographic Diagonal Glint Beam over the Eagle -->
+      <path d="M 80 140 L 432 370 L 400 395 L 48 165 Z" fill="url(#holoBeam)" opacity="0.45" style="mix-blend-mode: screen;"/>
+    </g>
+
+    <!-- Bottom Brand Typography (Small Elegant) -->
+    <text x="256" y="440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="28" letter-spacing="4" fill="url(#brightGold)" text-anchor="middle" filter="url(#eagleShadow)">AiSGRAM</text>
+  </g>
+</svg>
