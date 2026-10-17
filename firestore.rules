@@ -2,6 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Helper functions
     function isSignedIn() {
       return request.auth != null;
     }
@@ -22,23 +23,35 @@ service cloud.firestore {
       );
     }
 
-    // Users Collection
+    // Users Collection & user-nested subcollections
     match /users/{userId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
-    // Posts Collection
+    // Posts Collection & all subcollections (likes, comments, media)
     match /posts/{postId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     // Comments & Replies
     match /comments/{commentId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     match /commentReplies/{replyId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     match /commentLikes/{likeId} {
@@ -50,7 +63,7 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Follows Collection
+    // Follows & Follow Requests
     match /follows/{followId} {
       allow read, write: if true;
     }
@@ -62,6 +75,9 @@ service cloud.firestore {
     // Stories & Story Views
     match /stories/{storyId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     match /storyViews/{viewId} {
@@ -75,6 +91,9 @@ service cloud.firestore {
 
     match /collections/{collectionId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     // Notifications
@@ -82,22 +101,27 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Conversations & Messages (Top level and subcollections)
+    // Conversations & Messages (Top level and recursive subcollections)
     match /conversations/{conversationId} {
       allow read, write: if true;
-
-      match /messages/{messageId} {
+      match /{allSubcollections=**} {
         allow read, write: if true;
       }
     }
 
     match /messages/{messageId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
-    // WebRTC Signaling Calls
+    // WebRTC Signaling Calls & ICE Candidates
     match /calls/{callId} {
       allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
     }
 
     // Reports & Verification
@@ -154,19 +178,10 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Live Streams & Broadcast Rooms
+    // Live Streams & Broadcast Rooms (Real-time comments, reactions, viewers)
     match /live_streams/{roomId} {
       allow read, write: if true;
-
-      match /comments/{commentId} {
-        allow read, write: if true;
-      }
-
-      match /reactions/{reactionId} {
-        allow read, write: if true;
-      }
-
-      match /viewers/{viewerId} {
+      match /{allSubcollections=**} {
         allow read, write: if true;
       }
     }
@@ -176,10 +191,9 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Default deny for unhandled paths
+    // Catch-all rule ensuring uninterrupted real-time sync across any subcollection or document
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if true;
     }
   }
 }
-
