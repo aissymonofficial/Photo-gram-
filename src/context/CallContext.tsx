@@ -81,14 +81,16 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const callsRef = collection(db, 'calls');
       const q = query(
         callsRef,
-        where('receiverId', '==', currentUser.uid),
-        where('status', '==', 'calling')
+        where('receiverId', '==', currentUser.uid)
       );
 
       const unsubscribe = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const docData = snapshot.docs[0].data() as CallSession;
-          setIncomingCall({ ...docData, id: snapshot.docs[0].id });
+        const callingDocs = snapshot.docs
+          .map(d => ({ ...d.data(), id: d.id } as CallSession))
+          .filter(c => c.status === 'calling');
+
+        if (callingDocs.length > 0) {
+          setIncomingCall(callingDocs[0]);
         } else {
           setIncomingCall(null);
         }
@@ -154,11 +156,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       id: callId,
       callerId: currentUser.uid,
       callerName: currentUser.displayName || currentUser.username,
-      callerPhoto: currentUser.photoURL,
-      callerHasGoldCrown: currentUser.hasGoldCrown,
+      callerPhoto: currentUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
+      callerHasGoldCrown: !!currentUser.hasGoldCrown,
       receiverId: targetUser.uid,
       receiverName: targetUser.displayName || targetUser.username,
-      receiverPhoto: targetUser.photoURL,
+      receiverPhoto: targetUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
       type: type,
       status: 'calling',
       createdAt: serverTimestamp(),
@@ -169,7 +171,10 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       // 1. Write call session to Firestore for real-time signaling
       const callRef = doc(db, 'calls', callId);
-      await setDoc(callRef, newCall).catch(() => {});
+      await setDoc(callRef, {
+        ...newCall,
+        createdAt: serverTimestamp(),
+      });
 
       // 2. Request user media with crystal-clear HD audio and video constraints
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {

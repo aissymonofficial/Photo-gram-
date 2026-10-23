@@ -141,8 +141,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
     if (!convKey) return;
     try {
       const messagesRef = collection(db, 'conversations', convKey, 'messages');
-      const q = query(messagesRef, orderBy('createdAt', 'asc'));
-      const unsub = onSnapshot(q, (snapshot) => {
+      const unsub = onSnapshot(messagesRef, (snapshot) => {
         const remoteMsgs: ChatMessage[] = snapshot.docs.map(d => {
           const data = d.data();
           return {

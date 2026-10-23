@@ -6,6 +6,7 @@ import { Story } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { compressImage } from '../../utils/imageCompressor';
+import { sanitizeFirestoreData } from '../../utils/firestoreUtils';
 
 interface CreateStoryModalProps {
   isOpen: boolean;
@@ -76,13 +77,26 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
       views: [],
     };
 
+    const cleanStoryData = sanitizeFirestoreData({
+      id: storyId,
+      authorId: currentUser.uid,
+      authorUsername: currentUser.username,
+      authorDisplayName: currentUser.displayName,
+      authorPhotoURL: currentUser.photoURL || '',
+      authorIsVerified: !!currentUser.isVerified,
+      authorHasGoldCrown: !!currentUser.hasGoldCrown,
+      imageUrl: imageUrl.trim(),
+      caption: caption.trim() || null,
+      viewsCount: 0,
+      views: [],
+      createdAt: serverTimestamp(),
+      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24),
+    });
+
     try {
-      await setDoc(doc(db, 'stories', storyId), {
-        ...newStory,
-        createdAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'stories', storyId), cleanStoryData);
     } catch (err) {
-      console.warn('Firestore story save error:', err);
+      console.error('Firestore story save error:', err);
     }
 
     onStoryCreated(newStory);

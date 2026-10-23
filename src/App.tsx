@@ -154,31 +154,8 @@ const MainAppContent: React.FC = () => {
     }
   }, []);
 
-  // Listen to local admin post updates and re-sync
-  useEffect(() => {
-    const handleStorageSync = () => {
-      try {
-        const adminPostsRaw = localStorage.getItem('aissymon_admin_posts');
-        if (adminPostsRaw) {
-          const adminPosts = JSON.parse(adminPostsRaw) as Post[];
-          if (Array.isArray(adminPosts) && adminPosts.length > 0) {
-            setPosts(prev => {
-              const adminMap = new Map(adminPosts.map(p => [p.id, p]));
-              // If posts were deleted by admin
-              const filtered = prev.filter(p => adminMap.has(p.id));
-              return filtered.map(p => {
-                const adminP = adminMap.get(p.id);
-                return adminP ? { ...p, ...adminP } : p;
-              });
-            });
-          }
-        }
-      } catch (e) {}
-    };
-
-    window.addEventListener('aissymon_storage_sync', handleStorageSync);
-    return () => window.removeEventListener('aissymon_storage_sync', handleStorageSync);
-  }, []);
+  // Keep feed synchronized with real-time Firestore collection
+  // (Deletion and updates are naturally propagated to all clients via the onSnapshot listener above)
 
   // Real-time Firestore synchronization for stories
   useEffect(() => {

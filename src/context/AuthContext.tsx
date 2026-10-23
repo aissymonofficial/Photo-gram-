@@ -23,6 +23,7 @@ import {
   increment
 } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase/config';
+import { sanitizeFirestoreData } from '../utils/firestoreUtils';
 import { UserProfile } from '../types';
 
 // Helper for local credentials vault
@@ -327,8 +328,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         snapshot.forEach((docSnap) => {
           const docData = docSnap.data();
           const uid = docData?.uid || docSnap.id;
-          if (uid && !uid.startsWith('demo_user_')) {
-            usersMap.set(uid, { uid, ...docData } as UserProfile);
+          if (uid) {
+            usersMap.set(uid, { ...docData, uid } as UserProfile);
           }
         });
 
@@ -1020,10 +1021,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const userRef = doc(db, 'users', currentUser.uid);
-      await setDoc(userRef, {
+      const cleanData = sanitizeFirestoreData({
         ...data,
         updatedAt: serverTimestamp(),
-      }, { merge: true });
+      });
+      await setDoc(userRef, cleanData, { merge: true });
     } catch (err) {
       console.warn('Firestore update profile note:', err);
     }
@@ -1051,10 +1053,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       const userRef = doc(db, 'users', targetUid);
-      await setDoc(userRef, {
+      const cleanData = sanitizeFirestoreData({
         ...data,
         updatedAt: serverTimestamp(),
-      }, { merge: true });
+      });
+      await setDoc(userRef, cleanData, { merge: true });
     } catch (err) {
       console.warn('Firestore updateAnyUserProfile note:', err);
     }

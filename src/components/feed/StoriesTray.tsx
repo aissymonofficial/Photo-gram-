@@ -22,6 +22,19 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
   // Find if current user has an active story
   const myStory = stories.find(s => s.authorId === currentUser?.uid);
 
+  // Group other users' stories by author so each author has one clean circle
+  const otherStories = React.useMemo(() => {
+    const authorMap = new Map<string, Story>();
+    (stories || []).forEach(s => {
+      if (s && s.authorId && s.authorId !== currentUser?.uid) {
+        if (!authorMap.has(s.authorId)) {
+          authorMap.set(s.authorId, s);
+        }
+      }
+    });
+    return Array.from(authorMap.values());
+  }, [stories, currentUser?.uid]);
+
   return (
     <div className="w-full py-2.5 px-3 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-center space-x-3.5 bg-white dark:bg-black select-none shrink-0">
       {/* 1. Current User's Story Item */}
@@ -62,29 +75,27 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
       </div>
 
       {/* 2. Other Users' Stories */}
-      {(stories || [])
-        .filter(s => s && s.authorId !== currentUser?.uid)
-        .map((story) => (
-          <div
-            key={story.id}
-            onClick={() => onOpenStory(story)}
-            className="flex flex-col items-center space-y-1 shrink-0 w-[68px] cursor-pointer group"
-          >
-            <div className="transform group-active:scale-95 transition-transform">
-              <Avatar
-                src={story.authorPhotoURL}
-                alt={story.authorUsername}
-                size="lg"
-                hasGoldCrown={story.authorHasGoldCrown}
-                hasStory={true}
-                isStorySeen={false}
-              />
-            </div>
-            <span className="text-[11px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
-              {story.authorUsername}
-            </span>
+      {otherStories.map((story) => (
+        <div
+          key={story.id}
+          onClick={() => onOpenStory(story)}
+          className="flex flex-col items-center space-y-1 shrink-0 w-[68px] cursor-pointer group"
+        >
+          <div className="transform group-active:scale-95 transition-transform">
+            <Avatar
+              src={story.authorPhotoURL}
+              alt={story.authorUsername}
+              size="lg"
+              hasGoldCrown={story.authorHasGoldCrown}
+              hasStory={true}
+              isStorySeen={false}
+            />
           </div>
-        ))}
+          <span className="text-[11px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
+            {story.authorUsername}
+          </span>
+        </div>
+      ))}
     </div>
   );
 };

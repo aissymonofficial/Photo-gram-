@@ -12,6 +12,7 @@ import { Post } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { compressImage } from '../../utils/imageCompressor';
+import { sanitizeFirestoreData } from '../../utils/firestoreUtils';
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -168,19 +169,25 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       createdAt: new Date(),
     };
 
+    const cleanPostData = sanitizeFirestoreData({
+      ...newPost,
+      location: location.trim() || null,
+      altText: altText.trim() || null,
+      taggedUsers: taggedPeople ? taggedPeople.split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean) : [],
+      createdAt: serverTimestamp(),
+    });
+
     try {
-      // 1. Save post to Firestore
-      await setDoc(doc(db, 'posts', postId), {
-        ...newPost,
-        createdAt: serverTimestamp(),
-      });
+      // 1. Save post to Firestore (sanitized - guaranteed 0 undefined errors)
+      await setDoc(doc(db, 'posts', postId), cleanPostData);
 
       // 2. Increment user's posts count
       await setDoc(doc(db, 'users', currentUser.uid), {
         postsCount: increment(1),
+        updatedAt: serverTimestamp(),
       }, { merge: true }).catch(() => {});
     } catch (err) {
-      console.warn('Firestore post save error:', err);
+      console.error('Firestore post save error:', err);
     }
 
     // 3. Resilient local fallback cache so post never vanishes during re-sync

@@ -44,6 +44,7 @@ import {
   orderBy,
   increment 
 } from 'firebase/firestore';
+import { sanitizeFirestoreData } from '../utils/firestoreUtils';
 
 interface AdminContextType {
   // Navigation & Auth
@@ -315,7 +316,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const data = docSnap.data();
           const uid = data?.uid || docSnap.id;
           if (uid) {
-            liveUsersMap.set(uid, { uid, ...data } as UserProfile);
+            liveUsersMap.set(uid, { ...data, uid } as UserProfile);
           }
         });
 
@@ -1275,7 +1276,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     try {
       const userRef = doc(db, 'users', targetUid);
-      await setDoc(userRef, updatePayload, { merge: true });
+      const cleanPayload = sanitizeFirestoreData({
+        ...updatePayload,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(userRef, cleanPayload, { merge: true });
     } catch (e) {
       console.warn('Batch metrics Firestore update warning:', e);
     }
