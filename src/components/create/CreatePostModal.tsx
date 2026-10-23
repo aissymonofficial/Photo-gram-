@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
+import { useUploadProgress } from '../../context/UploadProgressContext';
 import { Post } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp, increment } from 'firebase/firestore';
@@ -46,6 +47,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const { platformSettings } = useAdmin();
+  const { startUpload, updateProgress, finishUpload } = useUploadProgress();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [imageUrl, setImageUrl] = useState<string>('');
@@ -92,11 +94,15 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
     setProcessingState('processing');
     setPreviewError(false);
+    startUpload('ছবি প্রসেসিং হচ্ছে...');
+    updateProgress(35, 'ছবি অপটিমাইজ করা হচ্ছে...');
 
     try {
       const compressed = await compressImage(file, 1080, 0.78);
       setImageUrl(compressed);
+      updateProgress(85, 'ছবি প্রস্তুত হচ্ছে...');
       setProcessingState('success');
+      finishUpload('✓ ছবি প্রস্তুত হয়েছে!');
       setTimeout(() => setProcessingState('idle'), 2500);
     } catch (err) {
       console.warn('Compress fallback to raw base64:', err);
@@ -105,10 +111,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         if (event.target?.result) {
           setImageUrl(event.target.result as string);
           setProcessingState('success');
+          finishUpload('✓ ছবি প্রস্তুত হয়েছে!');
           setTimeout(() => setProcessingState('idle'), 2500);
         }
       };
-      reader.onerror = () => setProcessingState('idle');
+      reader.onerror = () => {
+        setProcessingState('idle');
+      };
       reader.readAsDataURL(file);
     }
   };
@@ -117,14 +126,18 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const handleSelectSample = async (sampleUrl: string) => {
     setProcessingState('processing');
     setPreviewError(false);
+    startUpload('স্যাম্পল ছবি লোড হচ্ছে...');
+    updateProgress(50);
     try {
       const compressed = await compressImage(sampleUrl, 1080, 0.78);
       setImageUrl(compressed);
       setProcessingState('success');
+      finishUpload('✓ ছবি প্রস্তুত!');
       setTimeout(() => setProcessingState('idle'), 2500);
     } catch {
       setImageUrl(sampleUrl);
       setProcessingState('success');
+      finishUpload('✓ ছবি প্রস্তুত!');
       setTimeout(() => setProcessingState('idle'), 2500);
     }
   };
@@ -140,6 +153,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (!imageUrl.trim() || previewError || !currentUser) return;
 
     setIsPublishing(true);
+    startUpload('পোস্ট ও ছবি আপলোড হচ্ছে...');
+    updateProgress(30, 'ডাটাবেজে সংরক্ষণ করা হচ্ছে...');
+
     const hashtags = extractHashtags(caption);
     const postId = `post_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
@@ -178,6 +194,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     });
 
     try {
+      updateProgress(65, 'ফায়ারবেসে পোস্ট সিঙ্ক হচ্ছে...');
       // 1. Save post to Firestore (sanitized - guaranteed 0 undefined errors)
       await setDoc(doc(db, 'posts', postId), cleanPostData);
 
@@ -198,6 +215,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       console.warn('Local post cache error:', e);
     }
 
+    updateProgress(95, 'চূড়ান্ত প্রসেসিং...');
+    finishUpload('✓ পোস্ট ও ছবি সফলভাবে আপলোড হয়েছে!');
     onPostCreated(newPost);
     setIsPublishing(false);
     setImageUrl('');

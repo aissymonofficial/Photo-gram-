@@ -30,6 +30,7 @@ interface PostCardProps {
   onViewProfile: (userId: string) => void;
   onLikeToggle?: (postId: string, isLiked: boolean) => void;
   onTagClick?: (tag: string) => void;
+  onRequireAuth?: (message?: string) => void;
 }
 
 export const PostCard: React.FC<PostCardProps> = ({
@@ -40,6 +41,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   onViewProfile,
   onLikeToggle,
   onTagClick,
+  onRequireAuth,
 }) => {
   const { currentUser, savedPostIds, toggleSavePost, followingIds, toggleFollow, allAccounts, likedPostIds, toggleLikePost } = useAuth();
   
@@ -97,7 +99,10 @@ export const PostCard: React.FC<PostCardProps> = ({
   const lastTapRef = useRef<number>(0);
 
   const handleLikeClick = async () => {
-    if (!currentUser) return;
+    if (!currentUser) {
+      onRequireAuth?.('পোস্টে লাইক দিতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
+      return;
+    }
     const targetState = !isLiked;
     if (targetState) {
       setShowHeartBurst(true);
@@ -115,6 +120,10 @@ export const PostCard: React.FC<PostCardProps> = ({
     const now = Date.now();
     const DOUBLE_TAP_DELAY = 300;
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+      if (!currentUser) {
+        onRequireAuth?.('পোস্টে লাইক দিতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
+        return;
+      }
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
       if (!isLiked) {
@@ -210,9 +219,13 @@ export const PostCard: React.FC<PostCardProps> = ({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!currentUser) {
+                        onRequireAuth?.('ফলো করতে অনুগ্রহ করে লগইন করুন');
+                        return;
+                      }
                       toggleFollow(livePost.authorId);
                     }}
-                    className="text-xs font-semibold text-sky-500 hover:text-sky-600 active:opacity-75"
+                    className="text-xs font-semibold text-sky-500 hover:text-sky-600 active:opacity-75 cursor-pointer"
                   >
                     Follow
                   </button>
@@ -334,8 +347,14 @@ export const PostCard: React.FC<PostCardProps> = ({
 
         {/* Save / Bookmark */}
         <button
-          onClick={() => toggleSavePost(livePost.id)}
-          className="active:scale-80 transition-transform p-0.5"
+          onClick={() => {
+            if (!currentUser) {
+              onRequireAuth?.('পোস্ট সেভ করতে অনুগ্রহ করে লগইন করুন');
+              return;
+            }
+            toggleSavePost(livePost.id);
+          }}
+          className="active:scale-80 transition-transform p-0.5 cursor-pointer"
           aria-label="Save Post"
         >
           <Bookmark

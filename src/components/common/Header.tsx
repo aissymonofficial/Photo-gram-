@@ -4,7 +4,9 @@ import {
   Send, 
   ChevronLeft, 
   Menu, 
-  MoreHorizontal
+  MoreHorizontal,
+  LogIn,
+  UserPlus
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserProfile } from '../../types';
@@ -20,6 +22,8 @@ interface HeaderProps {
   onOpenSettings?: () => void;
   onOpenOtherUserOptions?: () => void;
   onSwitchAccount?: () => void;
+  onOpenLogin?: () => void;
+  onOpenSignup?: () => void;
   rightAction?: React.ReactNode;
   unreadNotifications?: number;
   unreadMessages?: number;
@@ -35,6 +39,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenOtherUserOptions,
   onSwitchAccount,
+  onOpenLogin,
+  onOpenSignup,
   rightAction,
   unreadNotifications = 0,
   unreadMessages = 0,
@@ -53,38 +59,62 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
         </div>
 
-        {/* Action icons */}
-        <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
-          {/* Small Elegant PWA Install with Hologram Golden Eagle */}
-          <PWAInstallButton />
+        {/* Action icons or Guest Buttons */}
+        {currentUser ? (
+          <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
+            {/* Small Elegant PWA Install with Hologram Golden Eagle */}
+            <PWAInstallButton />
 
-          <button
-            id="header-notifications-btn"
-            onClick={onOpenNotifications}
-            className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
-            aria-label="Activity Notifications"
-          >
-            <Heart size={21} className="stroke-[1.8]" />
-            {unreadNotifications > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-white dark:border-black" />
-            )}
-          </button>
+            <button
+              id="header-notifications-btn"
+              onClick={onOpenNotifications}
+              className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              aria-label="Activity Notifications"
+            >
+              <Heart size={21} className="stroke-[1.8]" />
+              {unreadNotifications > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-white dark:border-black" />
+              )}
+            </button>
 
-          {/* Direct Messages Icon Button */}
-          <button
-            id="header-direct-messages-btn"
-            onClick={onOpenDirect}
-            className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
-            aria-label="Direct Messages"
-          >
-            <Send size={20} className="stroke-[1.8] -rotate-12" />
-            {unreadMessages > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border border-white dark:border-black">
-                {unreadMessages}
-              </span>
-            )}
-          </button>
-        </div>
+            {/* Direct Messages Icon Button */}
+            <button
+              id="header-direct-messages-btn"
+              onClick={onOpenDirect}
+              className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              aria-label="Direct Messages"
+            >
+              <Send size={20} className="stroke-[1.8] -rotate-12" />
+              {unreadMessages > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border border-white dark:border-black">
+                  {unreadMessages}
+                </span>
+              )}
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center space-x-1.5">
+            <PWAInstallButton />
+            <button
+              id="header-guest-login-btn"
+              onClick={onOpenLogin}
+              className="px-2.5 py-1 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-850 rounded-xl transition-all flex items-center space-x-1 cursor-pointer"
+              aria-label="লগইন"
+            >
+              <LogIn size={13} className="text-sky-500" />
+              <span>লগইন</span>
+            </button>
+            <button
+              id="header-guest-signup-btn"
+              onClick={onOpenSignup}
+              className="px-2.5 py-1 text-xs font-bold bg-sky-500 hover:bg-sky-600 active:scale-95 text-white rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center space-x-1 cursor-pointer"
+              aria-label="রেজিস্ট্রেশন"
+            >
+              <UserPlus size={13} />
+              <span>রেজিস্ট্রেশন</span>
+            </button>
+          </div>
+        )}
       </header>
     );
   }

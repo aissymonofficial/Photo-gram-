@@ -24,6 +24,7 @@ interface CommentsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onViewProfile?: (userId: string) => void;
+  onRequireAuth?: (message?: string) => void;
 }
 
 const QUICK_EMOJIS = ['❤️', '🔥', '👏', '📸', '😍', '✨', '⚡'];
@@ -33,6 +34,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   isOpen,
   onClose,
   onViewProfile,
+  onRequireAuth,
 }) => {
   const { currentUser, isAdmin } = useAuth();
   const [livePost, setLivePost] = useState<Post | null>(post);
@@ -143,7 +145,11 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   if (!isOpen || !livePost) return null;
 
   const handlePostComment = async () => {
-    if (!inputText.trim() || !currentUser) return;
+    if (!currentUser) {
+      onRequireAuth?.('কমেন্ট করতে অনুগ্রহ করে লগইন করুন');
+      return;
+    }
+    if (!inputText.trim()) return;
 
     const commentText = inputText.trim();
     const commentId = `comment_${Date.now()}_${currentUser.uid}`;
@@ -223,7 +229,11 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   };
 
   const handleToggleLikeComment = async (commentId: string, commentAuthorId?: string) => {
-    if (!currentUser?.uid || !livePost?.id) return;
+    if (!currentUser?.uid) {
+      onRequireAuth?.('কমেন্টে লাইক দিতে অনুগ্রহ করে লগইন করুন');
+      return;
+    }
+    if (!livePost?.id) return;
     const isLiked = likedCommentIds.includes(commentId);
     const targetState = !isLiked;
     const delta = targetState ? 1 : -1;
@@ -462,12 +472,27 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
             </div>
           )}
 
-          {/* Input field or Disabled state */}
+          {/* Input field or Disabled state or Guest Login CTA */}
           {post.hideComments ? (
             <div className="p-3 bg-neutral-100 dark:bg-neutral-800/80 rounded-2xl text-center">
               <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
                 Comments are turned off for this post.
               </span>
+            </div>
+          ) : !currentUser ? (
+            <div className="flex items-center justify-between p-3 bg-neutral-100 dark:bg-neutral-800 rounded-2xl">
+              <span className="text-xs text-neutral-600 dark:text-neutral-300 font-medium">
+                কমেন্ট করতে চান? অ্যাকাউন্টে লগইন করুন
+              </span>
+              <button
+                onClick={() => {
+                  onClose();
+                  onRequireAuth?.('কমেন্ট করতে অনুগ্রহ করে লগইন করুন');
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs active:scale-95 transition-all cursor-pointer shadow-xs"
+              >
+                লগইন / রেজিস্টার
+              </button>
             </div>
           ) : (
             <div className="flex items-center space-x-2 pt-1 shrink-0">

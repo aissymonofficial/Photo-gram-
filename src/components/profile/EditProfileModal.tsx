@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Check, Camera, Image, Link as LinkIcon, Shield, Lock, Upload, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useUploadProgress } from '../../context/UploadProgressContext';
 import { Avatar } from '../common/Avatar';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
 import { HologramRingStyle } from '../../types';
@@ -13,6 +14,7 @@ interface EditProfileModalProps {
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose }) => {
   const { currentUser, updateUserProfile, checkUsernameAvailability, allAccounts } = useAuth();
+  const { startUpload, updateProgress, finishUpload } = useUploadProgress();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(currentUser?.displayName || '');
@@ -86,12 +88,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         setFormError('Image size is too large (max 8MB). Please choose a smaller photo.');
         return;
       }
+      startUpload('প্রোফাইল ছবি প্রসেস হচ্ছে...');
+      updateProgress(40, 'ছবি অপটিমাইজ করা হচ্ছে...');
       const reader = new FileReader();
       reader.onload = (uploadEvent) => {
         if (uploadEvent.target?.result) {
           setPhotoURL(uploadEvent.target.result as string);
           setShowPhotoOptions(false);
           setShowPhotoUrlPrompt(false);
+          finishUpload('✓ প্রোফাইল ছবি তৈরি!');
         }
       };
       reader.readAsDataURL(file);
@@ -119,6 +124,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     }
 
     setIsSaving(true);
+    startUpload('প্রোফাইল আপডেট হচ্ছে...');
+    updateProgress(50);
     try {
       await updateUserProfile({
         displayName: displayName.trim(),
@@ -131,6 +138,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         isPrivate: isPrivate,
         ...(currentUser?.hasGoldCrown ? { hologramRingStyle } : {}),
       });
+      finishUpload('✓ প্রোফাইল সফলভাবে আপডেট সম্পন্ন!');
       onClose();
     } catch (err: any) {
       setFormError(err.message || 'Failed to update profile');

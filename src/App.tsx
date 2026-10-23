@@ -47,10 +47,13 @@ import { Post, Story, UserProfile } from './types';
 import { db } from './firebase/config';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { AuthScreen } from './components/auth/AuthScreen';
+import { AuthModal } from './components/auth/AuthModal';
+import { UploadIndicator } from './components/common/UploadIndicator';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminProvider } from './context/AdminContext';
 import { CallProvider } from './context/CallContext';
+import { UploadProgressProvider } from './context/UploadProgressContext';
 import { PlusCircle, Image as ImageIcon } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
@@ -98,6 +101,21 @@ const MainAppContent: React.FC = () => {
   const [selectedPostForOptions, setSelectedPostForOptions] = useState<Post | null>(null);
   const [selectedPostDetail, setSelectedPostDetail] = useState<Post | null>(null);
   const [followersModalUser, setFollowersModalUser] = useState<UserProfile | null>(null);
+
+  // Guest-First Browsing & Auth Interceptor States
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalTab, setAuthModalTab] = useState<'login' | 'signup'>('login');
+  const [authModalPrompt, setAuthModalPrompt] = useState<string>('');
+
+  const requireAuth = (action?: () => void, promptMsg?: string) => {
+    if (currentUser) {
+      action?.();
+    } else {
+      setAuthModalTab('login');
+      setAuthModalPrompt(promptMsg || 'এই সুবিধাটি ব্যবহার করতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
+      setAuthModalOpen(true);
+    }
+  };
   const [followersModalTab, setFollowersModalTab] = useState<'followers' | 'following'>('followers');
   const [reportingPost, setReportingPost] = useState<Post | null>(null);
   const [reportingUser, setReportingUser] = useState<UserProfile | null>(null);
@@ -310,11 +328,25 @@ const MainAppContent: React.FC = () => {
   // Handle Tab Change
   const handleTabChange = (tab: string) => {
     if (tab === 'create') {
+      if (!currentUser) {
+        requireAuth(undefined, 'নতুন পোস্ট বা ছবি আপলোড করতে অনুগ্রহ করে লগইন করুন');
+        return;
+      }
       setCreatePostOpen(true);
       return;
     }
     if (tab === 'profile') {
+      if (!currentUser && !viewingProfileId) {
+        requireAuth(undefined, 'নিজের প্রোফাইল দেখতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
+        return;
+      }
       setViewingProfileId(null);
+    }
+    if (tab === 'activity') {
+      if (!currentUser) {
+        requireAuth(undefined, 'অ্যাক্টিভিটি ও নোটিফিকেশন দেখতে অনুগ্রহ করে লগইন করুন');
+        return;
+      }
     }
     setCurrentTab(tab);
     setInboxOpen(false);
@@ -324,6 +356,9 @@ const MainAppContent: React.FC = () => {
 
   return (
     <div className="w-full h-screen bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center overflow-hidden font-sans select-none">
+      {/* Top Corner Upload Processing Floating Indicator */}
+      <UploadIndicator />
+
       {/* Android Device Frame Wrapper */}
       <div className="w-full max-w-[430px] h-full bg-white dark:bg-black flex flex-col relative overflow-hidden shadow-2xl border-x border-neutral-200 dark:border-neutral-800">
         {/* Render Inbox / Direct Messages */}
@@ -369,8 +404,30 @@ const MainAppContent: React.FC = () => {
                 title={currentTab === 'profile' ? profileToRender?.username : undefined}
                 profileUser={currentTab === 'profile' ? profileToRender : undefined}
                 onBack={viewingProfileId ? () => setViewingProfileId(null) : undefined}
-                onOpenDirect={() => setInboxOpen(true)}
-                onOpenNotifications={() => setCurrentTab('activity')}
+                onOpenDirect={() => {
+                  if (!currentUser) {
+                    requireAuth(undefined, 'মেসেজ পাঠাতে অনুগ্রহ করে লগইন করুন');
+                    return;
+                  }
+                  setInboxOpen(true);
+                }}
+                onOpenNotifications={() => {
+                  if (!currentUser) {
+                    requireAuth(undefined, 'নোটিফিকেশন দেখতে অনুগ্রহ করে লগইন করুন');
+                    return;
+                  }
+                  setCurrentTab('activity');
+                }}
+                onOpenLogin={() => {
+                  setAuthModalTab('login');
+                  setAuthModalPrompt('আপনার অ্যাকাউন্টে লগইন করুন');
+                  setAuthModalOpen(true);
+                }}
+                onOpenSignup={() => {
+                  setAuthModalTab('signup');
+                  setAuthModalPrompt('AiS SYMON এ নতুন অ্যাকাউন্ট তৈরি করুন');
+                  setAuthModalOpen(true);
+                }}
                 onOpenSettings={currentTab === 'profile' ? () => setThreeLineMenuOpen(true) : () => setSettingsOpen(true)}
                 onOpenOtherUserOptions={() => {
                   if (profileToRender && profileToRender.uid !== currentUser?.uid) {
@@ -391,7 +448,13 @@ const MainAppContent: React.FC = () => {
                   <StoriesTray
                     stories={stories || []}
                     onOpenStory={handleOpenStory}
-                    onCreateStory={() => setCreateStoryOpen(true)}
+                    onCreateStory={() => {
+                      if (!currentUser) {
+                        requireAuth(undefined, 'স্টোরি তৈরি করতে অনুগ্রহ করে লগইন করুন');
+                        return;
+                      }
+                      setCreateStoryOpen(true);
+                    }}
                     onViewProfile={handleViewProfile}
                   />
 
@@ -405,6 +468,7 @@ const MainAppContent: React.FC = () => {
                         onOpenOptions={p => setSelectedPostForOptions(p)}
                         onViewProfile={handleViewProfile}
                         onTagClick={() => setCurrentTab('explore')}
+                        onRequireAuth={requireAuth}
                       />
                     ))
                   ) : (
@@ -516,6 +580,7 @@ const MainAppContent: React.FC = () => {
               currentTab={currentTab}
               onTabChange={handleTabChange}
               unreadActivity={unreadNotifCount > 0}
+              onRequireAuth={requireAuth}
             />
           </div>
         )}
@@ -568,6 +633,7 @@ const MainAppContent: React.FC = () => {
           isOpen={!!selectedPostForComments}
           onClose={() => setSelectedPostForComments(null)}
           onViewProfile={handleViewProfile}
+          onRequireAuth={requireAuth}
         />
 
         <ShareModal
@@ -791,13 +857,21 @@ const MainAppContent: React.FC = () => {
 
         {/* Real-time Audio/Video WebRTC Call Modal Overlay */}
         <ActiveCallModal />
+
+        {/* Guest Authentication Modal Popup */}
+        <AuthModal
+          isOpen={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          initialTab={authModalTab}
+          promptMessage={authModalPrompt}
+        />
       </div>
     </div>
   );
 };
 
 const AppContent: React.FC = () => {
-  const { currentUser, loading } = useAuth();
+  const { loading } = useAuth();
 
   if (loading) {
     return (
@@ -808,10 +882,7 @@ const AppContent: React.FC = () => {
     );
   }
 
-  if (!currentUser) {
-    return <AuthScreen />;
-  }
-
+  // Guest-First browsing: all visitors see public feed with all posts immediately
   return <MainAppContent />;
 };
 
@@ -821,7 +892,9 @@ const App: React.FC = () => {
       <AuthProvider>
         <AdminProvider>
           <CallProvider>
-            <AppContent />
+            <UploadProgressProvider>
+              <AppContent />
+            </UploadProgressProvider>
           </CallProvider>
         </AdminProvider>
       </AuthProvider>

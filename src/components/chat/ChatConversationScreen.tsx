@@ -27,6 +27,7 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useCall } from '../../context/CallContext';
+import { useUploadProgress } from '../../context/UploadProgressContext';
 import { resolvePhotoLink, readGalleryFileAsBase64, isValidImageUrl } from '../../utils/imageUtils';
 import { doc, setDoc, getDoc, updateDoc, onSnapshot, collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase/config';
@@ -71,6 +72,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const { startCall } = useCall();
+  const { startUpload, updateProgress, finishUpload } = useUploadProgress();
 
   // Create deterministic conversation key
   const convKey = currentUser?.uid 
@@ -287,6 +289,8 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
 
     const file = files[0];
     setIsUploadingGallery(true);
+    startUpload('চ্যাটে ছবি আপলোড হচ্ছে...');
+    updateProgress(45, 'ছবি প্রসেস হচ্ছে...');
 
     try {
       const base64 = await readGalleryFileAsBase64(file);
@@ -305,6 +309,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       setMessages(prev => [...prev, newMsg]);
 
       try {
+        updateProgress(80, 'মেসেজ সেন্ড হচ্ছে...');
         const msgDoc = doc(db, 'conversations', convKey, 'messages', newMsg.id);
         await setDoc(msgDoc, {
           ...newMsg,
@@ -312,6 +317,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         }).catch(() => {});
         await syncConversationParent('📷 Photo');
       } catch (e) {}
+      finishUpload('✓ ছবি সফলভাবে পাঠানো হয়েছে!');
     } catch (err: any) {
       setUploadError(`Could not process photo: ${err?.message || 'Please try another image'}`);
       setTimeout(() => setUploadError(null), 3500);

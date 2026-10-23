@@ -8,9 +8,15 @@ interface BottomNavProps {
   currentTab: string;
   onTabChange: (tab: string) => void;
   unreadActivity?: boolean;
+  onRequireAuth?: (message?: string) => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, unreadActivity = false }) => {
+export const BottomNav: React.FC<BottomNavProps> = ({ 
+  currentTab, 
+  onTabChange, 
+  unreadActivity = false,
+  onRequireAuth,
+}) => {
   const { currentUser, isAdmin } = useAuth();
   const { openAdminPanel, goldCrownRequests, reports } = useAdmin();
 
@@ -26,7 +32,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
       {/* 1. Home */}
       <button
         onClick={() => onTabChange('home')}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Home Feed"
       >
         <Home
@@ -42,7 +48,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
       {/* 2. Explore / Search */}
       <button
         onClick={() => onTabChange('explore')}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Explore & Search"
       >
         <Search
@@ -59,7 +65,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
       {isAuthorizedAdmin && (
         <button
           onClick={() => openAdminPanel()}
-          className="relative flex items-center justify-center p-2 rounded-full bg-amber-500/10 hover:bg-amber-500/20 active:scale-90 transition-transform border border-amber-500/30"
+          className="relative flex items-center justify-center p-2 rounded-full bg-amber-500/10 hover:bg-amber-500/20 active:scale-90 transition-transform border border-amber-500/30 cursor-pointer"
           aria-label="Admin Control Panel"
           title="AiS SYMON Admin Panel"
         >
@@ -77,8 +83,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
 
       {/* 3. Create / Post */}
       <button
-        onClick={() => onTabChange('create')}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+        onClick={() => {
+          if (!currentUser) {
+            onRequireAuth?.('নতুন পোস্ট তৈরি বা ছবি শেয়ার করতে অনুগ্রহ করে লগইন করুন');
+            return;
+          }
+          onTabChange('create');
+        }}
+        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Create Post"
       >
         <PlusSquare
@@ -93,8 +105,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
 
       {/* 4. Activity */}
       <button
-        onClick={() => onTabChange('activity')}
-        className="relative flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+        onClick={() => {
+          if (!currentUser) {
+            onRequireAuth?.('অ্যাক্টিভিটি ও নোটিফিকেশন দেখতে অনুগ্রহ করে লগইন করুন');
+            return;
+          }
+          onTabChange('activity');
+        }}
+        className="relative flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Activity"
       >
         <Heart
@@ -112,8 +130,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
 
       {/* 5. Profile */}
       <button
-        onClick={() => onTabChange('profile')}
-        className="flex items-center justify-center p-1.5 rounded-full active:scale-90 transition-transform"
+        onClick={() => {
+          if (!currentUser) {
+            onRequireAuth?.('নিজের প্রোফাইল দেখতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
+            return;
+          }
+          onTabChange('profile');
+        }}
+        className="flex items-center justify-center p-1.5 rounded-full active:scale-90 transition-transform cursor-pointer"
         aria-label="Your Profile"
       >
         <div
@@ -125,7 +149,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onTabChange, u
         >
           <Avatar
             src={currentUser?.photoURL}
-            alt={currentUser?.username}
+            alt={currentUser?.username || 'Guest'}
             size="xs"
             hasGoldCrown={currentUser?.hasGoldCrown}
             showCrownCorner={false}

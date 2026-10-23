@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Image as ImageIcon, Sparkles, Check, Link, Upload } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useUploadProgress } from '../../context/UploadProgressContext';
 import { Story } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -27,6 +28,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   onStoryCreated,
 }) => {
   const { currentUser } = useAuth();
+  const { startUpload, updateProgress, finishUpload } = useUploadProgress();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageUrl, setImageUrl] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
@@ -38,15 +40,20 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
     if (!file) return;
     setIsUploading(true);
     setPreviewError(false);
+    startUpload('স্টোরি ছবি প্রসেসিং হচ্ছে...');
+    updateProgress(40, 'ছবি অপটিমাইজ করা হচ্ছে...');
     try {
       const compressed = await compressImage(file, 1080, 0.78);
       setImageUrl(compressed);
+      updateProgress(85);
+      finishUpload('✓ স্টোরি ছবি প্রস্তুত!');
     } catch (err) {
       console.warn('Compress fallback:', err);
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result) {
           setImageUrl(event.target.result as string);
+          finishUpload('✓ স্টোরি ছবি প্রস্তুত!');
         }
       };
       reader.readAsDataURL(file);
@@ -59,6 +66,9 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
 
   const handlePostStory = async () => {
     if (!imageUrl.trim() || !currentUser) return;
+
+    startUpload('স্টোরি আপলোড হচ্ছে...');
+    updateProgress(40, 'ডাটাবেজে স্টোরি সংরক্ষণ হচ্ছে...');
 
     const storyId = `story_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const newStory: Story = {
@@ -94,11 +104,14 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
     });
 
     try {
+      updateProgress(75, 'ফায়ারবেসে স্টোরি সিঙ্ক হচ্ছে...');
       await setDoc(doc(db, 'stories', storyId), cleanStoryData);
     } catch (err) {
       console.error('Firestore story save error:', err);
     }
 
+    updateProgress(98);
+    finishUpload('✓ স্টোরি সফলভাবে আপলোড হয়েছে!');
     onStoryCreated(newStory);
     setImageUrl('');
     setCaption('');
