@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Plus, LogIn, UserPlus, X, ShieldCheck } from 'lucide-react';
+import { Check, Plus, LogIn, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
-import { UserProfile } from '../../types';
+import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../utils/deviceAccounts';
 
 interface SwitchAccountModalProps {
   isOpen: boolean;
@@ -20,14 +20,45 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
   onOpenLogin,
   onOpenSignup,
 }) => {
-  const { currentUser, allAccounts, switchUserAccount } = useAuth();
+  const { currentUser, switchUserAccount } = useAuth();
+  const [deviceAccounts, setDeviceAccounts] = useState<DeviceAccount[]>(() => getDeviceAccounts());
+
+  useEffect(() => {
+    const handleSync = () => {
+      setDeviceAccounts(getDeviceAccounts());
+    };
+    window.addEventListener('aissymon_device_accounts_changed', handleSync);
+    return () => window.removeEventListener('aissymon_device_accounts_changed', handleSync);
+  }, []);
 
   if (!isOpen) return null;
 
   const handleSelectAccount = (uid: string) => {
+    if (uid === currentUser?.uid) return;
     switchUserAccount(uid);
     onClose();
   };
+
+  // Build the list of accounts strictly present on this device
+  const displayList: Array<{
+    uid: string;
+    username: string;
+    displayName?: string;
+    photoURL?: string;
+    isVerified?: boolean;
+    hasGoldCrown?: boolean;
+    role?: string;
+  }> = [];
+
+  if (currentUser) {
+    displayList.push(currentUser);
+  }
+
+  deviceAccounts.forEach(acc => {
+    if (!displayList.some(item => item.uid === acc.uid)) {
+      displayList.push(acc);
+    }
+  });
 
   return (
     <AnimatePresence>
@@ -52,61 +83,93 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
 
           {/* Header */}
           <div className="flex items-center justify-between px-1">
-            <h2 className="font-bold text-base">Switch accounts</h2>
+            <div>
+              <h2 className="font-bold text-base">Switch accounts</h2>
+              <p className="text-[10px] text-neutral-400">Accounts saved on this device</p>
+            </div>
             <button
               onClick={onClose}
-              className="p-1 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+              className="p-1 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer"
             >
               <X size={18} />
             </button>
           </div>
 
           {/* Accounts List */}
-          <div className="bg-neutral-50 dark:bg-neutral-800/50 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden">
-            {(allAccounts || []).map(account => {
-              const isCurrent = account.uid === currentUser?.uid;
-              return (
-                <div
-                  key={account.uid}
-                  onClick={() => handleSelectAccount(account.uid)}
-                  className={`p-3.5 flex items-center justify-between cursor-pointer transition-colors ${
-                    isCurrent
-                      ? 'bg-neutral-100/70 dark:bg-neutral-800'
-                      : 'hover:bg-neutral-100/50 dark:hover:bg-neutral-800/40'
-                  }`}
-                >
-                  <div className="flex items-center space-x-3 min-w-0">
-                    <Avatar
-                      src={account.photoURL}
-                      alt={account.username}
-                      size="md"
-                      hasGoldCrown={account.hasGoldCrown}
-                    />
-                    <div className="flex flex-col min-w-0">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="text-xs font-bold truncate">{account.username}</span>
-                        {account.isVerified && <VerifiedBadge size={13} />}
-                        {account.hasGoldCrown && <GoldCrownBadge size={14} />}
+          {displayList.length > 0 ? (
+            <div className="bg-neutral-50 dark:bg-neutral-800/50 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden">
+              {displayList.map(account => {
+                const isCurrent = account.uid === currentUser?.uid;
+                return (
+                  <div
+                    key={account.uid}
+                    className={`p-3 flex items-center justify-between transition-colors ${
+                      isCurrent
+                        ? 'bg-neutral-100/70 dark:bg-neutral-800'
+                        : 'hover:bg-neutral-100/50 dark:hover:bg-neutral-800/40'
+                    }`}
+                  >
+                    <div
+                      onClick={() => !isCurrent && handleSelectAccount(account.uid)}
+                      className="flex items-center space-x-3 min-w-0 flex-1 cursor-pointer"
+                    >
+                      <Avatar
+                        src={account.photoURL}
+                        alt={account.username}
+                        size="md"
+                        hasGoldCrown={account.hasGoldCrown}
+                      />
+                      <div className="flex flex-col min-w-0">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="text-xs font-bold truncate">{account.username}</span>
+                          {account.isVerified && <VerifiedBadge size={13} />}
+                          {account.hasGoldCrown && <GoldCrownBadge size={14} />}
+                        </div>
+                        <span className="text-[11px] text-neutral-400 truncate">
+                          {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(account.role?.toLowerCase()?.trim() || '')
+                            ? 'AiS SYMON Official Admin'
+                            : account.displayName || 'Device Account'}
+                        </span>
                       </div>
-                      <span className="text-[11px] text-neutral-400 truncate">
-                        {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(account.role?.toLowerCase()?.trim() || '')
-                          ? 'AiS SYMON Official Admin'
-                          : account.displayName || 'Active Account'}
-                      </span>
+                    </div>
+
+                    <div className="flex items-center space-x-2 shrink-0 ml-2">
+                      {isCurrent ? (
+                        <div className="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center">
+                          <Check size={14} className="stroke-[3]" />
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectAccount(account.uid)}
+                            className="text-xs font-semibold text-sky-500 hover:text-sky-600 cursor-pointer px-1.5 py-1"
+                          >
+                            Switch
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeDeviceAccount(account.uid);
+                            }}
+                            title="Remove from device"
+                            className="p-1 rounded-full text-neutral-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          >
+                            <X size={14} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
-
-                  {isCurrent ? (
-                    <div className="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center shrink-0">
-                      <Check size={14} className="stroke-[3]" />
-                    </div>
-                  ) : (
-                    <span className="text-xs font-semibold text-sky-500 shrink-0">Switch</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-4 text-center rounded-2xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200/60 dark:border-neutral-800">
+              <p className="text-xs text-neutral-400">No accounts currently saved on this device</p>
+            </div>
+          )}
 
           {/* Add account buttons */}
           <div className="space-y-2 pt-1">

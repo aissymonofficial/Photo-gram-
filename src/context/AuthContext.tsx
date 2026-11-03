@@ -24,6 +24,8 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase/config';
 import { sanitizeFirestoreData } from '../utils/firestoreUtils';
+import { saveDeviceAccount } from '../utils/deviceAccounts';
+import { updateUserPresence } from '../utils/presenceUtils';
 import { UserProfile } from '../types';
 
 // Helper for local credentials vault
@@ -180,9 +182,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return [];
   });
 
-  // Sync custom accounts to localStorage
+  // Sync custom accounts to localStorage and isolated device accounts
   const saveCustomAccount = (account: UserProfile) => {
     if (!account?.uid || account.uid.startsWith('demo_user_') || account.uid.includes('demo') || account.username?.toLowerCase().includes('demo')) return;
+    
+    // Save to this physical device's isolated storage
+    saveDeviceAccount(account);
+
     setAllAccounts(prev => {
       const filteredPrev = prev.filter(u => u && u.uid && !u.uid.startsWith('demo_user_') && !u.uid.includes('demo') && !u.username?.toLowerCase().includes('demo'));
       const exists = filteredPrev.some(u => u.uid === account.uid);
@@ -201,10 +207,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (currentUser && !currentUser.uid.startsWith('demo_user_')) {
       localStorage.setItem('aissymon_active_profile', JSON.stringify(currentUser));
+      saveDeviceAccount(currentUser);
     } else if (!currentUser) {
       localStorage.removeItem('aissymon_active_profile');
     }
   }, [currentUser]);
+
+  // Real-time online presence heartbeat
+  useEffect(() => {
+    if (!currentUser?.uid || currentUser.uid.startsWith('demo_user_')) return;
+    const uid = currentUser.uid;
+
+    // Immediately mark active
+    updateUserPresence(uid, true);
+
+    // Continuous heartbeat every 25 seconds
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        updateUserPresence(uid, true);
+      }
+    }, 25_000);
+
+    let hideTimeout: any = null;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (hideTimeout) clearTimeout(hideTimeout);
+        updateUserPresence(uid, true);
+      } else {
+        // Only mark offline if hidden for more than 45 seconds (avoids flickering during gallery picking or keyboard popup)
+        hideTimeout = setTimeout(() => {
+          updateUserPresence(uid, false);
+        }, 45_000);
+      }
+    };
+
+    const handleBeforeUnload = () => {
+      updateUserPresence(uid, false);
+    };
+
+    window.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+
+    return () => {
+      clearInterval(interval);
+      if (hideTimeout) clearTimeout(hideTimeout);
+      window.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+    };
+  }, [currentUser?.uid]);
 
   // Sync followingIds, savedPostIds, and likedPostIds to localStorage
   useEffect(() => {
@@ -1145,6 +1197,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             totalLikesCount: increment(1),
             updatedAt: serverTimestamp(),
           }, { merge: true }).catch(() => {});
+
+          if (currentUser.uid === postAuthorId) {
+            setCurrentUser(prev => prev ? {
+              ...prev,
+              totalLikesCount: Math.max(0, (prev.totalLikesCount || 0) + 1)
+            } : null);
+          }
+          setAllAccounts(prev => prev.map(u => u.uid === postAuthorId ? {
+            ...u,
+            totalLikesCount: Math.max(0, (u.totalLikesCount || 0) + 1)
+          } : u));
         }
 
         // 4. Send real notification to author if not liking own post
@@ -1181,6 +1244,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             totalLikesCount: increment(-1),
             updatedAt: serverTimestamp(),
           }, { merge: true }).catch(() => {});
+
+          if (currentUser.uid === postAuthorId) {
+            setCurrentUser(prev => prev ? {
+              ...prev,
+              totalLikesCount: Math.max(0, (prev.totalLikesCount || 0) - 1)
+            } : null);
+          }
+          setAllAccounts(prev => prev.map(u => u.uid === postAuthorId ? {
+            ...u,
+            totalLikesCount: Math.max(0, (u.totalLikesCount || 0) - 1)
+          } : u));
         }
       }
 

@@ -21,6 +21,7 @@ import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { isUserOnline, formatUserPresence } from '../../utils/presenceUtils';
 
 interface InboxScreenProps {
   onBack: () => void;
@@ -155,40 +156,40 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
   return (
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-hidden relative">
       {/* 1. Instagram Inbox Header */}
-      <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-10">
-        <div className="flex items-center space-x-2.5">
+      <div className="h-11 px-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-10">
+        <div className="flex items-center space-x-2">
           <button
             onClick={onBack}
             className="p-1 rounded-full text-neutral-800 dark:text-neutral-200 active:scale-90"
             aria-label="Back"
           >
-            <ArrowLeft size={22} />
+            <ArrowLeft size={20} />
           </button>
           <div className="flex items-center space-x-1.5 cursor-pointer">
-            <span className="font-bold text-base tracking-tight truncate">
+            <span className="font-bold text-sm tracking-tight truncate">
               {currentUser?.username || 'inbox'}
             </span>
-            {currentUser?.isVerified && <VerifiedBadge size={14} />}
-            {currentUser?.hasGoldCrown && <GoldCrownBadge size={15} />}
-            <ChevronDown size={14} className="text-neutral-400" />
+            {currentUser?.isVerified && <VerifiedBadge size={13} />}
+            {currentUser?.hasGoldCrown && <GoldCrownBadge size={14} />}
+            <ChevronDown size={13} className="text-neutral-400" />
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1.5">
           <button
             onClick={() => setShowComposeModal(true)}
             className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-800 dark:text-neutral-200"
             aria-label="New Message"
           >
-            <Edit3 size={20} className="stroke-[2]" />
+            <Edit3 size={18} className="stroke-[2]" />
           </button>
         </div>
       </div>
 
       {/* 2. Search Bar */}
-      <div className="p-3 pb-2 shrink-0">
-        <div className="w-full h-9 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-2xl flex items-center space-x-2 text-neutral-500 border border-transparent focus-within:border-neutral-300 dark:focus-within:border-neutral-700">
-          <Search size={16} />
+      <div className="p-2.5 pb-1.5 shrink-0">
+        <div className="w-full h-8.5 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2 text-neutral-500 border border-transparent focus-within:border-neutral-300 dark:focus-within:border-neutral-700">
+          <Search size={15} />
           <input
             type="text"
             value={search}
@@ -198,14 +199,14 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
           />
           {search && (
             <button onClick={() => setSearch('')} className="p-0.5 text-neutral-400 hover:text-neutral-600">
-              <X size={14} />
+              <X size={13} />
             </button>
           )}
         </div>
       </div>
 
       {/* 3. Instagram Notes & Active Friends Rail */}
-      <div className="px-3 py-2 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-start space-x-4 shrink-0">
+      <div className="px-2.5 py-1.5 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-start space-x-3 shrink-0">
         {/* User's Own Note Bubble */}
         <div className="flex flex-col items-center space-y-1 shrink-0 cursor-pointer group">
           <div 
@@ -269,7 +270,9 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
                     alt={note.username}
                     size="md"
                   />
-                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                  {isUserOnline(user) && (
+                    <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                  )}
                 </div>
               </div>
               <span className="text-[10px] text-neutral-700 dark:text-neutral-300 font-medium truncate w-16 text-center">
@@ -358,7 +361,9 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
                       size="md"
                       hasGoldCrown={otherUser.hasGoldCrown}
                     />
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                    {isUserOnline(otherUser) && (
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                    )}
                   </div>
 
                   <div className="flex flex-col min-w-0">
@@ -397,6 +402,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
           })
         ) : (
           filteredUsers.map((user) => {
+            const userIsOnline = isUserOnline(user);
             return (
               <div
                 key={user.uid}
@@ -411,7 +417,9 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
                       size="md"
                       hasGoldCrown={user.hasGoldCrown}
                     />
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                    {userIsOnline && (
+                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+                    )}
                   </div>
 
                   <div className="flex flex-col min-w-0">
@@ -423,7 +431,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
                       {user.hasGoldCrown && <GoldCrownBadge size={13} />}
                     </div>
                     <span className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                      @{user.username} • Tap to chat
+                      @{user.username} • {userIsOnline ? 'Online' : formatUserPresence(user)}
                     </span>
                   </div>
                 </div>

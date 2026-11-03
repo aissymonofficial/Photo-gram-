@@ -357,50 +357,50 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
   return (
     <div id="shop-screen-root" className="w-full h-full flex flex-col bg-neutral-50 dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-hidden">
       {/* Top Shop Header */}
-      <header id="shop-header" className="w-full h-13 px-3.5 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30">
-        <div className="flex items-center space-x-2">
+      <header id="shop-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30">
+        <div className="flex items-center space-x-1.5 min-w-0">
           {onBack && (
             <button 
               id="shop-back-btn" 
               onClick={onBack} 
               className="p-1 -ml-1 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={18} />
             </button>
           )}
-          <div className="flex flex-col">
-            <span className="font-extrabold text-base tracking-tight flex items-center space-x-1.5">
-              <span>Creator Shop & Market</span>
-              <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black border border-emerald-500/20">
+          <div className="flex flex-col min-w-0">
+            <span className="font-extrabold text-xs tracking-tight flex items-center space-x-1">
+              <span className="truncate">Creator Shop</span>
+              <span className="px-1 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[8px] font-black border border-emerald-500/20 shrink-0">
                 bKash • Nagad
               </span>
             </span>
-            <span className="text-[10px] text-neutral-400">যে কোনো ইউজার পণ্য বিক্রি ও কিনতে পারবেন</span>
+            <span className="text-[9px] text-neutral-400 truncate">পণ্য বিক্রি ও কিনতে পারবেন</span>
           </div>
         </div>
 
         {/* Header Action Buttons */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1.5 shrink-0">
           {/* + Sell Product Button */}
           <button
             id="open-sell-product-modal-btn"
             onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-xs active:scale-95 transition-all"
+            className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[10px] shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
-            <Plus size={15} className="stroke-[3]" />
-            <span>+ পণ্য বিক্রি করুন</span>
+            <Plus size={13} className="stroke-[3]" />
+            <span>+ বিক্রি করুন</span>
           </button>
 
           {/* Cart Button */}
           <button 
             id="shop-cart-btn"
             onClick={() => setCartOpen(true)}
-            className="relative p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-95 transition-transform"
+            className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-95 transition-transform cursor-pointer"
             aria-label="Shopping Cart"
           >
-            <ShoppingBag size={20} />
+            <ShoppingBag size={18} />
             {cartItems.length > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center border border-white dark:border-black">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center border border-white dark:border-black">
                 {cartItems.length}
               </span>
             )}

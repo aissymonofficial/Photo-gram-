@@ -177,9 +177,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const safeSavedPosts = savedPosts || [];
   const likedPosts = postPool.filter(p => p && likedPostIds.includes(p.id));
 
-  // Dynamic Total Likes Calculation
-  const calculatedPostLikes = userPosts.reduce((acc, p) => acc + (p?.likesCount || 0), 0);
-  const totalLikes = (liveUser?.totalLikesCount || 0) + calculatedPostLikes;
+  // Dynamic Total Lifetime Likes Calculation across all user's posts
+  const calculatedPostLikes = userPosts.reduce((acc, p) => acc + (Number(p?.likesCount) || 0), 0);
+  const totalLikes = Math.max(Number(liveUser?.totalLikesCount) || 0, calculatedPostLikes);
 
   const formatNumber = (num?: number) => {
     if (!num) return '0';
@@ -195,7 +195,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   return (
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-y-auto no-scrollbar">
       {/* Profile Summary Info */}
-      <div className="p-4 space-y-3.5">
+      <div className="p-3 space-y-2.5">
         {/* Avatar & Counts (Posts, Likes, Followers, Following) */}
         <div className="flex items-center justify-between">
           <div className="relative shrink-0">
@@ -208,13 +208,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between flex-1 ml-4 text-center">
+          <div className="flex items-center justify-between flex-1 ml-3 text-center">
             {/* Posts Count */}
             <div className="flex flex-col items-center">
-              <span className="font-bold text-[15px]">
+              <span className="font-bold text-sm">
                 {formatUserMetric(liveUser.customPostsDisplay, userPosts.length || liveUser.postsCount || 0)}
               </span>
-              <span className="text-[11px] text-neutral-600 dark:text-neutral-400">Posts</span>
+              <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Posts</span>
             </div>
 
             {/* Likes Count */}
@@ -223,10 +223,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               className="flex flex-col items-center cursor-pointer active:opacity-70 group"
               title="View Lifetime Likes Analytics"
             >
-              <span className="font-bold text-[15px] text-rose-500 flex items-center space-x-0.5">
+              <span className="font-bold text-sm text-rose-500 flex items-center space-x-0.5">
                 <span>{formatUserMetric(liveUser.customLikesDisplay, totalLikes || liveUser.totalLikesCount || 0)}</span>
               </span>
-              <span className="text-[11px] text-neutral-600 dark:text-neutral-400 group-hover:text-rose-500 transition-colors">Likes</span>
+              <span className="text-[10px] text-neutral-600 dark:text-neutral-400 group-hover:text-rose-500 transition-colors">Likes</span>
             </div>
 
             {/* Followers Count */}
@@ -234,10 +234,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onClick={() => onOpenFollowers(liveUser)}
               className="flex flex-col items-center cursor-pointer active:opacity-70"
             >
-              <span className="font-bold text-[15px]">
+              <span className="font-bold text-sm">
                 {formatUserMetric(liveUser.customFollowersDisplay, liveUser.followersCount)}
               </span>
-              <span className="text-[11px] text-neutral-600 dark:text-neutral-400">Followers</span>
+              <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Followers</span>
             </div>
 
             {/* Following Count */}
@@ -245,10 +245,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onClick={() => onOpenFollowing(liveUser)}
               className="flex flex-col items-center cursor-pointer active:opacity-70"
             >
-              <span className="font-bold text-[15px]">
+              <span className="font-bold text-sm">
                 {formatUserMetric(liveUser.customFollowingDisplay, liveUser.followingCount)}
               </span>
-              <span className="text-[11px] text-neutral-600 dark:text-neutral-400">Following</span>
+              <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Following</span>
             </div>
           </div>
         </div>
@@ -257,32 +257,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <div className="space-y-1 text-xs">
           {/* Standard @username line with verified badge on left and OWNER badge on right - 1-Click Copy */}
           <div className="flex items-center justify-between gap-2 pt-0.5 pb-0.5 w-full">
-            <div className="flex items-center space-x-2 min-w-0">
+            <div className="flex items-center space-x-1.5 min-w-0">
               <button
                 type="button"
                 onClick={handleCopyUsername}
                 title="ইউজারনেম কপি করতে ক্লিক করুন (Click to copy username)"
-                className="group flex items-center space-x-1.5 px-2.5 py-1 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-900 dark:text-white active:scale-95 transition-all border border-neutral-200/70 dark:border-neutral-800 cursor-pointer shadow-2xs select-none"
+                className="group flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-900 dark:text-white active:scale-95 transition-all border border-neutral-200/70 dark:border-neutral-800 cursor-pointer shadow-2xs select-none"
               >
-                <span className="font-bold text-sm tracking-tight">
+                <span className="font-bold text-xs tracking-tight">
                   @{liveUser.username}
                 </span>
 
                 {copiedUsername ? (
-                  <span className="flex items-center space-x-1 text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-md">
-                    <Check size={12} className="stroke-[2.5]" />
+                  <span className="flex items-center space-x-1 text-[9px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1 py-0.2 rounded-md">
+                    <Check size={11} className="stroke-[2.5]" />
                     <span>কপি হয়েছে!</span>
                   </span>
                 ) : (
                   <span className="text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors">
-                    <Copy size={12} />
+                    <Copy size={11} />
                   </span>
                 )}
               </button>
 
               {/* Verified & Crown badges */}
-              {liveUser.isVerified && <VerifiedBadge size={15} />}
-              {liveUser.hasGoldCrown && <GoldCrownBadge size={16} />}
+              {liveUser.isVerified && <VerifiedBadge size={14} />}
+              {liveUser.hasGoldCrown && <GoldCrownBadge size={15} />}
             </div>
 
             {/* OWNER badge aligned to the right */}
@@ -309,19 +309,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="space-y-1.5 pt-0.5">
-          <div className="flex items-center space-x-2">
+        <div className="space-y-1 pt-0.5">
+          <div className="flex items-center space-x-1.5">
             {isOwnProfile ? (
               <>
                 <button
                   onClick={onOpenEditProfile}
-                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Edit Profile
                 </button>
                 <button
                   onClick={() => setShowQrCode(true)}
-                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Share Profile
                 </button>
@@ -332,7 +332,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => {
                     toggleFollow(liveUser.uid).catch(err => console.warn('Follow error:', err));
                   }}
-                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 shadow-2xs ${
+                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 shadow-2xs ${
                     isFollowing
                       ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800'
                       : 'bg-sky-500 text-white hover:bg-sky-600 shadow-sm'
@@ -341,7 +341,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {isFollowing ? (
                     <>
                       <span>Following</span>
-                      {isMandatory && <Lock size={12} className="ml-1 opacity-70" title="Mandatory Admin Follow" />}
+                      {isMandatory && <Lock size={11} className="ml-1 opacity-70" title="Mandatory Admin Follow" />}
                     </>
                   ) : (
                     <span>Follow</span>
@@ -350,7 +350,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
                 <button
                   onClick={() => onDirectMessage(liveUser)}
-                  className="flex-1 py-1.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
                 >
                   Message
                 </button>
@@ -361,17 +361,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         {/* Story Highlights (Visible when account is public or viewer is following) */}
         {!isPrivateAccountLocked && (
-          <div className="pt-1.5">
-            <div className="flex items-center space-x-4 overflow-x-auto no-scrollbar py-1">
+          <div className="pt-1">
+            <div className="flex items-center space-x-3 overflow-x-auto no-scrollbar py-1">
               {isOwnProfile && (
                 <div 
                   onClick={() => setShowArchive(true)}
-                  className="flex flex-col items-center space-y-1.5 shrink-0 cursor-pointer group"
+                  className="flex flex-col items-center space-y-1 shrink-0 cursor-pointer group"
                 >
-                  <div className="w-[60px] h-[60px] rounded-full border-2 border-dashed border-neutral-300 dark:border-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-400 group-hover:border-neutral-400 dark:group-hover:border-neutral-500 group-hover:bg-neutral-100/60 dark:group-hover:bg-neutral-900/60 group-active:scale-95 transition-all shadow-2xs">
-                    <Plus size={22} className="stroke-[2]" />
+                  <div className="w-[48px] h-[48px] rounded-full border-2 border-dashed border-neutral-300 dark:border-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-400 group-hover:border-neutral-400 dark:group-hover:border-neutral-500 group-hover:bg-neutral-100/60 dark:group-hover:bg-neutral-900/60 group-active:scale-95 transition-all shadow-2xs">
+                    <Plus size={18} className="stroke-[2]" />
                   </div>
-                  <span className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">New</span>
+                  <span className="text-[10px] font-medium text-neutral-600 dark:text-neutral-400">New</span>
                 </div>
               )}
 
@@ -379,14 +379,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <div
                   key={hl.id}
                   onClick={() => setActiveHighlight(hl)}
-                  className="flex flex-col items-center space-y-1.5 shrink-0 cursor-pointer group"
+                  className="flex flex-col items-center space-y-1 shrink-0 cursor-pointer group"
                 >
-                  <div className="w-[60px] h-[60px] rounded-full p-[2px] bg-gradient-to-tr from-neutral-200 via-neutral-100 to-neutral-300 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-800 shadow-2xs ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center group-active:scale-95 transition-transform">
-                    <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-black overflow-hidden flex items-center justify-center">
+                  <div className="w-[48px] h-[48px] rounded-full p-[1.5px] bg-gradient-to-tr from-neutral-200 via-neutral-100 to-neutral-300 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-800 shadow-2xs ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center group-active:scale-95 transition-transform">
+                    <div className="w-full h-full rounded-full p-[1px] bg-white dark:bg-black overflow-hidden flex items-center justify-center">
                       <img src={hl.cover} alt={hl.title} className="w-full h-full rounded-full object-cover" />
                     </div>
                   </div>
-                  <span className="text-[11px] font-medium text-neutral-800 dark:text-neutral-200 truncate w-16 text-center tracking-tight">
+                  <span className="text-[10px] font-medium text-neutral-800 dark:text-neutral-200 truncate w-14 text-center tracking-tight">
                     {hl.title}
                   </span>
                 </div>

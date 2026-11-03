@@ -19,12 +19,12 @@ interface AvatarProps {
 }
 
 const sizeConfig = {
-  xs: { box: 'w-6 h-6', img: 'w-5 h-5', ring: 'p-[1.5px]', crownSize: 10, offset: '-top-1 -right-1' },
-  sm: { box: 'w-8 h-8', img: 'w-7 h-7', ring: 'p-[2px]', crownSize: 12, offset: '-top-1.5 -right-1' },
-  md: { box: 'w-11 h-11', img: 'w-9 h-9', ring: 'p-[2.5px]', crownSize: 14, offset: '-top-2 -right-1.5' },
-  lg: { box: 'w-16 h-16', img: 'w-14 h-14', ring: 'p-[3px]', crownSize: 18, offset: '-top-2.5 -right-2' },
-  xl: { box: 'w-20 h-20', img: 'w-[70px] h-[70px]', ring: 'p-[3.5px]', crownSize: 22, offset: '-top-3 -right-2.5' },
-  '2xl': { box: 'w-24 h-24', img: 'w-[84px] h-[84px]', ring: 'p-[4px]', crownSize: 26, offset: '-top-3.5 -right-3' },
+  xs: { box: 'w-5 h-5', img: 'w-4 h-4', ring: 'p-[1px]', crownSize: 9, offset: '-top-1 -right-1' },
+  sm: { box: 'w-7 h-7', img: 'w-6 h-6', ring: 'p-[1.5px]', crownSize: 11, offset: '-top-1 -right-1' },
+  md: { box: 'w-9 h-9', img: 'w-7.5 h-7.5', ring: 'p-[2px]', crownSize: 13, offset: '-top-1.5 -right-1' },
+  lg: { box: 'w-13 h-13', img: 'w-11 h-11', ring: 'p-[2.5px]', crownSize: 16, offset: '-top-2 -right-1.5' },
+  xl: { box: 'w-16 h-16', img: 'w-13.5 h-13.5', ring: 'p-[3px]', crownSize: 19, offset: '-top-2.5 -right-2' },
+  '2xl': { box: 'w-20 h-20', img: 'w-[70px] h-[70px]', ring: 'p-[3.5px]', crownSize: 23, offset: '-top-3 -right-2.5' },
 };
 
 export const Avatar: React.FC<AvatarProps> = ({

@@ -1616,6 +1616,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const updatePostMetrics = async (postId: string, metrics: { likesCount?: number; commentsCount?: number }) => {
+    const targetPost = posts.find(p => p.id === postId);
     setPosts(prev =>
       prev.map(p => (p.id === postId ? { ...p, ...metrics } : p))
     );
@@ -1625,6 +1626,21 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
       const postRef = doc(db, 'posts', postId);
       await setDoc(postRef, metrics, { merge: true }).catch(() => {});
+
+      if (metrics.likesCount !== undefined && targetPost && targetPost.authorId) {
+        const diff = metrics.likesCount - (targetPost.likesCount || 0);
+        if (diff !== 0) {
+          await setDoc(doc(db, 'users', targetPost.authorId), {
+            totalLikesCount: increment(diff),
+            updatedAt: serverTimestamp(),
+          }, { merge: true }).catch(() => {});
+
+          setUsers(prev => prev.map(u => u.uid === targetPost.authorId ? {
+            ...u,
+            totalLikesCount: Math.max(0, (u.totalLikesCount || 0) + diff)
+          } : u));
+        }
+      }
     } catch (e) {
       console.warn('updatePostMetrics error:', e);
     }

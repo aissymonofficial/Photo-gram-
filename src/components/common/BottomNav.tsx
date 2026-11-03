@@ -28,15 +28,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     reports.filter(r => r.status === 'pending').length;
 
   return (
-    <nav className="w-full h-13 shrink-0 px-3 bg-white/95 dark:bg-black/95 backdrop-blur-lg border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around z-30 select-none pb-1">
+    <nav className="w-full h-11.5 shrink-0 px-2 bg-white/95 dark:bg-black/95 backdrop-blur-lg border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around z-30 select-none pb-0.5">
       {/* 1. Home */}
       <button
         onClick={() => onTabChange('home')}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Home Feed"
       >
         <Home
-          size={24}
+          size={21}
           className={`transition-all ${
             currentTab === 'home'
               ? 'stroke-[2.5] fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white'
@@ -48,11 +48,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       {/* 2. Explore / Search */}
       <button
         onClick={() => onTabChange('explore')}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Explore & Search"
       >
         <Search
-          size={24}
+          size={21}
           className={`transition-all ${
             currentTab === 'explore'
               ? 'stroke-[3] text-neutral-900 dark:text-white scale-105'
@@ -65,16 +65,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       {isAuthorizedAdmin && (
         <button
           onClick={() => openAdminPanel()}
-          className="relative flex items-center justify-center p-2 rounded-full bg-amber-500/10 hover:bg-amber-500/20 active:scale-90 transition-transform border border-amber-500/30 cursor-pointer"
+          className="relative flex items-center justify-center p-1.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 active:scale-90 transition-transform border border-amber-500/30 cursor-pointer"
           aria-label="Admin Control Panel"
           title="AiS SYMON Admin Panel"
         >
           <Crown
-            size={22}
+            size={19}
             className="text-amber-500 fill-amber-500/30 stroke-[2.2] animate-pulse"
           />
           {pendingAdminItems > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-black text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-black">
+            <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-black text-[8px] font-black flex items-center justify-center ring-2 ring-white dark:ring-black">
               {pendingAdminItems}
             </span>
           )}
@@ -90,11 +90,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }
           onTabChange('create');
         }}
-        className="flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Create Post"
       >
         <PlusSquare
-          size={25}
+          size={21}
           className={`transition-all ${
             currentTab === 'create'
               ? 'stroke-[2.5] fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white'
@@ -112,11 +112,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }
           onTabChange('activity');
         }}
-        className="relative flex items-center justify-center p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="relative flex items-center justify-center p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Activity"
       >
         <Heart
-          size={24}
+          size={21}
           className={`transition-all ${
             currentTab === 'activity'
               ? 'stroke-[2.5] fill-rose-500 text-rose-500'
@@ -124,7 +124,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }`}
         />
         {unreadActivity && (
-          <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-black" />
+          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-black" />
         )}
       </button>
 
@@ -137,7 +137,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }
           onTabChange('profile');
         }}
-        className="flex items-center justify-center p-1.5 rounded-full active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center p-1 rounded-full active:scale-90 transition-transform cursor-pointer"
         aria-label="Your Profile"
       >
         <div

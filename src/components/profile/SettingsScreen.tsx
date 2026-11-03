@@ -51,6 +51,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { PWAInstallGuideModal } from '../common/PWAInstallButton';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
@@ -88,9 +89,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { theme, toggleTheme } = useTheme();
   const { currentUser, allAccounts, switchUserAccount, updateUserProfile } = useAuth();
   const { platformSettings } = useAdmin();
-  const { isInstalled, triggerInstall } = usePWAInstall();
+  const { isInstalled, triggerInstall, isIOS } = usePWAInstall();
   
   const [searchQuery, setSearchQuery] = useState('');
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   // Toggles
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -602,21 +604,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <span className="text-xs font-bold text-sky-500 capitalize">{theme}</span>
             </div>
 
-            {/* Install Photogram PWA Option */}
-            {!isInstalled && matchesSearch('install app photogram download home screen pwa android') && (
+            {/* Install AiSGRAM PWA Option */}
+            {!isInstalled && matchesSearch('install app aisgram photogram download home screen pwa android') && (
               <div
                 onClick={async () => {
-                  await triggerInstall();
+                  if (isIOS) {
+                    setShowInstallGuide(true);
+                    return;
+                  }
+                  const res = await triggerInstall();
+                  if (res === 'unsupported' || res === 'dismissed') {
+                    setShowInstallGuide(true);
+                  }
                 }}
-                className="p-3.5 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors bg-gradient-to-r from-purple-500/5 via-rose-500/5 to-amber-500/5"
+                className="p-3.5 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-transparent"
               >
                 <div className="flex items-center space-x-3">
-                  <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-purple-600 via-rose-500 to-amber-400 flex items-center justify-center text-white shadow-xs shrink-0">
+                  <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-400 flex items-center justify-center text-black shadow-xs shrink-0">
                     <Download size={11} className="stroke-[2.5]" />
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100">Install Photogram</span>
-                    <span className="text-[10px] text-neutral-500">Add standalone app to home screen</span>
+                    <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100">Install AiSGRAM App</span>
+                    <span className="text-[10px] text-neutral-500">হোমস্ক্রিনে সরাসরি অ্যাপ হিসেবে ইনস্টল করুন</span>
                   </div>
                 </div>
                 <div className="flex items-center space-x-1.5">
@@ -819,6 +828,68 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Section 9: Login & Session */}
+        {currentUser && matchesSearch('login logout switch accounts sign out session add account') && (
+          <div className="space-y-1.5 pt-2">
+            <label className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider px-1">
+              Login & Session
+            </label>
+            <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden shadow-xs">
+              {/* Add Account */}
+              <div
+                onClick={() => setShowLoginModal(true)}
+                className="p-3.5 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center space-x-3 text-sky-600 dark:text-sky-400">
+                  <UserPlus size={18} />
+                  <span className="text-xs font-semibold">Add account</span>
+                </div>
+                <ChevronRight size={16} className="text-neutral-400" />
+              </div>
+
+              {/* Switch Accounts */}
+              <div
+                onClick={() => setShowSwitchModal(true)}
+                className="p-3.5 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800/50 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center space-x-3 text-sky-600 dark:text-sky-400">
+                  <Users size={18} />
+                  <span className="text-xs font-semibold">Switch accounts</span>
+                </div>
+                <ChevronRight size={16} className="text-neutral-400" />
+              </div>
+
+              {/* Log Out Current */}
+              <div
+                onClick={() => {
+                  setIsLogoutAll(false);
+                  setShowLogoutConfirm(true);
+                }}
+                className="p-3.5 flex items-center justify-between hover:bg-red-500/10 cursor-pointer transition-colors text-red-600 dark:text-red-400"
+              >
+                <div className="flex items-center space-x-3">
+                  <LogOut size={18} />
+                  <span className="text-xs font-bold">Log out @{currentUser.username}</span>
+                </div>
+              </div>
+
+              {/* Log Out All Accounts */}
+              <div
+                onClick={() => {
+                  setIsLogoutAll(true);
+                  setShowLogoutConfirm(true);
+                }}
+                className="p-3.5 flex items-center justify-between hover:bg-red-500/10 cursor-pointer transition-colors text-red-600 dark:text-red-400"
+              >
+                <div className="flex items-center space-x-3">
+                  <LogOut size={18} />
+                  <span className="text-xs font-bold">Log out of all accounts</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Sub-Modals */}
@@ -852,6 +923,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <SignupModal isOpen={showSignupModal} onClose={() => setShowSignupModal(false)} onOpenLogin={() => { setShowSignupModal(false); setShowLoginModal(true); }} />
       <SwitchAccountModal isOpen={showSwitchModal} onClose={() => setShowSwitchModal(false)} onOpenLogin={() => { setShowSwitchModal(false); setShowLoginModal(true); }} />
       <LogoutConfirmModal isOpen={showLogoutConfirm} onClose={() => setShowLogoutConfirm(false)} isLogoutAll={isLogoutAll} />
+
+      {/* PWA Mobile Bottom Sheet Guide Modal */}
+      <PWAInstallGuideModal
+        isOpen={showInstallGuide}
+        onClose={() => setShowInstallGuide(false)}
+      />
     </div>
   );
 };

@@ -90,6 +90,8 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
   onOpenLive,
   onOpenShop,
   onOpenSwitchAccounts,
+  onOpenLogin,
+  onOpenSignup,
   onOpenLogoutConfirm,
 }) => {
   const { currentUser, updateUserProfile, isAdmin } = useAuth();
@@ -897,6 +899,22 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                       <span className="text-xs font-bold">Switch accounts</span>
                     </div>
                     <ChevronRight size={14} />
+                  </button>
+
+                  {/* Add Account */}
+                  <button
+                    id="menu-add-account-btn"
+                    onClick={() => {
+                      onClose();
+                      onOpenLogin();
+                    }}
+                    className="w-full p-2.5 px-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-750 text-left transition-colors font-semibold"
+                  >
+                    <div className="flex items-center space-x-2.5">
+                      <UserPlus size={17} className="stroke-[1.8] text-neutral-500" />
+                      <span className="text-xs">Add account</span>
+                    </div>
+                    <ChevronRight size={14} className="text-neutral-400" />
                   </button>
 
                   {/* Log Out Current Account */}

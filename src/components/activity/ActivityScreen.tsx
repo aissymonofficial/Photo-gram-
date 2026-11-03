@@ -82,16 +82,16 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
   return (
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-y-auto no-scrollbar">
       {/* 1. Header */}
-      <div className="h-12 px-4 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
-        <h1 className="font-bold text-base tracking-tight">Activity</h1>
-        <div className="flex items-center space-x-2 text-xs">
+      <div className="h-11 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+        <h1 className="font-bold text-sm tracking-tight">Activity</h1>
+        <div className="flex items-center space-x-1.5 text-xs">
           {(['all', 'follows', 'likes'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setFilter(tab)}
-              className={`px-2.5 py-1 rounded-lg capitalize transition-colors ${
+              className={`px-2 py-0.5 rounded-md capitalize text-[11px] transition-colors cursor-pointer ${
                 filter === tab
-                  ? 'bg-neutral-900 dark:bg-white text-white dark:text-black font-semibold'
+                  ? 'bg-neutral-900 dark:bg-white text-white dark:text-black font-bold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
               }`}
             >

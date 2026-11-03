@@ -50,10 +50,10 @@ export const Header: React.FC<HeaderProps> = ({
   // Home Header
   if (currentTab === 'home') {
     return (
-      <header id="app-home-header" className="w-full h-12 px-3.5 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+      <header id="app-home-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
         {/* Brand Wordmark */}
-        <div id="brand-logo-container" className="flex items-center space-x-2 cursor-pointer">
-          <span className="font-extrabold tracking-tighter text-2xl font-serif italic bg-gradient-to-r from-neutral-900 via-neutral-800 to-amber-600 dark:from-white dark:via-neutral-100 dark:to-amber-400 bg-clip-text text-transparent">
+        <div id="brand-logo-container" className="flex items-center space-x-1.5 cursor-pointer">
+          <span className="font-extrabold tracking-tight text-xl font-serif italic bg-gradient-to-r from-neutral-900 via-neutral-800 to-amber-600 dark:from-white dark:via-neutral-100 dark:to-amber-400 bg-clip-text text-transparent">
             AiSGRAM
           </span>
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
@@ -61,7 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Action icons or Guest Buttons */}
         {currentUser ? (
-          <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
+          <div className="flex items-center space-x-1.5 text-neutral-800 dark:text-neutral-200">
             {/* Small Elegant PWA Install with Hologram Golden Eagle */}
             <PWAInstallButton />
 
@@ -71,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
               aria-label="Activity Notifications"
             >
-              <Heart size={21} className="stroke-[1.8]" />
+              <Heart size={19} className="stroke-[1.8]" />
               {unreadNotifications > 0 && (
                 <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-white dark:border-black" />
               )}
@@ -84,33 +84,33 @@ export const Header: React.FC<HeaderProps> = ({
               className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
               aria-label="Direct Messages"
             >
-              <Send size={20} className="stroke-[1.8] -rotate-12" />
+              <Send size={18} className="stroke-[1.8] -rotate-12" />
               {unreadMessages > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border border-white dark:border-black">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center border border-white dark:border-black">
                   {unreadMessages}
                 </span>
               )}
             </button>
           </div>
         ) : (
-          <div className="flex items-center space-x-1.5">
+          <div className="flex items-center space-x-1">
             <PWAInstallButton />
             <button
               id="header-guest-login-btn"
               onClick={onOpenLogin}
-              className="px-2.5 py-1 text-xs font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-850 rounded-xl transition-all flex items-center space-x-1 cursor-pointer"
+              className="px-2 py-0.5 text-[11px] font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-850 rounded-lg transition-all flex items-center space-x-1 cursor-pointer"
               aria-label="লগইন"
             >
-              <LogIn size={13} className="text-sky-500" />
+              <LogIn size={12} className="text-sky-500" />
               <span>লগইন</span>
             </button>
             <button
               id="header-guest-signup-btn"
               onClick={onOpenSignup}
-              className="px-2.5 py-1 text-xs font-bold bg-sky-500 hover:bg-sky-600 active:scale-95 text-white rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center space-x-1 cursor-pointer"
+              className="px-2 py-0.5 text-[11px] font-bold bg-sky-500 hover:bg-sky-600 active:scale-95 text-white rounded-lg shadow-2xs shadow-sky-500/20 transition-all flex items-center space-x-1 cursor-pointer"
               aria-label="রেজিস্ট্রেশন"
             >
-              <UserPlus size={13} />
+              <UserPlus size={12} />
               <span>রেজিস্ট্রেশন</span>
             </button>
           </div>
@@ -124,8 +124,8 @@ export const Header: React.FC<HeaderProps> = ({
     const isOwnProfile = Boolean(currentUser && currentUser.uid === profileUser.uid);
 
     return (
-      <header id="app-profile-header" className="w-full h-12 px-3.5 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
-        <div className="flex items-center space-x-2 min-w-0">
+      <header id="app-profile-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+        <div className="flex items-center space-x-1.5 min-w-0">
           {onBack ? (
             <button
               id="header-profile-back-btn"
@@ -133,17 +133,17 @@ export const Header: React.FC<HeaderProps> = ({
               className="p-1 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
               aria-label="Back"
             >
-              <ChevronLeft size={25} className="text-neutral-800 dark:text-neutral-200" />
+              <ChevronLeft size={22} className="text-neutral-800 dark:text-neutral-200" />
             </button>
           ) : null}
 
           {/* Normal Name (Can be whatever user wants, no copy button, no verify logo, no owner badge) */}
-          <span className="font-extrabold text-base tracking-tight truncate max-w-[220px] text-neutral-900 dark:text-white">
+          <span className="font-extrabold text-sm tracking-tight truncate max-w-[200px] text-neutral-900 dark:text-white">
             {profileUser.displayName || profileUser.username}
           </span>
         </div>
 
-        <div className="flex items-center space-x-2 text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-1.5 text-neutral-800 dark:text-neutral-200">
           {rightAction ? (
             rightAction
           ) : isOwnProfile ? (
@@ -155,7 +155,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-label="Options Menu"
                 title="Options"
               >
-                <Menu size={23} className="stroke-[2]" />
+                <Menu size={20} className="stroke-[2]" />
               </button>
             ) : null
           ) : onOpenOtherUserOptions ? (
@@ -166,10 +166,10 @@ export const Header: React.FC<HeaderProps> = ({
               aria-label="User Options"
               title="Options"
             >
-              <MoreHorizontal size={22} />
+              <MoreHorizontal size={19} />
             </button>
           ) : (
-            <div className="w-6" />
+            <div className="w-5" />
           )}
         </div>
       </header>
@@ -178,26 +178,26 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Generic Sub-screen header
   return (
-    <header id="app-sub-header" className="w-full h-12 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
-      <div className="flex items-center space-x-2">
+    <header id="app-sub-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+      <div className="flex items-center space-x-1.5">
         {onBack ? (
           <button
             id="header-back-btn"
             onClick={onBack}
-            className="p-1.5 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            className="p-1 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
             aria-label="Back"
           >
-            <ChevronLeft size={26} className="text-neutral-800 dark:text-neutral-200" />
+            <ChevronLeft size={22} className="text-neutral-800 dark:text-neutral-200" />
           </button>
         ) : (
-          <span className="w-6" />
+          <span className="w-5" />
         )}
-        <h1 className="font-bold text-base tracking-tight truncate max-w-[220px]">
+        <h1 className="font-bold text-sm tracking-tight truncate max-w-[200px]">
           {title}
         </h1>
       </div>
 
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center space-x-1.5">
         {rightAction ? (
           rightAction
         ) : onOpenSettings ? (
@@ -207,10 +207,10 @@ export const Header: React.FC<HeaderProps> = ({
             className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
             aria-label="Menu"
           >
-            <Menu size={22} className="stroke-[2]" />
+            <Menu size={20} className="stroke-[2]" />
           </button>
         ) : (
-          <div className="w-6" />
+          <div className="w-5" />
         )}
       </div>
     </header>

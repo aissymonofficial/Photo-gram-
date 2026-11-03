@@ -157,7 +157,7 @@ export const AdminPanel: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black select-none font-sans overflow-hidden">
       {/* Strict Android Phone Container (360px - 430px max width) */}
-      <div className="w-full max-w-[430px] h-full bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col relative overflow-hidden shadow-2xl border-x border-neutral-800">
+      <div className="w-full max-w-[430px] h-full bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col relative overflow-hidden shadow-2xl sm:border-x border-neutral-800">
         
         {/* If not authenticated via PIN/biometrics, render AdminLoginScreen */}
         {!isAdminAuthenticated ? (
@@ -165,7 +165,7 @@ export const AdminPanel: React.FC = () => {
         ) : (
           <>
             {/* 1. Android Native-Style Header Bar */}
-            <div className="w-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-3.5 py-2.5 flex items-center justify-between z-30 shrink-0">
+            <div className="w-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800 px-3 py-2 flex items-center justify-between z-30 shrink-0">
               <div className="flex items-center space-x-2 min-w-0">
                 {currentAdminRoute !== '/admin/dashboard' ? (
                   <button

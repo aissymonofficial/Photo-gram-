@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
+import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../utils/deviceAccounts';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -213,10 +214,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  // Filter accounts for device switcher
-  const savedUserAccounts = allAccounts.filter(
-    u => u && u.uid && !u.uid.startsWith('demo_user_') && !u.uid.includes('demo') && !u.username?.toLowerCase().includes('demo')
-  );
+  // Strictly retrieve accounts logged in on THIS specific device
+  const [deviceAccounts, setDeviceAccounts] = useState<DeviceAccount[]>(() => getDeviceAccounts());
+
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setDeviceAccounts(getDeviceAccounts());
+    };
+    window.addEventListener('aissymon_device_accounts_changed', handleStorageChange);
+    return () => window.removeEventListener('aissymon_device_accounts_changed', handleStorageChange);
+  }, []);
 
   return (
     <AnimatePresence>
@@ -536,24 +543,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </form>
           )}
 
-          {/* Quick switcher for saved accounts on this device */}
-          {savedUserAccounts.length > 0 && activeTab === 'login' && (
+          {/* Quick switcher for saved accounts on this device - ONLY displayed on login tab */}
+          {activeTab === 'login' && deviceAccounts.length > 0 && (
             <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80">
               <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-1.5 flex items-center space-x-1">
                 <Users size={11} />
                 <span>এই ডিভাইসের সেভ করা অ্যাকাউন্ট</span>
               </p>
-              <div className="space-y-1.5 max-h-28 overflow-y-auto no-scrollbar">
-                {savedUserAccounts.slice(0, 2).map((account) => (
-                  <button
+              <div className="space-y-1.5 max-h-32 overflow-y-auto no-scrollbar">
+                {deviceAccounts.slice(0, 3).map((account) => (
+                  <div
                     key={account.uid}
-                    type="button"
-                    onClick={() => {
-                      if (account.email) setLoginEmail(account.email);
-                    }}
-                    className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-850 hover:bg-neutral-100 dark:hover:bg-neutral-800 border border-neutral-200/60 dark:border-neutral-800 transition-all text-left cursor-pointer"
+                    className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-850 hover:bg-neutral-100 dark:hover:bg-neutral-800 border border-neutral-200/60 dark:border-neutral-800 transition-all text-left"
                   >
-                    <div className="flex items-center space-x-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (account.email) setLoginEmail(account.email);
+                      }}
+                      className="flex items-center space-x-2.5 min-w-0 flex-1 cursor-pointer"
+                    >
                       <Avatar src={account.photoURL} alt={account.username} size="sm" />
                       <div className="truncate">
                         <div className="flex items-center space-x-1 text-xs font-semibold truncate">
@@ -563,9 +572,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         </div>
                         <p className="text-[10px] text-neutral-400 truncate">{account.email || `@${account.username}`}</p>
                       </div>
+                    </button>
+                    <div className="flex items-center space-x-2 shrink-0 ml-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (account.email) setLoginEmail(account.email);
+                        }}
+                        className="text-[10px] text-sky-500 hover:text-sky-600 font-semibold cursor-pointer"
+                      >
+                        ব্যবহার করুন
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeDeviceAccount(account.uid);
+                        }}
+                        title="এই ডিভাইস থেকে সরান"
+                        className="p-1 rounded-full text-neutral-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
                     </div>
-                    <span className="text-[10px] text-sky-500 font-semibold shrink-0">ব্যবহার করুন</span>
-                  </button>
+                  </div>
                 ))}
               </div>
             </div>

@@ -18,6 +18,7 @@ import {
   serverTimestamp, 
   increment 
 } from 'firebase/firestore';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 interface CommentsDrawerProps {
   post: Post | null;
@@ -326,19 +327,19 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: 'spring', damping: 26, stiffness: 280 }}
-          className="w-full max-w-[430px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 p-4 pb-6 z-10 flex flex-col h-[75vh] shadow-2xl"
+          className="w-full max-w-[430px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 p-3 pb-5 z-10 flex flex-col h-[75vh] shadow-2xl"
         >
           {/* Top handle */}
-          <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto mb-2 shrink-0" />
+          <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto mb-1.5 shrink-0" />
 
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-            <span className="font-bold text-sm">Comments</span>
+          <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
+            <span className="font-bold text-xs">Comments</span>
             <button
               onClick={onClose}
-              className="p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-white"
+              className="p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-white cursor-pointer"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           </div>
 
@@ -427,7 +428,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                       />
                       {(c.likesCount || 0) > 0 && (
                         <span className="text-[9px] text-neutral-400 mt-0.5 font-bold">
-                          {c.likesCount}
+                          {formatPostLikes(c.likesCount)}
                         </span>
                       )}
                     </button>

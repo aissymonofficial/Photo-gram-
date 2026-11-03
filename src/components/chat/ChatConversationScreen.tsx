@@ -31,6 +31,13 @@ import { useUploadProgress } from '../../context/UploadProgressContext';
 import { resolvePhotoLink, readGalleryFileAsBase64, isValidImageUrl } from '../../utils/imageUtils';
 import { doc, setDoc, getDoc, updateDoc, onSnapshot, collection, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase/config';
+import { isUserOnline, formatUserPresence } from '../../utils/presenceUtils';
+import { 
+  startAudioRecording, 
+  stopAudioRecording, 
+  cancelAudioRecording, 
+  voicePlayer 
+} from '../../utils/audioUtils';
 
 interface ChatConversationScreenProps {
   targetUser: UserProfile;
@@ -70,9 +77,46 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
   onBack,
   onViewProfile,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, allAccounts } = useAuth();
   const { startCall } = useCall();
   const { startUpload, updateProgress, finishUpload } = useUploadProgress();
+
+  // Real-time live presence tracking for target user
+  const [liveTargetUser, setLiveTargetUser] = useState<UserProfile>(() => {
+    return (allAccounts || []).find(u => u.uid === targetUser.uid) || targetUser;
+  });
+
+  // Periodic presence ticker to re-evaluate isTargetOnline live every 2.5 seconds
+  const [, setPresenceTicker] = useState<number>(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPresenceTicker(t => t + 1);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!targetUser?.uid) return;
+    try {
+      const userRef = doc(db, 'users', targetUser.uid);
+      const unsub = onSnapshot(userRef, (snap) => {
+        if (snap.exists()) {
+          setLiveTargetUser({ ...targetUser, ...snap.data() } as UserProfile);
+        }
+      });
+      return () => unsub();
+    } catch {}
+  }, [targetUser?.uid]);
+
+  const isTargetOnline = isUserOnline(liveTargetUser);
+
+  // Stop voice player on unmount
+  useEffect(() => {
+    return () => {
+      voicePlayer.stop();
+      cancelAudioRecording();
+    };
+  }, []);
 
   // Create deterministic conversation key
   const convKey = currentUser?.uid 
@@ -144,6 +188,19 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
     try {
       const messagesRef = collection(db, 'conversations', convKey, 'messages');
       const unsub = onSnapshot(messagesRef, (snapshot) => {
+        // Automatically mark incoming messages from targetUser as seen
+        if (currentUser?.uid) {
+          snapshot.docs.forEach((d) => {
+            const m = d.data();
+            if (m.senderId === targetUser.uid && (!m.readBy || !m.readBy.includes(currentUser.uid))) {
+              updateDoc(d.ref, {
+                status: 'seen',
+                readBy: [...(m.readBy || []), currentUser.uid],
+              }).catch(() => {});
+            }
+          });
+        }
+
         const remoteMsgs: ChatMessage[] = snapshot.docs.map(d => {
           const data = d.data();
           return {
@@ -172,6 +229,39 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       console.warn(e);
     }
   }, [convKey]);
+
+  // When targetUser is online, mark pending sent messages as delivered immediately
+  useEffect(() => {
+    if (!convKey || !isTargetOnline || !currentUser?.uid) return;
+    setMessages(prev =>
+      prev.map(m => {
+        if (m.senderId === currentUser.uid && m.status === 'sent') {
+          return { ...m, status: 'delivered', deliveredTo: [targetUser.uid] };
+        }
+        return m;
+      })
+    );
+    try {
+      messages.forEach((m) => {
+        if (m.senderId === currentUser.uid && m.status === 'sent') {
+          const msgDoc = doc(db, 'conversations', convKey, 'messages', m.id);
+          updateDoc(msgDoc, {
+            status: 'delivered',
+            deliveredTo: [targetUser.uid],
+          }).catch(() => {});
+        }
+      });
+    } catch {}
+  }, [isTargetOnline, convKey]);
+
+  // Persist messages to local storage cache for instant resumption
+  useEffect(() => {
+    try {
+      if (messages.length > 0) {
+        localStorage.setItem(storageKey, JSON.stringify(messages.slice(-60)));
+      }
+    } catch (e) {}
+  }, [messages, storageKey]);
 
   const syncConversationParent = async (lastText: string) => {
     if (!convKey || !currentUser || !targetUser) return;
@@ -227,6 +317,8 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
   const handleSendText = async () => {
     if (!inputText.trim() || !currentUser) return;
     const text = inputText.trim();
+    const isRecipientOnline = isUserOnline(liveTargetUser);
+
     const newMsg: ChatMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       conversationId: convKey,
@@ -234,6 +326,9 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       senderUsername: currentUser.username,
       text: text,
       messageType: 'text',
+      status: isRecipientOnline ? 'delivered' : 'sent',
+      deliveredTo: isRecipientOnline ? [targetUser.uid] : [],
+      readBy: [currentUser.uid],
       createdAt: new Date(),
     };
 
@@ -256,6 +351,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
 
     const resolved = resolvePhotoLink(rawUrl);
     const text = caption || imageCaption.trim() || 'Shared a photo';
+    const isRecipientOnline = isUserOnline(liveTargetUser);
 
     const newMsg: ChatMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -265,6 +361,9 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       imageUrl: resolved,
       text: text,
       messageType: 'image',
+      status: isRecipientOnline ? 'delivered' : 'sent',
+      deliveredTo: isRecipientOnline ? [targetUser.uid] : [],
+      readBy: [currentUser.uid],
       createdAt: new Date(),
     };
 
@@ -295,6 +394,8 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
     try {
       const base64 = await readGalleryFileAsBase64(file);
       const text = file.name ? `📷 ${file.name}` : 'Shared from gallery';
+      const isRecipientOnline = isUserOnline(liveTargetUser);
+
       const newMsg: ChatMessage = {
         id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         conversationId: convKey,
@@ -303,6 +404,9 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         imageUrl: base64,
         text: text,
         messageType: 'image',
+        status: isRecipientOnline ? 'delivered' : 'sent',
+        deliveredTo: isRecipientOnline ? [targetUser.uid] : [],
+        readBy: [currentUser.uid],
         createdAt: new Date(),
       };
 
@@ -329,18 +433,36 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
     }
   };
 
+  const handleStartVoiceRecording = async () => {
+    setIsRecordingVoice(true);
+    setVoiceSeconds(0);
+    await startAudioRecording();
+  };
+
+  const handleCancelVoiceRecording = () => {
+    cancelAudioRecording();
+    setIsRecordingVoice(false);
+    setVoiceSeconds(0);
+  };
+
   const handleSendVoiceNote = async () => {
     if (!currentUser) return;
     setIsRecordingVoice(false);
-    const duration = voiceSeconds > 0 ? voiceSeconds : 3;
+    const recorded = await stopAudioRecording(voiceSeconds);
+    const duration = recorded.durationSeconds || (voiceSeconds > 0 ? voiceSeconds : 3);
+    const isRecipientOnline = isUserOnline(liveTargetUser);
 
     const newMsg: ChatMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       conversationId: convKey,
       senderId: currentUser.uid,
       senderUsername: currentUser.username,
+      audioUrl: recorded.dataUrl,
       audioDuration: duration,
       messageType: 'voice',
+      status: isRecipientOnline ? 'delivered' : 'sent',
+      deliveredTo: isRecipientOnline ? [targetUser.uid] : [],
+      readBy: [currentUser.uid],
       createdAt: new Date(),
     };
 
@@ -355,6 +477,21 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       }).catch(() => {});
       await syncConversationParent('🎵 Voice note');
     } catch (e) {}
+  };
+
+  const handleTogglePlayAudio = (msg: ChatMessage) => {
+    if (playingAudioId === msg.id) {
+      voicePlayer.stop();
+      setPlayingAudioId(null);
+    } else {
+      setPlayingAudioId(msg.id);
+      voicePlayer.play(
+        msg.id,
+        msg.audioUrl || '',
+        () => setPlayingAudioId(null),
+        () => setPlayingAudioId(null)
+      );
+    }
   };
 
   const toggleMessageLike = (msgId: string) => {
@@ -375,52 +512,54 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       />
 
       {/* 1. Chat Header */}
-      <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
-        <div className="flex items-center space-x-2 min-w-0">
+      <div className="h-11 px-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
+        <div className="flex items-center space-x-1.5 min-w-0">
           <button
             onClick={onBack}
             className="p-1 rounded-full text-neutral-800 dark:text-neutral-200 active:scale-90"
             aria-label="Back"
           >
-            <ArrowLeft size={22} />
+            <ArrowLeft size={20} />
           </button>
           <div
             onClick={() => onViewProfile(targetUser.uid)}
-            className="flex items-center space-x-2.5 cursor-pointer min-w-0"
+            className="flex items-center space-x-2 cursor-pointer min-w-0"
           >
             <div className="relative">
               <Avatar
-                src={targetUser.photoURL}
-                alt={targetUser.username}
+                src={liveTargetUser.photoURL}
+                alt={liveTargetUser.username}
                 size="sm"
-                hasGoldCrown={targetUser.hasGoldCrown}
+                hasGoldCrown={liveTargetUser.hasGoldCrown}
               />
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-black" />
+              {isTargetOnline && (
+                <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 border border-white dark:border-black" />
+              )}
             </div>
             <div className="flex flex-col min-w-0">
               <div className="flex items-center space-x-1">
                 <span className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
-                  {targetUser.displayName || targetUser.username}
+                  {liveTargetUser.displayName || liveTargetUser.username}
                 </span>
-                {targetUser.isVerified && <VerifiedBadge size={12} />}
-                {targetUser.hasGoldCrown && <GoldCrownBadge size={13} />}
+                {liveTargetUser.isVerified && <VerifiedBadge size={11} />}
+                {liveTargetUser.hasGoldCrown && <GoldCrownBadge size={12} />}
               </div>
-              <span className="text-[10px] text-emerald-500 font-medium truncate">
-                Active now • Real-time
+              <span className={`text-[9px] truncate ${isTargetOnline ? 'text-emerald-500 font-semibold' : 'text-neutral-400'}`}>
+                {isTargetOnline ? 'Active now • Online' : formatUserPresence(liveTargetUser)}
               </span>
             </div>
           </div>
         </div>
 
         {/* Call Action Buttons */}
-        <div className="flex items-center space-x-2.5 text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-1.5 text-neutral-800 dark:text-neutral-200">
           {/* Audio Call */}
           <button
             onClick={() => startCall(targetUser, 'audio')}
             title="Start Real Audio Call"
             className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-700 dark:text-neutral-200"
           >
-            <Phone size={20} className="stroke-[2]" />
+            <Phone size={18} className="stroke-[2]" />
           </button>
 
           {/* Video Call */}
@@ -429,7 +568,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
             title="Start Real Video Call"
             className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-sky-500"
           >
-            <Video size={22} className="stroke-[2]" />
+            <Video size={19} className="stroke-[2]" />
           </button>
 
           {/* User Info / Profile */}
@@ -437,13 +576,13 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
             onClick={() => onViewProfile(targetUser.uid)}
             className="p-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-white"
           >
-            <Info size={20} />
+            <Info size={18} />
           </button>
         </div>
       </div>
 
       {/* 2. Messages Stream List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 no-scrollbar">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 no-scrollbar">
         {/* Profile Card at Top of Stream */}
         <div className="py-6 flex flex-col items-center justify-center text-center space-y-2 border-b border-neutral-100 dark:border-neutral-900">
           <Avatar
@@ -525,36 +664,44 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
               {/* Voice Note Message */}
               {msg.messageType === 'voice' && (
                 <div
-                  className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl flex items-center space-x-3 text-xs ${
+                  className={`max-w-[78%] px-3.5 py-2.5 rounded-2xl flex items-center space-x-3 text-xs shadow-xs ${
                     isMe
                       ? 'bg-sky-500 text-white rounded-br-xs'
                       : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-bl-xs'
                   }`}
                 >
                   <button
-                    onClick={() => setPlayingAudioId(isPlaying ? null : msg.id)}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                    onClick={() => handleTogglePlayAudio(msg)}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition-transform cursor-pointer ${
                       isMe ? 'bg-white text-sky-500' : 'bg-sky-500 text-white'
                     }`}
+                    title={isPlaying ? 'Pause' : 'Play Voice Note'}
                   >
-                    {isPlaying ? <Pause size={14} /> : <Play size={14} className="ml-0.5" />}
+                    {isPlaying ? <Pause size={14} className="fill-current" /> : <Play size={14} className="ml-0.5 fill-current" />}
                   </button>
 
-                  <div className="flex flex-col flex-1">
+                  <div className="flex flex-col flex-1 min-w-[120px]">
                     <div className="flex items-center space-x-0.5 h-4">
                       {[40, 70, 90, 60, 30, 80, 100, 50, 65, 85, 45, 95, 60, 40].map((h, i) => (
                         <span
                           key={i}
-                          style={{ height: `${isPlaying ? (h * 0.8) : (h * 0.5)}%` }}
+                          style={{
+                            height: isPlaying 
+                              ? `${Math.max(25, (h * (0.4 + 0.6 * Math.sin((i + Date.now()/200)))))}%` 
+                              : `${h * 0.45}%`
+                          }}
                           className={`w-1 rounded-full transition-all duration-150 ${
-                            isMe ? 'bg-white/80' : 'bg-sky-500'
+                            isPlaying
+                              ? (isMe ? 'bg-white animate-pulse' : 'bg-sky-500 animate-pulse')
+                              : (isMe ? 'bg-white/70' : 'bg-sky-500/70')
                           }`}
                         />
                       ))}
                     </div>
-                    <span className="text-[9px] opacity-80 pt-1">
-                      0:0{msg.audioDuration || 4} • Voice note
-                    </span>
+                    <div className="flex items-center justify-between text-[9px] opacity-85 pt-1">
+                      <span>0:0{msg.audioDuration || 3}</span>
+                      <span className="font-semibold">{isPlaying ? 'Playing...' : 'Voice note'}</span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -577,20 +724,20 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
                 </span>
                 {isMe && (
                   <span className="inline-flex items-center space-x-0.5 text-[9px]">
-                    {Date.now() - new Date(msg.createdAt).getTime() < 1500 ? (
-                      <span className="text-neutral-400 flex items-center space-x-0.5">
-                        <Check size={10} />
-                        <span>Sent</span>
+                    {msg.status === 'seen' || (msg.readBy && msg.readBy.includes(targetUser.uid)) ? (
+                      <span className="text-sky-500 font-bold flex items-center space-x-0.5" title="Seen">
+                        <CheckCheck size={12} className="stroke-[2.5]" />
+                        <span>Seen</span>
                       </span>
-                    ) : Date.now() - new Date(msg.createdAt).getTime() < 4000 ? (
-                      <span className="text-neutral-400 flex items-center space-x-0.5">
-                        <CheckCheck size={11} />
+                    ) : msg.status === 'delivered' || (msg.deliveredTo && msg.deliveredTo.includes(targetUser.uid)) || isTargetOnline ? (
+                      <span className="text-neutral-400 font-medium flex items-center space-x-0.5" title="Delivered">
+                        <CheckCheck size={12} className="stroke-[2]" />
                         <span>Delivered</span>
                       </span>
                     ) : (
-                      <span className="text-sky-500 font-medium flex items-center space-x-0.5">
-                        <CheckCheck size={11} className="text-sky-500" />
-                        <span>Seen</span>
+                      <span className="text-neutral-400 flex items-center space-x-0.5" title="Sent">
+                        <Check size={11} className="stroke-[2]" />
+                        <span>Sent</span>
                       </span>
                     )}
                   </span>
@@ -609,42 +756,42 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
       )}
 
       {/* 3. Bottom Chat Input Bar */}
-      <div className="p-2.5 border-t border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center space-x-2 shrink-0 z-10">
+      <div className="p-2 border-t border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md flex items-center space-x-1.5 shrink-0 z-10">
         {/* Gallery Pick / Camera Button */}
         <button
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploadingGallery}
           title="Upload / Pick Photo from Gallery"
-          className="p-2 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-sky-500 disabled:opacity-50"
+          className="p-1.5 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-sky-500 disabled:opacity-50"
         >
-          <Camera size={20} className="stroke-[2]" />
+          <Camera size={19} className="stroke-[2]" />
         </button>
 
         {/* Photo Link & Preset Modal trigger */}
         <button
           onClick={() => setShowImageModal(true)}
           title="Send Photo via Link / Presets"
-          className="p-2 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-500 dark:text-neutral-400 hover:text-sky-500"
+          className="p-1.5 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-500 dark:text-neutral-400 hover:text-sky-500"
         >
-          <LinkIcon size={19} className="stroke-[2]" />
+          <LinkIcon size={18} className="stroke-[2]" />
         </button>
 
         {/* Text Input / Voice Recorder Active State */}
         {isRecordingVoice ? (
-          <div className="flex-1 h-10 px-3 bg-rose-500/10 border border-rose-500/30 rounded-full flex items-center justify-between text-rose-500">
-            <div className="flex items-center space-x-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
-              <span className="text-xs font-semibold">Recording Voice Note... 0:0{voiceSeconds}</span>
+          <div className="flex-1 h-9 px-2.5 bg-rose-500/10 border border-rose-500/30 rounded-full flex items-center justify-between text-rose-500">
+            <div className="flex items-center space-x-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="text-[11px] font-semibold">Recording... 0:0{voiceSeconds}</span>
             </div>
             <button
-              onClick={() => setIsRecordingVoice(false)}
-              className="text-neutral-400 hover:text-neutral-600 dark:hover:text-white text-xs font-bold"
+              onClick={handleCancelVoiceRecording}
+              className="text-neutral-400 hover:text-neutral-600 dark:hover:text-white text-[11px] font-bold cursor-pointer"
             >
               Cancel
             </button>
           </div>
         ) : (
-          <div className="flex-1 h-10 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-full flex items-center space-x-2 border border-transparent focus-within:border-neutral-400 dark:focus-within:border-neutral-700">
+          <div className="flex-1 h-9 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-full flex items-center space-x-1.5 border border-transparent focus-within:border-neutral-400 dark:focus-within:border-neutral-700">
             <input
               type="text"
               value={inputText}
@@ -662,23 +809,23 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         {inputText.trim() ? (
           <button
             onClick={handleSendText}
-            className="p-2 rounded-full text-sky-500 hover:text-sky-600 active:scale-90 font-bold transition-transform"
+            className="p-1.5 rounded-full text-sky-500 hover:text-sky-600 active:scale-90 font-bold transition-transform cursor-pointer"
           >
-            <Send size={20} />
+            <Send size={18} />
           </button>
         ) : isRecordingVoice ? (
           <button
             onClick={handleSendVoiceNote}
-            className="p-2 rounded-full bg-rose-500 text-white active:scale-90 font-bold transition-transform shadow-md"
+            className="p-2 rounded-full bg-rose-500 text-white active:scale-90 font-bold transition-transform shadow-md cursor-pointer"
           >
             <Send size={18} />
           </button>
         ) : (
           <div className="flex items-center space-x-1">
             <button
-              onClick={() => setIsRecordingVoice(true)}
+              onClick={handleStartVoiceRecording}
               title="Record Voice Note"
-              className="p-2 rounded-full text-neutral-500 hover:text-neutral-700 dark:hover:text-white active:scale-90"
+              className="p-2 rounded-full text-neutral-500 hover:text-neutral-700 dark:hover:text-white active:scale-90 cursor-pointer"
             >
               <Mic size={20} />
             </button>
@@ -686,7 +833,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
               onClick={() => {
                 setInputText('❤️');
               }}
-              className="p-2 text-rose-500 active:scale-90 transition-transform"
+              className="p-2 text-rose-500 active:scale-90 transition-transform cursor-pointer"
             >
               <Heart size={22} className="fill-rose-500" />
             </button>

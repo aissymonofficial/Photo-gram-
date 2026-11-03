@@ -10,9 +10,16 @@ export interface BeforeInstallPromptEvent extends Event {
 }
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() => {
+    if (typeof window !== 'undefined' && (window as any).__pwaDeferredPrompt) {
+      return (window as any).__pwaDeferredPrompt;
+    }
+    return null;
+  });
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
-  const [isInstallable, setIsInstallable] = useState<boolean>(false);
+  const [isInstallable, setIsInstallable] = useState<boolean>(() => {
+    return typeof window !== 'undefined' && Boolean((window as any).__pwaDeferredPrompt);
+  });
   const [isIOS, setIsIOS] = useState<boolean>(false);
   const [isAndroid, setIsAndroid] = useState<boolean>(false);
 
@@ -27,7 +34,7 @@ export function usePWAInstall() {
       return installed;
     };
 
-    const alreadyInstalled = checkStandalone();
+    checkStandalone();
 
     // 2. Platform detections
     const ua = (window.navigator.userAgent || '').toLowerCase();
@@ -36,23 +43,37 @@ export function usePWAInstall() {
     setIsIOS(isIosDevice);
     setIsAndroid(isAndroidDevice);
 
-    // 3. Listen for Chromium / Android Chrome native beforeinstallprompt
+    // 3. Catch existing global prompt if captured prior to mount
+    if ((window as any).__pwaDeferredPrompt) {
+      setDeferredPrompt((window as any).__pwaDeferredPrompt);
+      setIsInstallable(true);
+    }
+
+    // 4. Listen for Chromium / Android Chrome native beforeinstallprompt
     const handleBeforeInstallPrompt = (e: Event) => {
-      // Prevent automatic mini-infobar on mobile
       e.preventDefault();
       const promptEvent = e as BeforeInstallPromptEvent;
+      (window as any).__pwaDeferredPrompt = promptEvent;
       setDeferredPrompt(promptEvent);
       setIsInstallable(true);
     };
 
-    // 4. Listen for appinstalled
+    const handlePromptReady = () => {
+      if ((window as any).__pwaDeferredPrompt) {
+        setDeferredPrompt((window as any).__pwaDeferredPrompt);
+        setIsInstallable(true);
+      }
+    };
+
+    // 5. Listen for appinstalled
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setIsInstallable(false);
       setDeferredPrompt(null);
+      (window as any).__pwaDeferredPrompt = null;
     };
 
-    // 5. Watch media query for dynamic display-mode changes
+    // 6. Watch media query for dynamic display-mode changes
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
     const handleMediaChange = (e: MediaQueryListEvent) => {
       if (e.matches) {
@@ -62,6 +83,7 @@ export function usePWAInstall() {
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('pwa-prompt-ready', handlePromptReady);
     window.addEventListener('appinstalled', handleAppInstalled);
     if (mediaQuery.addEventListener) {
       mediaQuery.addEventListener('change', handleMediaChange);
@@ -69,6 +91,7 @@ export function usePWAInstall() {
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('pwa-prompt-ready', handlePromptReady);
       window.removeEventListener('appinstalled', handleAppInstalled);
       if (mediaQuery.removeEventListener) {
         mediaQuery.removeEventListener('change', handleMediaChange);
@@ -77,17 +100,22 @@ export function usePWAInstall() {
   }, []);
 
   const triggerInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unsupported'> => {
-    if (!deferredPrompt) {
+    const promptToUse = deferredPrompt || (typeof window !== 'undefined' ? (window as any).__pwaDeferredPrompt : null);
+    
+    if (!promptToUse) {
       return 'unsupported';
     }
 
     try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
+      await promptToUse.prompt();
+      const choice = await promptToUse.userChoice;
       if (choice.outcome === 'accepted') {
         setIsInstalled(true);
         setIsInstallable(false);
         setDeferredPrompt(null);
+        if (typeof window !== 'undefined') {
+          (window as any).__pwaDeferredPrompt = null;
+        }
         return 'accepted';
       }
       return 'dismissed';
@@ -102,7 +130,7 @@ export function usePWAInstall() {
     isInstalled,
     isIOS,
     isAndroid,
-    hasPrompt: Boolean(deferredPrompt),
+    hasPrompt: Boolean(deferredPrompt || (typeof window !== 'undefined' && (window as any).__pwaDeferredPrompt)),
     triggerInstall,
   };
 }

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { 
   LogIn, 
@@ -9,12 +9,14 @@ import {
   Upload, 
   CheckCircle2, 
   AlertCircle,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
+import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../utils/deviceAccounts';
 
 const AVATAR_PRESETS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
@@ -193,10 +195,16 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
-  // Filter accounts for fast device switcher (excluding fake/demo users)
-  const savedUserAccounts = allAccounts.filter(
-    u => u && u.uid && !u.uid.startsWith('demo_user_') && !u.uid.includes('demo') && !u.username?.toLowerCase().includes('demo')
-  );
+  // Strictly retrieve accounts logged in on THIS specific device
+  const [deviceAccounts, setDeviceAccounts] = useState<DeviceAccount[]>(() => getDeviceAccounts());
+
+  useEffect(() => {
+    const handleStorageChange = () => {
+      setDeviceAccounts(getDeviceAccounts());
+    };
+    window.addEventListener('aissymon_device_accounts_changed', handleStorageChange);
+    return () => window.removeEventListener('aissymon_device_accounts_changed', handleStorageChange);
+  }, []);
 
   return (
     <div className="w-full h-full flex flex-col justify-between overflow-y-auto no-scrollbar bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 p-5 select-none">
@@ -528,24 +536,26 @@ export const AuthScreen: React.FC = () => {
           </form>
         )}
 
-        {/* Saved Accounts on this device */}
-        {savedUserAccounts.length > 0 && activeTab === 'login' && (
+        {/* Saved Accounts on this device - ONLY displayed on login tab and strictly from this device's storage */}
+        {activeTab === 'login' && deviceAccounts.length > 0 && (
           <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80">
             <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-2 flex items-center space-x-1">
               <Users size={11} />
               <span>Accounts on this device</span>
             </p>
-            <div className="space-y-1.5 max-h-32 overflow-y-auto no-scrollbar">
-              {savedUserAccounts.slice(0, 3).map((account) => (
-                <button
+            <div className="space-y-1.5 max-h-36 overflow-y-auto no-scrollbar">
+              {deviceAccounts.slice(0, 4).map((account) => (
+                <div
                   key={account.uid}
-                  type="button"
-                  onClick={() => {
-                    if (account.email) setLoginEmail(account.email);
-                  }}
-                  className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 border border-neutral-200/60 dark:border-neutral-800 transition-all text-left cursor-pointer"
+                  className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 border border-neutral-200/60 dark:border-neutral-800 transition-all text-left"
                 >
-                  <div className="flex items-center space-x-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (account.email) setLoginEmail(account.email);
+                    }}
+                    className="flex items-center space-x-2.5 min-w-0 flex-1 cursor-pointer"
+                  >
                     <Avatar src={account.photoURL} alt={account.username} size="sm" />
                     <div className="truncate">
                       <div className="flex items-center space-x-1 text-xs font-semibold truncate">
@@ -555,9 +565,30 @@ export const AuthScreen: React.FC = () => {
                       </div>
                       <p className="text-[10px] text-neutral-400 truncate">{account.email || `@${account.username}`}</p>
                     </div>
+                  </button>
+                  <div className="flex items-center space-x-2 shrink-0 ml-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (account.email) setLoginEmail(account.email);
+                      }}
+                      className="text-[10px] text-sky-500 hover:text-sky-600 font-semibold cursor-pointer"
+                    >
+                      Use Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeDeviceAccount(account.uid);
+                      }}
+                      title="Remove from this device"
+                      className="p-1 rounded-full text-neutral-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
                   </div>
-                  <span className="text-[10px] text-sky-500 font-semibold shrink-0">Use Email</span>
-                </button>
+                </div>
               ))}
             </div>
           </div>

@@ -69,6 +69,27 @@ export const formatNumber = (val: number | undefined | null): string => {
 };
 
 /**
+ * Formats post likes count:
+ * - Below 10,000 (< 10000): shows exact number with commas (e.g. 0, 1, 999, 5,420, 9,999)
+ * - 10,000 and above (>= 10000): shows 10K, 10.5K, 25K, 1M, 2.5M, etc.
+ */
+export const formatPostLikes = (val: number | undefined | null): string => {
+  if (val === undefined || val === null || isNaN(val)) return '0';
+  const num = Math.abs(val);
+
+  if (num >= 1_000_000_000) {
+    return (val / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
+  }
+  if (num >= 1_000_000) {
+    return (val / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+  }
+  if (num >= 10_000) {
+    return (val / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+  }
+  return val.toLocaleString();
+};
+
+/**
  * Formats user metric respecting custom display strings if set by admin,
  * otherwise falls back to exact number / K / M / B formatting.
  * Flexible signature supports (customDisplay, numericValue) or (numericValue, customDisplay).

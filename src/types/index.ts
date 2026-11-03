@@ -27,6 +27,8 @@ export interface UserProfile {
   isMandatoryFollow?: boolean; // For designated admin accounts
   accountStatus: 'active' | 'deactivated' | 'restricted' | 'suspended' | 'banned';
   isPrivate: boolean;
+  isOnline?: boolean;
+  lastActive?: any;
   isPrivateFollow?: boolean; // When true, followers & following lists are hidden from other users
   followersCount: number;
   followingCount: number;
@@ -197,6 +199,8 @@ export interface ChatMessage {
   };
   liked?: boolean;
   reaction?: string;
+  status?: 'sent' | 'delivered' | 'seen';
+  deliveredTo?: string[];
   readBy?: string[];
   createdAt: any;
 }

@@ -9,6 +9,7 @@ import { OwnerBadge } from '../common/OwnerBadge';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 const FILTER_CLASSES: Record<string, string> = {
   'Normal': 'filter-none',
@@ -191,12 +192,12 @@ export const PostCard: React.FC<PostCardProps> = ({
       : 'aspect-square';
 
   return (
-    <article id={`post-card-${livePost.id}`} className="w-full border-b border-neutral-100 dark:border-neutral-900 pb-3 bg-white dark:bg-black select-none">
+    <article id={`post-card-${livePost.id}`} className="w-full border-b border-neutral-100 dark:border-neutral-900 pb-2.5 bg-white dark:bg-black select-none">
       {/* 1. Post Header */}
-      <div className="w-full px-3 py-2.5 flex items-center justify-between">
+      <div className="w-full px-2.5 py-2 flex items-center justify-between">
         <div
           onClick={() => onViewProfile(livePost.authorId)}
-          className="flex items-center space-x-2.5 cursor-pointer flex-1 min-w-0"
+          className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0"
         >
           <Avatar
             src={displayAuthorPhoto}
@@ -210,8 +211,8 @@ export const PostCard: React.FC<PostCardProps> = ({
               <span className="font-semibold text-xs text-neutral-900 dark:text-neutral-100 truncate">
                 {displayAuthorUsername}
               </span>
-              {displayAuthorIsVerified && <VerifiedBadge size={13} />}
-              {displayAuthorHasGoldCrown && <GoldCrownBadge size={14} />}
+              {displayAuthorIsVerified && <VerifiedBadge size={12} />}
+              {displayAuthorHasGoldCrown && <GoldCrownBadge size={13} />}
               <OwnerBadge user={liveAuthor} size="xs" />
               {!isOwnPost && !isFollowingAuthor && (
                 <>
@@ -233,8 +234,8 @@ export const PostCard: React.FC<PostCardProps> = ({
               )}
             </div>
             {livePost.location && (
-              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate flex items-center">
-                <MapPin size={9} className="mr-0.5 inline shrink-0" />
+              <span className="text-[9px] text-neutral-500 dark:text-neutral-400 truncate flex items-center">
+                <MapPin size={8} className="mr-0.5 inline shrink-0" />
                 {livePost.location}
               </span>
             )}
@@ -242,17 +243,17 @@ export const PostCard: React.FC<PostCardProps> = ({
         </div>
 
         {/* Right side: Audience Badge & More Options */}
-        <div className="flex items-center space-x-1.5">
+        <div className="flex items-center space-x-1">
           {livePost.audience === 'close_friends' && (
-            <div className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-[10px] flex items-center space-x-1">
-              <Star size={10} className="fill-emerald-500 text-emerald-500" />
+            <div className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-[9px] flex items-center space-x-0.5">
+              <Star size={9} className="fill-emerald-500 text-emerald-500" />
               <span>Close Friends</span>
             </div>
           )}
 
           {livePost.audience === 'private' && (
-            <div className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-extrabold text-[10px] flex items-center space-x-1">
-              <Lock size={10} className="text-amber-500" />
+            <div className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-extrabold text-[9px] flex items-center space-x-0.5">
+              <Lock size={9} className="text-amber-500" />
               <span>Private</span>
             </div>
           )}
@@ -262,7 +263,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             className="p-1 rounded-full text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90"
             aria-label="Post Options"
           >
-            <MoreHorizontal size={20} />
+            <MoreHorizontal size={18} />
           </button>
         </div>
       </div>
@@ -291,7 +292,7 @@ export const PostCard: React.FC<PostCardProps> = ({
               className="absolute inset-0 flex items-center justify-center pointer-events-none z-20"
             >
               <Heart
-                size={96}
+                size={76}
                 className="fill-rose-500 text-rose-500 filter drop-shadow-[0_4px_16px_rgba(244,63,94,0.6)]"
               />
             </motion.div>
@@ -300,36 +301,43 @@ export const PostCard: React.FC<PostCardProps> = ({
       </div>
 
       {/* 3. Action Buttons Row */}
-      <div className="w-full px-3 pt-2.5 pb-1 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
-        <div className="flex items-center space-x-4">
+      <div className="w-full px-2.5 pt-2 pb-0.5 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-3.5">
           {/* Like */}
           <button
             onClick={handleLikeClick}
-            className="active:scale-80 transition-transform p-0.5"
+            className="active:scale-75 transition-transform p-0.5 cursor-pointer"
             aria-label="Like Post"
           >
-            <Heart
-              size={24}
-              className={`transition-colors ${
-                isLiked
-                  ? 'fill-rose-500 text-rose-500 stroke-rose-500'
-                  : 'stroke-[1.8] hover:text-neutral-600'
-              }`}
-            />
+            <motion.div
+              key={isLiked ? 'liked' : 'unliked'}
+              initial={{ scale: 0.85 }}
+              animate={{ scale: [0.85, 1.25, 0.95, 1] }}
+              transition={{ duration: 0.28, ease: 'easeOut' }}
+            >
+              <Heart
+                size={21}
+                className={`transition-colors duration-150 ${
+                  isLiked
+                    ? 'fill-rose-500 text-rose-500 stroke-rose-500'
+                    : 'stroke-[1.8] hover:text-neutral-600'
+                }`}
+              />
+            </motion.div>
           </button>
 
           {/* Comment */}
           {!livePost.hideComments ? (
             <button
               onClick={() => onOpenComments(livePost)}
-              className="active:scale-80 transition-transform p-0.5"
+              className="active:scale-80 transition-transform p-0.5 cursor-pointer"
               aria-label="Comment"
             >
-              <MessageCircle size={24} className="stroke-[1.8] -rotate-6 hover:text-neutral-600" />
+              <MessageCircle size={21} className="stroke-[1.8] -rotate-6 hover:text-neutral-600" />
             </button>
           ) : (
             <span title="Comments are turned off" className="p-0.5 text-neutral-400 dark:text-neutral-600 cursor-not-allowed">
-              <MessageSquareOff size={22} className="stroke-[1.5]" />
+              <MessageSquareOff size={19} className="stroke-[1.5]" />
             </span>
           )}
 
@@ -337,10 +345,10 @@ export const PostCard: React.FC<PostCardProps> = ({
           {livePost.allowSharing !== false && (
             <button
               onClick={() => onOpenShare(livePost)}
-              className="active:scale-80 transition-transform p-0.5"
+              className="active:scale-80 transition-transform p-0.5 cursor-pointer"
               aria-label="Share"
             >
-              <Send size={22} className="stroke-[1.8] -rotate-12 hover:text-neutral-600" />
+              <Send size={19} className="stroke-[1.8] -rotate-12 hover:text-neutral-600" />
             </button>
           )}
         </div>
@@ -358,7 +366,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           aria-label="Save Post"
         >
           <Bookmark
-            size={24}
+            size={21}
             className={`transition-colors ${
               isSaved
                 ? 'fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white stroke-[2]'
@@ -369,17 +377,17 @@ export const PostCard: React.FC<PostCardProps> = ({
       </div>
 
       {/* 4. Likes & Views Count Row */}
-      <div className="w-full px-3 pt-1 flex items-center justify-between">
+      <div className="w-full px-2.5 pt-1 flex items-center justify-between">
         <span className="font-bold text-xs text-neutral-900 dark:text-neutral-100">
           {livePost.hideLikesCount && !isOwnPost
-            ? (likesCount > 0 ? 'Liked by others' : 'Be the first to like')
-            : `${likesCount.toLocaleString()} likes`}
+            ? (likesCount > 0 ? 'Liked by others' : '0 likes')
+            : `${formatPostLikes(likesCount)} likes`}
         </span>
 
         {/* Views indicator */}
-        <div className="flex items-center space-x-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+        <div className="flex items-center space-x-1 text-[10px] text-neutral-500 dark:text-neutral-400">
           <span className="flex items-center space-x-1">
-            <Eye size={12} className="text-neutral-400 dark:text-neutral-500" />
+            <Eye size={11} className="text-neutral-400 dark:text-neutral-500" />
             <span className="font-medium">{viewsCount.toLocaleString()} views</span>
           </span>
         </div>
@@ -387,7 +395,7 @@ export const PostCard: React.FC<PostCardProps> = ({
 
       {/* 5. Caption & Tags */}
       {livePost.caption && (
-        <div className="w-full px-3 pt-1 text-xs text-neutral-900 dark:text-neutral-100 leading-snug">
+        <div className="w-full px-2.5 pt-1 text-xs text-neutral-900 dark:text-neutral-100 leading-snug">
           <span
             onClick={() => onViewProfile(livePost.authorId)}
             className="font-bold mr-1.5 cursor-pointer hover:underline"
@@ -399,15 +407,15 @@ export const PostCard: React.FC<PostCardProps> = ({
       )}
 
       {/* 6. View Comments link */}
-      <div className="w-full px-3 pt-1">
+      <div className="w-full px-2.5 pt-1">
         {livePost.hideComments ? (
-          <span className="text-[11px] text-neutral-400 italic">
+          <span className="text-[10px] text-neutral-400 italic">
             Comments are turned off for this post
           </span>
         ) : (
           <button
             onClick={() => onOpenComments(livePost)}
-            className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+            className="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer"
           >
             {commentsCount > 0 ? `View all ${commentsCount} comments` : 'Add a comment...'}
           </button>
@@ -415,8 +423,8 @@ export const PostCard: React.FC<PostCardProps> = ({
       </div>
 
       {/* 7. Timestamp */}
-      <div className="w-full px-3 pt-0.5">
-        <time className="text-[10px] tracking-wider uppercase text-neutral-400 dark:text-neutral-500 font-medium">
+      <div className="w-full px-2.5 pt-0.5">
+        <time className="text-[9px] tracking-wider uppercase text-neutral-400 dark:text-neutral-500 font-medium">
           {formatTimeAgo(livePost.createdAt)}
         </time>
       </div>

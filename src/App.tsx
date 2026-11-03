@@ -54,6 +54,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminProvider } from './context/AdminContext';
 import { CallProvider } from './context/CallContext';
 import { UploadProgressProvider } from './context/UploadProgressContext';
+import { PWAInstallBanner } from './components/common/PWAInstallButton';
 import { PlusCircle, Image as ImageIcon } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
@@ -360,7 +361,7 @@ const MainAppContent: React.FC = () => {
       <UploadIndicator />
 
       {/* Android Device Frame Wrapper */}
-      <div className="w-full max-w-[430px] h-full bg-white dark:bg-black flex flex-col relative overflow-hidden shadow-2xl border-x border-neutral-200 dark:border-neutral-800">
+      <div className="w-full max-w-[430px] h-full bg-white dark:bg-black flex flex-col relative overflow-hidden shadow-2xl sm:border-x border-neutral-200 dark:border-neutral-800">
         {/* Render Inbox / Direct Messages */}
         {inboxOpen && !activeChatUser && (
           <InboxScreen
@@ -574,6 +575,9 @@ const MainAppContent: React.FC = () => {
                 />
               )}
             </main>
+
+            {/* Mobile PWA Install Floating Prompt */}
+            {currentTab === 'home' && <PWAInstallBanner />}
 
             {/* Persistent Android Bottom Navigation */}
             <BottomNav

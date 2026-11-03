@@ -13,52 +13,52 @@ export interface HolographicFrameProps {
 
 const sizeClasses = {
   xs: { 
-    container: 'w-6 h-6', 
-    inner: 'w-5 h-5', 
-    border: 'p-[1.5px]',
-    crownSize: 10,
+    container: 'w-5 h-5', 
+    inner: 'w-4 h-4', 
+    border: 'p-[1px]',
+    crownSize: 9,
     crownOffset: '-top-1 -right-1',
     sparkleSize: 'w-1 h-1'
   },
   sm: { 
-    container: 'w-8 h-8', 
-    inner: 'w-7 h-7', 
-    border: 'p-[2px]',
-    crownSize: 12,
-    crownOffset: '-top-1.5 -right-1',
+    container: 'w-7 h-7', 
+    inner: 'w-6 h-6', 
+    border: 'p-[1.5px]',
+    crownSize: 11,
+    crownOffset: '-top-1 -right-1',
     sparkleSize: 'w-1.5 h-1.5'
   },
   md: { 
-    container: 'w-11 h-11', 
-    inner: 'w-9 h-9', 
-    border: 'p-[2.5px]',
-    crownSize: 14,
-    crownOffset: '-top-2 -right-1.5',
+    container: 'w-9 h-9', 
+    inner: 'w-7.5 h-7.5', 
+    border: 'p-[2px]',
+    crownSize: 13,
+    crownOffset: '-top-1.5 -right-1',
     sparkleSize: 'w-2 h-2'
   },
   lg: { 
+    container: 'w-13 h-13', 
+    inner: 'w-11 h-11', 
+    border: 'p-[2.5px]',
+    crownSize: 16,
+    crownOffset: '-top-2 -right-1.5',
+    sparkleSize: 'w-2 h-2'
+  },
+  xl: { 
     container: 'w-16 h-16', 
-    inner: 'w-14 h-14', 
+    inner: 'w-13.5 h-13.5', 
     border: 'p-[3px]',
-    crownSize: 18,
+    crownSize: 19,
     crownOffset: '-top-2.5 -right-2',
     sparkleSize: 'w-2.5 h-2.5'
   },
-  xl: { 
+  '2xl': { 
     container: 'w-20 h-20', 
     inner: 'w-[70px] h-[70px]', 
     border: 'p-[3.5px]',
-    crownSize: 22,
+    crownSize: 23,
     crownOffset: '-top-3 -right-2.5',
     sparkleSize: 'w-3 h-3'
-  },
-  '2xl': { 
-    container: 'w-24 h-24', 
-    inner: 'w-[84px] h-[84px]', 
-    border: 'p-[4px]',
-    crownSize: 26,
-    crownOffset: '-top-3.5 -right-3',
-    sparkleSize: 'w-3.5 h-3.5'
   },
 };
 

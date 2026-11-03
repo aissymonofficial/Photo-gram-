@@ -176,16 +176,16 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     <AnimatePresence>
       <div className="fixed inset-0 z-50 bg-white dark:bg-black flex flex-col select-none max-w-[430px] mx-auto overflow-hidden">
         {/* Top Search Header */}
-        <div className="p-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center space-x-2 shrink-0">
+        <div className="p-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center space-x-1.5 shrink-0">
           <button
             onClick={onClose}
-            className="p-1 rounded-full text-neutral-800 dark:text-neutral-200 active:scale-90 transition-transform"
+            className="p-1 rounded-full text-neutral-800 dark:text-neutral-200 active:scale-90 transition-transform cursor-pointer"
           >
-            <ArrowLeft size={22} />
+            <ArrowLeft size={20} />
           </button>
 
-          <div className="flex-1 h-9 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2 border border-transparent focus-within:border-neutral-400 dark:focus-within:border-neutral-700 transition-colors">
-            <Search size={16} className="text-neutral-500 shrink-0" />
+          <div className="flex-1 h-8.5 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2 border border-transparent focus-within:border-neutral-400 dark:focus-within:border-neutral-700 transition-colors">
+            <Search size={15} className="text-neutral-500 shrink-0" />
             <input
               type="text"
               autoFocus

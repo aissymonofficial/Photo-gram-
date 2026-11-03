@@ -26,6 +26,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Post } from '../../types';
 import { db } from '../../firebase/config';
 import { collection, query, onSnapshot, doc, setDoc, deleteDoc, increment, serverTimestamp } from 'firebase/firestore';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 interface ReelsScreenProps {
   onOpenComments?: (post: any) => void;
@@ -245,7 +246,7 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
                 />
               </div>
               <span className="text-[11px] font-bold drop-shadow-md">
-                {likesCount}
+                {formatPostLikes(likesCount)}
               </span>
             </button>
 
