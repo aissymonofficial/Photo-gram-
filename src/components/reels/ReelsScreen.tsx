@@ -114,10 +114,26 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
     }
+    // Optimistic instant UI update
+    setReels(prev =>
+      prev.map((item, idx) =>
+        idx === currentIndex
+          ? { ...item, likesCount: Math.max(0, (item.likesCount || 0) + (nowLiked ? 1 : -1)) }
+          : item
+      )
+    );
     try {
       await toggleLikePost(currentReel.id, currentReel.authorId, currentReel.videoUrl || currentReel.imageUrl);
     } catch (err) {
       console.warn('Reel like error:', err);
+      // Rollback on error
+      setReels(prev =>
+        prev.map((item, idx) =>
+          idx === currentIndex
+            ? { ...item, likesCount: Math.max(0, (item.likesCount || 0) + (nowLiked ? -1 : 1)) }
+            : item
+        )
+      );
     }
   };
 
@@ -127,10 +143,25 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
       if (!isLiked && currentReel) {
+        // Optimistic instant UI update
+        setReels(prev =>
+          prev.map((item, idx) =>
+            idx === currentIndex
+              ? { ...item, likesCount: Math.max(0, (item.likesCount || 0) + 1) }
+              : item
+          )
+        );
         try {
           await toggleLikePost(currentReel.id, currentReel.authorId, currentReel.videoUrl || currentReel.imageUrl);
         } catch (err) {
           console.warn('Reel double tap like error:', err);
+          setReels(prev =>
+            prev.map((item, idx) =>
+              idx === currentIndex
+                ? { ...item, likesCount: Math.max(0, (item.likesCount || 0) - 1) }
+                : item
+            )
+          );
         }
       }
     }

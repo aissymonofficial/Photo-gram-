@@ -35,7 +35,7 @@ import { SwitchAccountModal } from '../auth/SwitchAccountModal';
 import { LogoutConfirmModal } from '../auth/LogoutConfirmModal';
 import { YourActivityModal } from './YourActivityModal';
 import { ArchiveModal } from './ArchiveModal';
-import { formatUserMetric } from '../../utils/metricUtils';
+import { formatUserMetric, formatPostLikes } from '../../utils/metricUtils';
 import { db } from '../../firebase/config';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { QrCodeModal } from './QrCodeModal';
@@ -224,7 +224,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               title="View Lifetime Likes Analytics"
             >
               <span className="font-bold text-sm text-rose-500 flex items-center space-x-0.5">
-                <span>{formatUserMetric(liveUser.customLikesDisplay, totalLikes || liveUser.totalLikesCount || 0)}</span>
+                <span>{liveUser.customLikesDisplay ? liveUser.customLikesDisplay : formatPostLikes(totalLikes || liveUser.totalLikesCount || 0)}</span>
               </span>
               <span className="text-[10px] text-neutral-600 dark:text-neutral-400 group-hover:text-rose-500 transition-colors">Likes</span>
             </div>

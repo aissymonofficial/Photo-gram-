@@ -109,11 +109,21 @@ export const PostCard: React.FC<PostCardProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
     }
+    // Optimistic real-time UI update (zero latency)
+    setLivePost(prev => ({
+      ...prev,
+      likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? 1 : -1))
+    }));
     if (onLikeToggle) onLikeToggle(livePost.id, targetState);
     try {
       await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
     } catch (err) {
       console.warn('Like toggle failed:', err);
+      // Rollback on network error
+      setLivePost(prev => ({
+        ...prev,
+        likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? -1 : 1))
+      }));
     }
   };
 
@@ -128,11 +138,20 @@ export const PostCard: React.FC<PostCardProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
       if (!isLiked) {
+        // Optimistic real-time UI update
+        setLivePost(prev => ({
+          ...prev,
+          likesCount: Math.max(0, (prev.likesCount || 0) + 1)
+        }));
         if (onLikeToggle) onLikeToggle(livePost.id, true);
         try {
           await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
         } catch (err) {
           console.warn('Double tap like failed:', err);
+          setLivePost(prev => ({
+            ...prev,
+            likesCount: Math.max(0, (prev.likesCount || 0) - 1)
+          }));
         }
       }
     }

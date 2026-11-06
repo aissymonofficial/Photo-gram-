@@ -184,6 +184,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         senderUsername: currentUser.username,
         text: `Replied to your story: "${text}"`,
         messageType: 'text',
+        status: 'sent',
+        deliveredTo: [],
+        readBy: [currentUser.uid],
         createdAt: serverTimestamp(),
       });
 
@@ -191,6 +194,24 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       await setDoc(convRef, {
         id: convKey,
         participants: [currentUser.uid, currentStory.authorId],
+        participantUsers: {
+          [currentUser.uid]: {
+            uid: currentUser.uid,
+            username: currentUser.username,
+            displayName: currentUser.displayName,
+            photoURL: currentUser.photoURL || '',
+            hasGoldCrown: !!currentUser.hasGoldCrown,
+            isVerified: !!currentUser.isVerified,
+          },
+          [currentStory.authorId]: {
+            uid: currentStory.authorId,
+            username: currentStory.authorUsername,
+            displayName: currentStory.authorDisplayName || currentStory.authorUsername,
+            photoURL: currentStory.authorPhotoURL || '',
+            hasGoldCrown: !!currentStory.authorHasGoldCrown,
+            isVerified: !!currentStory.authorIsVerified,
+          },
+        },
         lastMessage: `Replied to story: ${text}`,
         lastMessageSenderId: currentUser.uid,
         lastMessageAt: serverTimestamp(),

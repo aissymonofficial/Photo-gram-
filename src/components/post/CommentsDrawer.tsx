@@ -152,7 +152,10 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
     }
     if (!inputText.trim()) return;
 
-    const commentText = inputText.trim();
+    const rawText = inputText.trim();
+    const commentText = replyingTo && !rawText.startsWith(`@${replyingTo.username}`)
+      ? `@${replyingTo.username} ${rawText}`
+      : rawText;
     const commentId = `comment_${Date.now()}_${currentUser.uid}`;
 
     const newComment: Comment = {

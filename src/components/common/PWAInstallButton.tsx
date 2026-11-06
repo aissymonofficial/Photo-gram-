@@ -18,15 +18,38 @@ export const PWAInstallGuideModal: React.FC<{
 }> = ({ isOpen, onClose }) => {
   const { hasPrompt, triggerInstall, isIOS } = usePWAInstall();
   const isInsideIframe = typeof window !== 'undefined' && window.self !== window.top;
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [installing, setInstalling] = useState(false);
 
   if (!isOpen) return null;
 
   const handleOpenInDirectBrowser = () => {
     try {
       const directUrl = window.location.href;
-      window.open(directUrl, '_blank');
+      if (window.top && window.top !== window.self) {
+        window.top.location.href = directUrl;
+      } else {
+        window.location.assign(directUrl);
+      }
     } catch {
       window.location.href = window.location.href;
+    }
+  };
+
+  const handleCopyLink = () => {
+    try {
+      navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch (e) {}
+  };
+
+  const handleDirectInstall = async () => {
+    setInstalling(true);
+    const res = await triggerInstall();
+    setInstalling(false);
+    if (res === 'accepted') {
+      onClose();
     }
   };
 
@@ -75,33 +98,39 @@ export const PWAInstallGuideModal: React.FC<{
             </button>
           </div>
 
-          {/* Direct One-Click Install Action if prompt is ready */}
-          {hasPrompt ? (
+          {/* Action Buttons */}
+          <div className="space-y-2">
             <button
-              onClick={async () => {
-                const res = await triggerInstall();
-                if (res === 'accepted') {
-                  onClose();
-                }
-              }}
-              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shadow-lg active:scale-98 transition-transform cursor-pointer flex items-center justify-center space-x-2"
+              onClick={handleDirectInstall}
+              disabled={installing}
+              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-xs shadow-lg active:scale-98 transition-transform cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-60"
             >
               <Download size={15} className="stroke-[2.5]" />
-              <span>এখনই সরাসরি ইনস্টল করুন (Direct Install)</span>
+              <span>{installing ? 'চেষ্টা করা হচ্ছে...' : 'হোমস্ক্রিনে ইনস্টল করুন (Direct Install)'}</span>
             </button>
-          ) : (
-            <button
-              onClick={handleOpenInDirectBrowser}
-              className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs flex items-center justify-center space-x-2 shadow-md active:scale-98 transition-transform cursor-pointer"
-            >
-              <ExternalLink size={15} />
-              <span>Chrome ব্রাউজারে সরাসরি খুলুন ও ইনস্টল করুন</span>
-            </button>
-          )}
+
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={handleCopyLink}
+                className="flex-1 py-2 px-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-[11px] flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+              >
+                {copiedLink ? <Check size={14} className="text-emerald-400" /> : <Sparkles size={14} className="text-amber-400" />}
+                <span>{copiedLink ? 'লিঙ্ক কপি হয়েছে!' : 'লিঙ্ক কপি করুন'}</span>
+              </button>
+
+              <button
+                onClick={handleOpenInDirectBrowser}
+                className="flex-1 py-2 px-2.5 rounded-xl bg-sky-600/30 hover:bg-sky-600/50 border border-sky-500/40 text-sky-300 font-semibold text-[11px] flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+              >
+                <ExternalLink size={14} />
+                <span>ব্রাউজারে খুলুন</span>
+              </button>
+            </div>
+          </div>
 
           {isInsideIframe && (
             <p className="text-[10px] text-amber-400/90 text-center bg-amber-500/10 p-2 rounded-xl border border-amber-500/20 leading-relaxed">
-              💡 আপনি বর্তমানে প্রিভিউ ফ্রেমের ভেতরে আছেন। উপরের বাটনে ক্লিক করে সরাসরি Chrome ব্রাউজারে খুললে তাৎক্ষণিক ১-ক্লিকে ইনস্টল হয়ে যাবে।
+              💡 আপনি প্রিভিউ ফ্রেমের ভেতরে থাকলে ব্রাউজারের ৩-ডট মেনু ব্যবহার করে সরাসরি মোবাইলের হোমস্ক্রিনে অ্যাপটি যোগ করতে পারবেন।
             </p>
           )}
 
@@ -263,7 +292,7 @@ export const PWAInstallBanner: React.FC<{ onDismiss?: () => void }> = ({ onDismi
   };
 
   const handleInstall = async () => {
-    if (isIOS || !hasPrompt) {
+    if (isIOS) {
       setShowGuide(true);
       return;
     }

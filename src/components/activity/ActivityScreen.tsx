@@ -85,7 +85,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
       <div className="h-11 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
         <h1 className="font-bold text-sm tracking-tight">Activity</h1>
         <div className="flex items-center space-x-1.5 text-xs">
-          {(['all', 'follows', 'likes'] as const).map(tab => (
+          {(['all', 'follows', 'likes', 'comments'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setFilter(tab)}

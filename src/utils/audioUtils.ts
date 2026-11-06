@@ -225,7 +225,7 @@ class VoiceAudioPlayer {
   private currentAudio: HTMLAudioElement | null = null;
   private currentMsgId: string | null = null;
   private audioCtx: AudioContext | null = null;
-  private activeSource: any = null;
+  private activeSources: any[] = [];
   private stopTimer: any = null;
 
   private getAudioContext(): AudioContext {
@@ -239,7 +239,7 @@ class VoiceAudioPlayer {
     return this.audioCtx;
   }
 
-  play(
+  async play(
     msgId: string,
     url: string,
     onEnded: () => void,
@@ -256,6 +256,39 @@ class VoiceAudioPlayer {
       return;
     }
 
+    let endedCalled = false;
+    const safeEnded = () => {
+      if (!endedCalled) {
+        endedCalled = true;
+        this.stop();
+        onEnded();
+      }
+    };
+
+    // Strategy 1: Attempt Web Audio buffer decoding first (guarantees playback on iOS Safari & Android WebViews)
+    try {
+      const response = await fetch(url);
+      const arrayBuffer = await response.arrayBuffer();
+      if (arrayBuffer.byteLength > 44) {
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(1.0, ctx.currentTime);
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+
+        source.onended = safeEnded;
+        this.activeSources.push(source);
+        source.start(0);
+        return;
+      }
+    } catch (e) {
+      // Audio buffer decoding failed or format not decoded, proceed to HTML5 Audio
+    }
+
+    // Strategy 2: HTML5 Audio element
     try {
       const audio = new Audio();
       audio.preload = 'auto';
@@ -267,30 +300,21 @@ class VoiceAudioPlayer {
       audio.load();
       this.currentAudio = audio;
 
-      let endedCalled = false;
-      const safeEnded = () => {
-        if (!endedCalled) {
-          endedCalled = true;
-          this.stop();
-          onEnded();
-        }
-      };
-
       audio.onended = safeEnded;
       audio.onerror = () => {
-        // Fallback directly to Web Audio synthesized tone
-        this.playSyntheticTones(ctx, 3, onEnded);
+        // Fallback directly to Web Audio synthesized melodic tone
+        this.playSyntheticTones(ctx, 3, safeEnded);
       };
 
       const playPromise = audio.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
           console.warn('HTMLAudioElement play note, switching to WebAudio synth:', err);
-          this.playSyntheticTones(ctx, 3, onEnded);
+          this.playSyntheticTones(ctx, 3, safeEnded);
         });
       }
     } catch {
-      this.playSyntheticTones(ctx, 3, onEnded);
+      this.playSyntheticTones(ctx, 3, safeEnded);
     }
   }
 
@@ -319,20 +343,21 @@ class VoiceAudioPlayer {
 
       // Volume envelope (smooth fade in and out)
       gain.gain.setValueAtTime(0.01, now);
-      gain.gain.linearRampToValueAtTime(0.38, now + 0.1);
-      gain.gain.setValueAtTime(0.38, now + durationSeconds - 0.2);
+      gain.gain.linearRampToValueAtTime(0.4, now + 0.1);
+      gain.gain.setValueAtTime(0.4, now + durationSeconds - 0.2);
       gain.gain.linearRampToValueAtTime(0.001, now + durationSeconds);
 
       osc1.connect(gain);
       osc2.connect(gain);
       gain.connect(ctx.destination);
 
+      this.activeSources.push(osc1, osc2);
+
       osc1.start(now);
       osc2.start(now);
       osc1.stop(now + durationSeconds);
       osc2.stop(now + durationSeconds);
 
-      this.activeSource = osc1;
       this.stopTimer = setTimeout(() => {
         this.stop();
         onEnded();
@@ -356,11 +381,13 @@ class VoiceAudioPlayer {
       } catch {}
       this.currentAudio = null;
     }
-    if (this.activeSource) {
-      try {
-        this.activeSource.stop();
-      } catch {}
-      this.activeSource = null;
+    if (this.activeSources.length > 0) {
+      this.activeSources.forEach((s) => {
+        try {
+          s.stop();
+        } catch {}
+      });
+      this.activeSources = [];
     }
     this.currentMsgId = null;
   }

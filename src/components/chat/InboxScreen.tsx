@@ -49,6 +49,15 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
   const [showComposeModal, setShowComposeModal] = useState<boolean>(false);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
 
+  // Real-time live presence ticker to re-evaluate isUserOnline every 3 seconds
+  const [, setPresenceTicker] = useState<number>(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPresenceTicker(t => t + 1);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Real-time Firestore notes listener
   useEffect(() => {
     try {
