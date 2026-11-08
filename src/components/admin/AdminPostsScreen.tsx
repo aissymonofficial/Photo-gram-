@@ -14,6 +14,7 @@ import {
 import { Post } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 export const AdminPostsScreen: React.FC = () => {
   const { posts, deletePost, toggleFeaturedPost } = useAdmin();
@@ -121,7 +122,7 @@ export const AdminPostsScreen: React.FC = () => {
               <div className="flex items-center space-x-3">
                 <span className="flex items-center space-x-1">
                   <Heart size={12} className="text-rose-500" />
-                  <span>{post.likesCount}</span>
+                  <span>{formatPostLikes(post.likesCount)}</span>
                 </span>
                 <span className="flex items-center space-x-1">
                   <MessageCircle size={12} className="text-sky-500" />

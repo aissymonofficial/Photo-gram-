@@ -10,6 +10,7 @@ import {
 import { Comment } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 export const AdminCommentsScreen: React.FC = () => {
   const { comments, deleteComment, warnUser } = useAdmin();
@@ -108,7 +109,7 @@ export const AdminCommentsScreen: React.FC = () => {
             <div className="flex items-center justify-between text-[10px] text-neutral-400">
               <span className="flex items-center space-x-1">
                 <Heart size={11} className="text-rose-500" />
-                <span>{comment.likesCount} likes</span>
+                <span>{formatPostLikes(comment.likesCount)} likes</span>
               </span>
               <span>{new Date(comment.createdAt).toLocaleDateString()}</span>
             </div>

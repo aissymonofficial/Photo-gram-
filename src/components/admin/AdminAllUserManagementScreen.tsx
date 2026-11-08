@@ -34,9 +34,8 @@ import { UserProfile, HologramRingStyle, Post } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
-import { HolographicFrame } from '../common/HolographicFrame';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
-import { parseMetricInput, formatNumber } from '../../utils/metricUtils';
+import { parseMetricInput, formatNumber, formatPostLikes } from '../../utils/metricUtils';
 
 interface AdminAllUserManagementScreenProps {
   onBackToDashboard?: () => void;
@@ -916,7 +915,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                         </span>
                         <div className="flex items-center space-x-1.5 text-[11px] text-rose-400 font-bold mt-1">
                           <Heart size={12} className="fill-rose-500 text-rose-500" />
-                          <span>{formatNumber(post.likesCount || 0)} Likes</span>
+                          <span>{formatPostLikes(post.likesCount || 0)} Likes</span>
                         </div>
                         <span className="text-[9px] text-neutral-500 block">
                           ক্লিক করে লাইক সেট করুন →
@@ -1359,7 +1358,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                           <span>•</span>
                           <span className="flex items-center space-x-0.5">
                             <Heart size={11} className="text-rose-500" />
-                            <span>{formatNumber(user.totalLikesCount || 0)} লাইক</span>
+                            <span>{formatPostLikes(user.totalLikesCount || 0)} লাইক</span>
                           </span>
                         </div>
                       </div>

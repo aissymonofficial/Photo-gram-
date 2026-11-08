@@ -6,7 +6,7 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
-import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { ActivitySettingsModal } from './ActivitySettingsModal';
 
 interface ActivityScreenProps {
@@ -49,6 +49,14 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
         // Sort by timestamp desc
         liveNotifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setNotifications(liveNotifs);
+
+        // Automatically mark unread notifications as read when viewed
+        snapshot.docs.forEach((d) => {
+          const data = d.data();
+          if (!data.read || !data.isRead) {
+            updateDoc(d.ref, { read: true, isRead: true }).catch(() => {});
+          }
+        });
       }, (err) => {
         console.warn('Real-time notifications sync warning:', err);
       });

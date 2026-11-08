@@ -191,6 +191,24 @@ const MainAppContent: React.FC = () => {
             expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(data.expiresAt || Date.now() + 86400000),
           } as Story);
         });
+
+        // Merge recently created stories cache so user uploaded stories never flicker during network sync
+        try {
+          const cached: Story[] = JSON.parse(localStorage.getItem('aissymon_custom_stories') || '[]');
+          const now = Date.now();
+          const recentThresholdMs = 86400000;
+          cached.forEach(cs => {
+            const time = new Date(cs.createdAt || 0).getTime();
+            if (cs && cs.id && !storiesMap.has(cs.id) && (now - time < recentThresholdMs)) {
+              storiesMap.set(cs.id, {
+                ...cs,
+                createdAt: new Date(cs.createdAt || Date.now()),
+                expiresAt: new Date(cs.expiresAt || Date.now() + 86400000),
+              });
+            }
+          });
+        } catch {}
+
         setStories(Array.from(storiesMap.values()));
       }, (err) => {
         console.warn('Realtime stories sync note:', err);

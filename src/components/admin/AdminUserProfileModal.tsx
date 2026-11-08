@@ -27,7 +27,7 @@ import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { HolographicFrame } from '../common/HolographicFrame';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
 import { AdminCountCorrectionModal } from './AdminCountCorrectionModal';
-import { formatUserMetric } from '../../utils/metricUtils';
+import { formatUserMetric, formatPostLikes } from '../../utils/metricUtils';
 
 interface AdminUserProfileModalProps {
   user: UserProfile | null;
@@ -484,7 +484,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
-                      ❤️ {post.likesCount}
+                      ❤️ {formatPostLikes(post.likesCount)}
                     </div>
                   </div>
                 ))}

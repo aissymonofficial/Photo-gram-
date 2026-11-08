@@ -182,10 +182,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const totalLikes = Math.max(Number(liveUser?.totalLikesCount) || 0, calculatedPostLikes);
 
   const formatNumber = (num?: number) => {
-    if (!num) return '0';
-    if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
-    if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-    return num.toLocaleString();
+    return formatPostLikes(num);
   };
 
   const topPost = userPosts.length > 0 
@@ -664,7 +661,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     {topPost.caption || 'Photo Post'}
                   </span>
                   <span className="text-[11px] text-rose-500 font-semibold">
-                    ❤️ {topPost.likesCount.toLocaleString()} likes
+                    ❤️ {formatPostLikes(topPost.likesCount)} likes
                   </span>
                 </div>
               </div>

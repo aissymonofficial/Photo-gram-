@@ -107,7 +107,15 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
       updateProgress(75, 'ফায়ারবেসে স্টোরি সিঙ্ক হচ্ছে...');
       await setDoc(doc(db, 'stories', storyId), cleanStoryData);
     } catch (err) {
-      console.error('Firestore story save error:', err);
+      console.warn('Firestore story save note:', err);
+    }
+
+    // 3. Resilient local fallback cache so story never vanishes during re-sync
+    try {
+      const cached = JSON.parse(localStorage.getItem('aissymon_custom_stories') || '[]');
+      localStorage.setItem('aissymon_custom_stories', JSON.stringify([newStory, ...cached.filter((s: any) => s.id !== newStory.id)].slice(0, 20)));
+    } catch (e) {
+      console.warn('Local story cache note:', e);
     }
 
     updateProgress(98);
