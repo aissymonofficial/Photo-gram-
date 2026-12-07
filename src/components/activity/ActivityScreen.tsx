@@ -1,24 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Heart, MessageCircle, UserPlus, Sparkles, Check, Lock, Menu, SlidersHorizontal } from 'lucide-react';
-import { NotificationItem, UserProfile, Post } from '../../types';
+import { Heart, MessageCircle, Sparkles, Lock, ArrowLeft } from 'lucide-react';
+import { NotificationItem, Post } from '../../types';
 import { Avatar } from '../common/Avatar';
-import { VerifiedBadge } from '../common/VerifiedBadge';
-import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
-import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, updateDoc } from 'firebase/firestore';
 import { ActivitySettingsModal } from './ActivitySettingsModal';
 
 interface ActivityScreenProps {
   onViewProfile: (userId: string) => void;
   onOpenPost: (post: Post) => void;
+  onBack?: () => void;
   onOpenActivitySettings?: () => void;
 }
 
 export const ActivityScreen: React.FC<ActivityScreenProps> = ({
   onViewProfile,
   onOpenPost,
-  onOpenActivitySettings,
+  onBack,
 }) => {
   const { currentUser, followingIds, toggleFollow, isMandatoryAdminFollow, allAccounts } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -91,7 +90,19 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-y-auto no-scrollbar">
       {/* 1. Header */}
       <div className="h-11 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
-        <h1 className="font-bold text-sm tracking-tight">Activity</h1>
+        <div className="flex items-center space-x-1.5">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="p-1 -ml-1 rounded-full text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              aria-label="Back to Home"
+            >
+              <ArrowLeft size={19} />
+            </button>
+          )}
+          <h1 className="font-bold text-sm tracking-tight">Activity</h1>
+        </div>
         <div className="flex items-center space-x-1.5 text-xs">
           {(['all', 'follows', 'likes', 'comments'] as const).map(tab => (
             <button

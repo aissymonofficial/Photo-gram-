@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Star, Check, Search, Users } from 'lucide-react';
+import { X, Star, Check, Search } from 'lucide-react';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
+import { db } from '../../firebase/config';
+import { doc, setDoc } from 'firebase/firestore';
 
 interface CloseFriendsModalProps {
   isOpen: boolean;
@@ -15,9 +17,11 @@ export const CloseFriendsModal: React.FC<CloseFriendsModalProps> = ({ isOpen, on
   const { allAccounts, currentUser } = useAuth();
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
     try {
+      const fromUser = (currentUser as any)?.closeFriendIds;
+      if (Array.isArray(fromUser) && fromUser.length > 0) return fromUser;
       const stored = localStorage.getItem('aissymon_close_friends');
       if (stored) return JSON.parse(stored);
-    } catch (e) {}
+    } catch {}
     return [];
   });
   const [search, setSearch] = useState('');
@@ -29,7 +33,10 @@ export const CloseFriendsModal: React.FC<CloseFriendsModalProps> = ({ isOpen, on
       const next = prev.includes(uid) ? prev.filter(id => id !== uid) : [...prev, uid];
       try {
         localStorage.setItem('aissymon_close_friends', JSON.stringify(next));
-      } catch (e) {}
+      } catch {}
+      if (currentUser?.uid) {
+        setDoc(doc(db, 'users', currentUser.uid), { closeFriendIds: next }, { merge: true }).catch(() => {});
+      }
       return next;
     });
   };

@@ -9,7 +9,10 @@ import {
   Eye, 
   ExternalLink,
   ShieldAlert,
-  Star
+  Star,
+  Play,
+  Film,
+  Layers
 } from 'lucide-react';
 import { Post } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
@@ -104,12 +107,34 @@ export const AdminPostsScreen: React.FC = () => {
 
             {/* Post Media Preview */}
             <div className="aspect-video relative rounded-xl overflow-hidden bg-neutral-100 dark:bg-neutral-800">
-              <img
-                src={post.imageUrl}
-                alt={post.caption}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
+              {(post.isReel || post.mediaType === 'video' || post.videoUrl) && !post.coverImageUrl && post.videoUrl ? (
+                <video
+                  src={post.videoUrl}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={post.coverImageUrl || post.imageUrl}
+                  alt={post.caption}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              )}
+              {(post.isReel || post.mediaType === 'video' || post.videoUrl) && (
+                <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold flex items-center space-x-1">
+                  {post.isReel ? <Film size={11} /> : <Play size={11} />}
+                  <span>{post.isReel ? 'Reel' : 'Video'}</span>
+                </span>
+              )}
+              {post.mediaItems && post.mediaItems.length > 1 && (
+                <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold flex items-center space-x-1">
+                  <Layers size={11} />
+                  <span>{post.mediaItems.length}</span>
+                </span>
+              )}
             </div>
 
             {/* Caption */}

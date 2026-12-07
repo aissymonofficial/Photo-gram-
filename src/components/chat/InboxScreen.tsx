@@ -43,7 +43,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'primary' | 'general' | 'requests'>('primary');
   const [notes, setNotes] = useState<UserNote[]>([]);
-  const [myNote, setMyNote] = useState<string>('Creating with AiS SYMON 📸');
+  const [myNote, setMyNote] = useState<string>('Creating with Social City 📸');
   const [showNoteModal, setShowNoteModal] = useState<boolean>(false);
   const [noteInput, setNoteInput] = useState<string>('');
   const [showComposeModal, setShowComposeModal] = useState<boolean>(false);
@@ -123,9 +123,12 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
 
   const filteredUsers = otherUsers.filter(
     u =>
-      u.username.toLowerCase().includes(search.toLowerCase()) ||
-      u.displayName.toLowerCase().includes(search.toLowerCase())
+      (u.username || '').toLowerCase().includes(search.toLowerCase()) ||
+      (u.displayName || '').toLowerCase().includes(search.toLowerCase())
   );
+
+  const requestConversations = conversations.filter((c: any) => Boolean(c.isRequest));
+  const primaryConversations = conversations.filter((c: any) => !c.isRequest);
 
   const formatTimeAgo = (dateInput: any) => {
     if (!dateInput) return '';
@@ -251,7 +254,19 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
 
         {/* Other Users' Notes */}
         {(notes || []).map(note => {
-          const user = (otherUsers || []).find(u => u.uid === note.userId) || (otherUsers && otherUsers[0]);
+          const matchedUser = (otherUsers || []).find(u => u.uid === note.userId);
+          const user: UserProfile | null = matchedUser || (note.userId ? {
+            uid: note.userId,
+            username: note.username || 'user',
+            displayName: note.displayName || note.username || 'User',
+            photoURL: note.photoURL || '',
+            followersCount: 0,
+            followingCount: 0,
+            postsCount: 0,
+            isVerified: false,
+            hasGoldCrown: false,
+            isPrivate: false,
+          } : null);
           if (!user) return null;
           return (
             <div
@@ -330,15 +345,57 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
             activeTab === 'requests' ? 'font-bold' : ''
           }`}
         >
-          Requests (2)
+          Requests{requestConversations.length > 0 ? ` (${requestConversations.length})` : ''}
+          {activeTab === 'requests' && (
+            <span className="absolute bottom-0 inset-x-0 h-0.5 bg-sky-500 rounded-full" />
+          )}
         </button>
       </div>
 
       {/* 5. Messages / Conversations List */}
       <div className="flex-1 overflow-y-auto divide-y divide-neutral-100 dark:divide-neutral-900/60 no-scrollbar">
-        {/* If user is searching or has active conversations */}
-        {conversations.length > 0 && !search ? (
-          conversations.map((conv) => {
+        {activeTab === 'requests' ? (
+          requestConversations.length === 0 ? (
+            <div className="py-16 px-6 text-center space-y-2 text-neutral-400">
+              <MessageSquare size={32} className="mx-auto opacity-40" />
+              <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">কোনো মেসেজ রিকোয়েস্ট নেই</p>
+              <p className="text-[11px]">নতুন কেউ মেসেজ পাঠালে এখানে দেখতে পাবেন।</p>
+            </div>
+          ) : (
+            requestConversations.map((conv) => {
+              const otherUid = conv.participants.find(p => p !== currentUser?.uid) || conv.participants[0];
+              const otherUser = allAccounts.find(u => u.uid === otherUid) || (conv.participantUsers && conv.participantUsers[otherUid]) || {
+                uid: otherUid,
+                username: 'user',
+                displayName: 'User',
+                photoURL: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+                role: 'user',
+                isVerified: false,
+                hasGoldCrown: false
+              };
+              const isUnread = conv.unreadBy && conv.unreadBy.includes(currentUser?.uid || '');
+              const timeAgoStr = conv.lastMessageAt ? formatTimeAgo(conv.lastMessageAt) : '';
+              return (
+                <div
+                  key={conv.id}
+                  onClick={() => onOpenConversation(otherUser as UserProfile)}
+                  className={`p-3.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/50 cursor-pointer transition-colors ${isUnread ? 'bg-sky-50/50 dark:bg-sky-950/20' : ''}`}
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <Avatar src={otherUser.photoURL} alt={otherUser.username} size="md" hasGoldCrown={otherUser.hasGoldCrown} />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-xs font-semibold truncate">{otherUser.displayName || otherUser.username}</span>
+                      <span className="text-[11px] text-neutral-500 truncate">
+                        {conv.lastMessage || 'Message request'}{timeAgoStr ? ` • ${timeAgoStr}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )
+        ) : activeTab === 'primary' && primaryConversations.length > 0 && !search ? (
+          primaryConversations.map((conv) => {
             const otherUid = conv.participants.find(p => p !== currentUser?.uid) || conv.participants[0];
             const otherUser = allAccounts.find(u => u.uid === otherUid) || (conv.participantUsers && conv.participantUsers[otherUid]) || {
               uid: otherUid,
@@ -492,7 +549,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
               maxLength={60}
               value={noteInput}
               onChange={e => setNoteInput(e.target.value)}
-              placeholder="Share what's on your mind (e.g. Shooting with AiS SYMON 📸)..."
+              placeholder="Share what's on your mind (e.g. Shooting with Social City 📸)..."
               className="w-full px-3 py-2.5 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs focus:outline-hidden focus:border-sky-500"
             />
 

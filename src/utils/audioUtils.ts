@@ -5,6 +5,8 @@
  */
 
 export interface RecordedAudioResult {
+  blob: Blob;
+  mimeType: string;
   dataUrl: string;
   durationSeconds: number;
 }
@@ -99,12 +101,11 @@ export const stopAudioRecording = async (fallbackDuration = 3): Promise<Recorded
           const reader = new FileReader();
           reader.onloadend = () => {
             const dataUrl = reader.result as string;
-            resolve({ dataUrl, durationSeconds });
+            resolve({ blob, mimeType, dataUrl, durationSeconds });
           };
           reader.readAsDataURL(blob);
         } catch {
-          const synth = await generateSyntheticVoiceNote(durationSeconds);
-          resolve(synth);
+          resolve({ blob, mimeType, dataUrl: '', durationSeconds });
         }
       };
 
@@ -205,11 +206,16 @@ export const generateSyntheticVoiceNote = async (durationSeconds = 3): Promise<R
     });
 
     return {
+      blob,
+      mimeType: 'audio/wav',
       dataUrl,
       durationSeconds: safeDuration,
     };
   } catch {
+    const emptyBlob = new Blob([], { type: 'audio/wav' });
     return {
+      blob: emptyBlob,
+      mimeType: 'audio/wav',
       dataUrl: '',
       durationSeconds,
     };
@@ -251,7 +257,7 @@ class VoiceAudioPlayer {
     // Synchronously unlock AudioContext inside user gesture
     const ctx = this.getAudioContext();
 
-    if (!url || url.length < 50) {
+    if (!url || url.length < 8) {
       this.playSyntheticTones(ctx, 3, onEnded);
       return;
     }

@@ -131,8 +131,8 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
 
   const filtered = resolvedUsers.filter(
     u =>
-      u.username.toLowerCase().includes(search.toLowerCase()) ||
-      u.displayName.toLowerCase().includes(search.toLowerCase())
+      (u.username || '').toLowerCase().includes(search.toLowerCase()) ||
+      (u.displayName || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -280,7 +280,10 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                         </button>
                       ) : !isSelf ? (
                         <button
-                          onClick={() => toggleFollow(target.uid)}
+                          onClick={() => {
+                            if (!currentUser?.uid) return;
+                            toggleFollow(target.uid).catch(() => {});
+                          }}
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 active:scale-95 ${
                             isFollowing
                               ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-white'

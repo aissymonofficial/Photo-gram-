@@ -128,7 +128,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({ isOpen, onClose }) => 
 
             <div className="text-center text-white drop-shadow-md">
               <span className="text-xs font-bold uppercase tracking-wider">
-                AiS SYMON Profile QR
+                Social City Profile QR
               </span>
             </div>
           </div>

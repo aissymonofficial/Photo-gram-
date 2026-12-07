@@ -96,7 +96,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
               </a>
 
               <a
-                href={platformSettings.telegramUrl || 'https://t.me/AiSSYMON_Official'}
+                href={platformSettings.telegramUrl || 'https://t.me/aissocialcity'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-3 flex items-center justify-between hover:bg-sky-500/10 transition-colors group"
@@ -169,7 +169,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({ isOpen, onClos
               {reportSubmitted ? (
                 <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center justify-center space-x-1.5">
                   <CheckCircle2 size={15} />
-                  <span>Report submitted to AiS SYMON engineers!</span>
+                  <span>Report submitted to Social City engineers!</span>
                 </div>
               ) : (
                 <button

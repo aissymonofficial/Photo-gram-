@@ -20,9 +20,14 @@ import {
   BarChart2,
   X,
   Copy,
-  Check
+  Check,
+  Play,
+  Layers,
+  Camera
 } from 'lucide-react';
 import { UserProfile, Post } from '../../types';
+import { ReelsIcon } from '../common/ReelsIcon';
+import { sanitizeExternalUrl } from '../../utils/urlUtils';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
@@ -64,6 +69,8 @@ interface ProfileScreenProps {
   onOpenReels?: () => void;
   onOpenLive?: () => void;
   onOpenShop?: () => void;
+  onViewProfile?: (userId: string) => void;
+  onRequireAuth?: (message?: string) => void;
 }
 
 const HIGHLIGHTS = [
@@ -87,6 +94,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onOpenReels,
   onOpenLive,
   onOpenShop,
+  onViewProfile,
+  onRequireAuth,
 }) => {
   const { currentUser, followingIds, toggleFollow, isMandatoryAdminFollow, allAccounts, likedPostIds } = useAuth();
   const { openAdminPanel } = useAdmin();
@@ -120,7 +129,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const role = currentUser?.role?.toLowerCase()?.trim() || '';
   const isAuthorizedAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
-  const [activeTab, setActiveTab] = useState<'posts' | 'liked' | 'saved' | 'tagged'>('posts');
+  const [activeTab, setActiveTab] = useState<'posts' | 'reels' | 'liked' | 'saved' | 'tagged'>('posts');
+  const [originalPreviewUrl, setOriginalPreviewUrl] = useState<{ url: string; title: string } | null>(null);
 
   // Modal states for user actions & analytics
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -174,6 +184,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   // Use pool of allPosts if provided, otherwise posts
   const postPool = allPosts && allPosts.length > 0 ? allPosts : (posts || []);
   const userPosts = postPool.filter(p => p && p.authorId === liveUser?.uid && !p.isArchived);
+  const reelPosts = userPosts.filter(p => p.isReel || p.mediaType === 'video' || Boolean(p.videoUrl));
   const safeSavedPosts = savedPosts || [];
   const likedPosts = postPool.filter(p => p && likedPostIds.includes(p.id));
 
@@ -191,11 +202,56 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-y-auto no-scrollbar">
+      {/* Cover Photo Banner */}
+      {liveUser.coverPhotoURL ? (
+        <div
+          onClick={() => setOriginalPreviewUrl({ url: liveUser.coverPhotoURL!, title: `@${liveUser.username} Cover` })}
+          className="relative w-full h-28 bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer group shrink-0"
+          title="কভার ফটো বড় করে দেখুন"
+        >
+          <img
+            src={liveUser.coverPhotoURL}
+            alt="Cover photo"
+            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+          {isOwnProfile && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenEditProfile();
+              }}
+              className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/60 hover:bg-black/80 text-white text-[10px] font-semibold backdrop-blur-xs flex items-center space-x-1 transition-colors cursor-pointer"
+            >
+              <Camera size={11} />
+              <span>কভার</span>
+            </button>
+          )}
+        </div>
+      ) : isOwnProfile ? (
+        <div className="relative w-full h-16 bg-gradient-to-r from-neutral-100 via-neutral-50 to-neutral-100 dark:from-neutral-900 dark:via-neutral-950 dark:to-neutral-900 border-b border-neutral-200/70 dark:border-neutral-800/70 flex items-center justify-end px-3 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenEditProfile}
+            className="px-2.5 py-1 rounded-lg bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 flex items-center space-x-1 shadow-2xs active:scale-95 transition-transform cursor-pointer"
+          >
+            <Camera size={11} />
+            <span>কভার ছবি যোগ করুন</span>
+          </button>
+        </div>
+      ) : null}
+
       {/* Profile Summary Info */}
       <div className="p-3 space-y-2.5">
         {/* Avatar & Counts (Posts, Likes, Followers, Following) */}
         <div className="flex items-center justify-between">
-          <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => liveUser.photoURL && setOriginalPreviewUrl({ url: liveUser.photoURL, title: `@${liveUser.username}` })}
+            className="relative shrink-0 cursor-pointer active:scale-95 transition-transform rounded-full"
+            title="মূল প্রোফাইল ছবি দেখুন"
+          >
             <Avatar
               src={liveUser.photoURL}
               alt={liveUser.username}
@@ -203,12 +259,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               hasGoldCrown={liveUser.hasGoldCrown}
               hologramRingStyle={liveUser.hologramRingStyle}
             />
-          </div>
+          </button>
 
           <div className="flex items-center justify-between flex-1 ml-3 text-center">
             {/* Posts Count */}
             <div className="flex flex-col items-center">
-              <span className="font-bold text-sm">
+              <span className="font-bold text-sm tabular-nums">
                 {formatUserMetric(liveUser.customPostsDisplay, userPosts.length || liveUser.postsCount || 0)}
               </span>
               <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Posts</span>
@@ -220,7 +276,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               className="flex flex-col items-center cursor-pointer active:opacity-70 group"
               title="View Lifetime Likes Analytics"
             >
-              <span className="font-bold text-sm text-rose-500 flex items-center space-x-0.5">
+              <span className="font-bold text-sm text-rose-500 flex items-center space-x-0.5 tabular-nums">
                 <span>{liveUser.customLikesDisplay ? liveUser.customLikesDisplay : formatPostLikes(totalLikes || liveUser.totalLikesCount || 0)}</span>
               </span>
               <span className="text-[10px] text-neutral-600 dark:text-neutral-400 group-hover:text-rose-500 transition-colors">Likes</span>
@@ -231,7 +287,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onClick={() => onOpenFollowers(liveUser)}
               className="flex flex-col items-center cursor-pointer active:opacity-70"
             >
-              <span className="font-bold text-sm">
+              <span className="font-bold text-sm tabular-nums">
                 {formatUserMetric(liveUser.customFollowersDisplay, liveUser.followersCount)}
               </span>
               <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Followers</span>
@@ -242,7 +298,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               onClick={() => onOpenFollowing(liveUser)}
               className="flex flex-col items-center cursor-pointer active:opacity-70"
             >
-              <span className="font-bold text-sm">
+              <span className="font-bold text-sm tabular-nums">
                 {formatUserMetric(liveUser.customFollowingDisplay, liveUser.followingCount)}
               </span>
               <span className="text-[10px] text-neutral-600 dark:text-neutral-400">Following</span>
@@ -292,17 +348,26 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </p>
           )}
 
-          {liveUser.website && (
-            <a
-              href={liveUser.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center space-x-1 text-sky-600 dark:text-sky-400 font-semibold pt-1 hover:underline truncate"
-            >
-              <LinkIcon size={12} className="shrink-0" />
-              <span className="truncate">{liveUser.website.replace('https://', '')}</span>
-            </a>
-          )}
+          {liveUser.website && (() => {
+            const safeWebsiteUrl = sanitizeExternalUrl(liveUser.website);
+            const displayHost = liveUser.website.replace(/^https?:\/\//i, '');
+            return safeWebsiteUrl ? (
+              <a
+                href={safeWebsiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center space-x-1 text-sky-600 dark:text-sky-400 font-semibold pt-1 hover:underline truncate"
+              >
+                <LinkIcon size={12} className="shrink-0" />
+                <span className="truncate">{displayHost}</span>
+              </a>
+            ) : (
+              <span className="flex items-center space-x-1 text-neutral-500 font-semibold pt-1 truncate">
+                <LinkIcon size={12} className="shrink-0" />
+                <span className="truncate">{displayHost}</span>
+              </span>
+            );
+          })()}
         </div>
 
         {/* Action Buttons */}
@@ -312,13 +377,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <>
                 <button
                   onClick={onOpenEditProfile}
-                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Edit Profile
                 </button>
                 <button
                   onClick={() => setShowQrCode(true)}
-                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Share Profile
                 </button>
@@ -327,12 +392,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <>
                 <button
                   onClick={() => {
+                    if (!currentUser) {
+                      onRequireAuth?.('ফলো করতে অনুগ্রহ করে লগইন করুন।');
+                      return;
+                    }
                     toggleFollow(liveUser.uid).catch(err => console.warn('Follow error:', err));
                   }}
-                  className={`flex-1 py-1 px-2.5 rounded-lg text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 shadow-2xs ${
+                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 ${
                     isFollowing
                       ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800'
-                      : 'bg-sky-500 text-white hover:bg-sky-600 shadow-sm'
+                      : 'bg-sky-500 text-white hover:bg-sky-600'
                   }`}
                 >
                   {isFollowing ? (
@@ -346,8 +415,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </button>
 
                 <button
-                  onClick={() => onDirectMessage(liveUser)}
-                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all shadow-2xs"
+                  onClick={() => {
+                    if (!currentUser) {
+                      onRequireAuth?.('মেসেজ পাঠাতে অনুগ্রহ করে লগইন করুন।');
+                      return;
+                    }
+                    onDirectMessage(liveUser);
+                  }}
+                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Message
                 </button>
@@ -414,7 +489,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <div className="border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around text-neutral-600 dark:text-neutral-400 shrink-0">
         <button
           onClick={() => setActiveTab('posts')}
-          className={`flex-1 py-3 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
             activeTab === 'posts'
               ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
               : 'border-transparent text-neutral-400'
@@ -422,12 +497,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Posts Grid"
           title="Posts"
         >
-          <Grid size={22} />
+          <Grid size={20} />
+        </button>
+
+        <button
+          onClick={() => setActiveTab('reels')}
+          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+            activeTab === 'reels'
+              ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
+              : 'border-transparent text-neutral-400'
+          }`}
+          aria-label="Reels Grid"
+          title="Reels"
+        >
+          <ReelsIcon active={activeTab === 'reels'} size={20} />
         </button>
 
         <button
           onClick={() => setActiveTab('liked')}
-          className={`flex-1 py-3 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
             activeTab === 'liked'
               ? 'border-rose-500 text-rose-500'
               : 'border-transparent text-neutral-400 hover:text-rose-400'
@@ -435,13 +523,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Liked Posts"
           title="Liked Photos"
         >
-          <Heart size={22} className={activeTab === 'liked' ? 'fill-rose-500 text-rose-500' : ''} />
+          <Heart size={20} className={activeTab === 'liked' ? 'fill-rose-500 text-rose-500' : ''} />
         </button>
 
         {isOwnProfile && (
           <button
             onClick={() => setActiveTab('saved')}
-            className={`flex-1 py-3 flex justify-center border-b-2 transition-all ${
+            className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
               activeTab === 'saved'
                 ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
                 : 'border-transparent text-neutral-400'
@@ -449,13 +537,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             aria-label="Saved Posts"
             title="Saved"
           >
-            <Bookmark size={22} />
+            <Bookmark size={20} />
           </button>
         )}
 
         <button
           onClick={() => setActiveTab('tagged')}
-          className={`flex-1 py-3 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
             activeTab === 'tagged'
               ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
               : 'border-transparent text-neutral-400'
@@ -463,7 +551,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Tagged Photos"
           title="Tagged"
         >
-          <UserCheck size={22} />
+          <UserCheck size={20} />
         </button>
       </div>
 
@@ -474,39 +562,108 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <div className="col-span-3 py-16 flex flex-col items-center justify-center text-neutral-400 text-center space-y-2">
               <Grid size={36} className="stroke-[1.5]" />
               <p className="text-sm font-semibold">No posts yet</p>
-              <p className="text-xs text-neutral-500">Capture the moment and share your first photo link.</p>
+              <p className="text-xs text-neutral-500">Capture the moment and share your first photo or video.</p>
             </div>
           ) : (
-            userPosts.map(p => (
+            userPosts.map(p => {
+              const isVid = p.isReel || p.mediaType === 'video' || Boolean(p.videoUrl);
+              const isMulti = (p.mediaItems && p.mediaItems.length > 1) || (p.images && p.images.length > 1);
+              const thumbSrc = p.coverImageUrl || p.imageUrl;
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onOpenPost(p)}
+                  className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
+                >
+                  {isVid && !p.coverImageUrl && p.videoUrl ? (
+                    <video
+                      src={p.videoUrl}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={thumbSrc}
+                      alt={p.caption || 'Post image'}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+
+                  {isVid && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Play size={11} className="fill-white ml-0.5" />
+                    </div>
+                  )}
+                  {!isVid && isMulti && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Layers size={11} />
+                    </div>
+                  )}
+
+                  {/* Subtle Likes counter badge on corner */}
+                  <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
+                    <Heart size={10} className="fill-rose-500 text-rose-500" />
+                    <span>{formatNumber(p.likesCount)}</span>
+                  </div>
+
+                  {/* Full Hover overlay */}
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center space-x-3 text-white font-bold text-xs">
+                    <div className="flex items-center space-x-1">
+                      <Heart size={14} className="fill-white" />
+                      <span>{formatNumber(p.likesCount)}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <MessageCircle size={14} className="fill-white" />
+                      <span>{p.commentsCount}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )
+        )}
+
+        {activeTab === 'reels' && (
+          reelPosts.length === 0 ? (
+            <div className="col-span-3 py-16 flex flex-col items-center justify-center text-neutral-400 text-center space-y-2">
+              <ReelsIcon active={false} size={36} />
+              <p className="text-sm font-semibold">No Reels or Videos Yet</p>
+              <p className="text-xs text-neutral-500">Create a Reel or upload a video to see it here.</p>
+            </div>
+          ) : (
+            reelPosts.map(p => (
               <div
                 key={p.id}
-                onClick={() => onOpenPost(p)}
-                className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
+                onClick={() => (onOpenReels ? onOpenReels() : onOpenPost(p))}
+                className="aspect-[3/4] bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
               >
-                <img
-                  src={p.imageUrl}
-                  alt={p.caption || 'Post image'}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-
-                {/* Subtle Likes counter badge on corner */}
+                {p.coverImageUrl || p.imageUrl ? (
+                  <img
+                    src={p.coverImageUrl || p.imageUrl}
+                    alt={p.caption || 'Reel thumbnail'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <video
+                    src={p.videoUrl}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-cover"
+                  />
+                )}
+                <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                  <Play size={11} className="fill-white ml-0.5" />
+                </div>
                 <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
                   <Heart size={10} className="fill-rose-500 text-rose-500" />
                   <span>{formatNumber(p.likesCount)}</span>
-                </div>
-
-                {/* Full Hover overlay */}
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center space-x-3 text-white font-bold text-xs">
-                  <div className="flex items-center space-x-1">
-                    <Heart size={14} className="fill-white" />
-                    <span>{formatNumber(p.likesCount)}</span>
-                  </div>
-                  <div className="flex items-center space-x-1">
-                    <MessageCircle size={14} className="fill-white" />
-                    <span>{p.commentsCount}</span>
-                  </div>
                 </div>
               </div>
             ))
@@ -521,35 +678,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <p className="text-xs text-neutral-500">Photos and videos you like will appear here.</p>
             </div>
           ) : (
-            likedPosts.map(p => (
-              <div
-                key={p.id}
-                onClick={() => onOpenPost(p)}
-                className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
-              >
-                <img
-                  src={p.imageUrl}
-                  alt={p.caption || 'Liked post'}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
-                  <Heart size={10} className="fill-rose-500 text-rose-500" />
-                  <span>{formatNumber(p.likesCount)}</span>
-                </div>
-                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center space-x-3 text-white font-bold text-xs">
-                  <div className="flex items-center space-x-1">
-                    <Heart size={14} className="fill-white" />
+            likedPosts.map(p => {
+              const isVid = p.isReel || p.mediaType === 'video' || Boolean(p.videoUrl);
+              const isMulti = (p.mediaItems && p.mediaItems.length > 1) || (p.images && p.images.length > 1);
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onOpenPost(p)}
+                  className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
+                >
+                  <img
+                    src={p.coverImageUrl || p.imageUrl}
+                    alt={p.caption || 'Liked post'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  {isVid && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Play size={11} className="fill-white ml-0.5" />
+                    </div>
+                  )}
+                  {!isVid && isMulti && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Layers size={11} />
+                    </div>
+                  )}
+                  <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
+                    <Heart size={10} className="fill-rose-500 text-rose-500" />
                     <span>{formatNumber(p.likesCount)}</span>
                   </div>
-                  <div className="flex items-center space-x-1">
-                    <MessageCircle size={14} className="fill-white" />
-                    <span>{p.commentsCount}</span>
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center space-x-3 text-white font-bold text-xs">
+                    <div className="flex items-center space-x-1">
+                      <Heart size={14} className="fill-white" />
+                      <span>{formatNumber(p.likesCount)}</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <MessageCircle size={14} className="fill-white" />
+                      <span>{p.commentsCount}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )
         )}
 
@@ -558,28 +729,42 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <div className="col-span-3 py-16 flex flex-col items-center justify-center text-neutral-400 text-center space-y-2">
               <Bookmark size={36} className="stroke-[1.5]" />
               <p className="text-sm font-semibold">Save Posts</p>
-              <p className="text-xs text-neutral-500">Save photos to view or organize into collections.</p>
+              <p className="text-xs text-neutral-500">Save photos and videos to view or organize into collections.</p>
             </div>
           ) : (
-            safeSavedPosts.map(p => (
-              <div
-                key={p.id}
-                onClick={() => onOpenPost(p)}
-                className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer group relative"
-              >
-                <img
-                  src={p.imageUrl}
-                  alt={p.caption || 'Saved image'}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
-                  <Heart size={10} className="fill-rose-500 text-rose-500" />
-                  <span>{formatNumber(p.likesCount)}</span>
+            safeSavedPosts.map(p => {
+              const isVid = p.isReel || p.mediaType === 'video' || Boolean(p.videoUrl);
+              const isMulti = (p.mediaItems && p.mediaItems.length > 1) || (p.images && p.images.length > 1);
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => onOpenPost(p)}
+                  className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer group relative"
+                >
+                  <img
+                    src={p.coverImageUrl || p.imageUrl}
+                    alt={p.caption || 'Saved image'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  {isVid && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Play size={11} className="fill-white ml-0.5" />
+                    </div>
+                  )}
+                  {!isVid && isMulti && (
+                    <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
+                      <Layers size={11} />
+                    </div>
+                  )}
+                  <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs flex items-center space-x-1 text-[10px] text-white font-medium">
+                    <Heart size={10} className="fill-rose-500 text-rose-500" />
+                    <span>{formatNumber(p.likesCount)}</span>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )
         )}
 
@@ -650,7 +835,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {topPost && (
               <div className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-100 dark:border-neutral-800 flex items-center space-x-3">
                 <img 
-                  src={topPost.imageUrl} 
+                  src={topPost.coverImageUrl || topPost.imageUrl} 
                   alt="Top post" 
                   className="w-11 h-11 rounded-lg object-cover" 
                   referrerPolicy="no-referrer"
@@ -728,6 +913,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <ArchiveModal
         isOpen={showArchive}
         onClose={() => setShowArchive(false)}
+        onOpenPost={onOpenPost}
       />
 
       {/* QR Code Modal */}
@@ -785,6 +971,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         onClose={() => setShowDiscoverPeopleModal(false)}
         onSelectUser={u => {
           setShowDiscoverPeopleModal(false);
+          onViewProfile?.(u.uid);
         }}
       />
 
@@ -804,7 +991,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             authorUsername: liveUser.username,
             authorDisplayName: liveUser.displayName,
             authorPhotoURL: liveUser.photoURL,
-            mediaUrl: activeHighlight.cover,
+            imageUrl: activeHighlight.cover,
             mediaType: 'image',
             caption: `Story Highlight: ${activeHighlight.title}`,
             createdAt: new Date(),
@@ -814,6 +1001,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onClose={() => setActiveHighlight(null)}
           onViewProfile={() => setActiveHighlight(null)}
         />
+      )}
+
+      {/* Original Image Lightbox Preview */}
+      {originalPreviewUrl && (
+        <div
+          onClick={() => setOriginalPreviewUrl(null)}
+          className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-4 select-none"
+        >
+          <div className="w-full max-w-md flex items-center justify-between text-white mb-3">
+            <span className="text-xs font-bold truncate">{originalPreviewUrl.title}</span>
+            <button
+              type="button"
+              onClick={() => setOriginalPreviewUrl(null)}
+              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <img
+            src={originalPreviewUrl.url}
+            alt={originalPreviewUrl.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[80vh] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
       )}
     </div>
   );

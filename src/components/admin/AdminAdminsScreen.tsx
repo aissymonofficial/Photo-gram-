@@ -78,9 +78,9 @@ export const AdminAdminsScreen: React.FC = () => {
           </span>
         </div>
 
-        {combinedAdmins.map(admin => (
+        {combinedAdmins.map((admin, idx) => (
           <div
-            key={admin.uid}
+            key={admin.uid || idx}
             className="p-3.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs flex items-center justify-between transition-all"
           >
             <div className="flex items-center space-x-3 min-w-0">

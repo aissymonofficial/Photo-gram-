@@ -10,15 +10,18 @@ import { ReportModal } from './components/common/ReportModal';
 import { ExploreGrid } from './components/explore/ExploreGrid';
 import { SearchModal } from './components/explore/SearchModal';
 import { ReelsScreen } from './components/reels/ReelsScreen';
+import { CreateReelModal } from './components/reels/CreateReelModal';
 import { ShopScreen } from './components/shop/ShopScreen';
 import { ActivityScreen } from './components/activity/ActivityScreen';
 import { ProfileScreen } from './components/profile/ProfileScreen';
 import { EditProfileModal } from './components/profile/EditProfileModal';
 import { FollowersListModal } from './components/profile/FollowersListModal';
 import { PostDetailModal } from './components/post/PostDetailModal';
+import { EditPostModal } from './components/post/EditPostModal';
 import { CreatePostModal } from './components/create/CreatePostModal';
 import { CreateStoryModal } from './components/stories/CreateStoryModal';
 import { StoryViewerModal } from './components/stories/StoryViewerModal';
+import { InstagramCreateCamera, CreateCameraMode } from './components/media/InstagramCreateCamera';
 import { InboxScreen } from './components/chat/InboxScreen';
 import { ChatConversationScreen as DirectChatScreen } from './components/chat/ChatConversationScreen';
 import { SettingsScreen } from './components/profile/SettingsScreen';
@@ -54,11 +57,11 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminProvider } from './context/AdminContext';
 import { CallProvider } from './context/CallContext';
 import { UploadProgressProvider } from './context/UploadProgressContext';
-import { PWAInstallBanner } from './components/common/PWAInstallButton';
+import { canViewPost } from './utils/postVisibility';
 import { PlusCircle, Image as ImageIcon } from 'lucide-react';
 
 const MainAppContent: React.FC = () => {
-  const { currentUser, allAccounts, savedPostIds } = useAuth();
+  const { currentUser, allAccounts, savedPostIds, followingIds } = useAuth();
 
   // Primary navigation tab: 'home' | 'explore' | 'reels' | 'shop' | 'activity' | 'profile'
   const [currentTab, setCurrentTab] = useState<string>('home');
@@ -72,7 +75,14 @@ const MainAppContent: React.FC = () => {
   // Modals & Bottom Sheets
   const [searchModalOpen, setSearchModalOpen] = useState<boolean>(false);
   const [createPostOpen, setCreatePostOpen] = useState<boolean>(false);
+  const [createReelOpen, setCreateReelOpen] = useState<boolean>(false);
   const [createStoryOpen, setCreateStoryOpen] = useState<boolean>(false);
+  const [createCameraOpen, setCreateCameraOpen] = useState<boolean>(false);
+  const [createCameraMode, setCreateCameraMode] = useState<CreateCameraMode>('post');
+  const [pendingPostFiles, setPendingPostFiles] = useState<File[] | null>(null);
+  const [pendingStoryFile, setPendingStoryFile] = useState<File | null>(null);
+  const [pendingReelVideoFile, setPendingReelVideoFile] = useState<File | null>(null);
+  const [pendingReelAudio, setPendingReelAudio] = useState<{ file: File; title?: string } | null>(null);
   const [storyViewerOpen, setStoryViewerOpen] = useState<boolean>(false);
   const [liveStreamOpen, setLiveStreamOpen] = useState<boolean>(false);
   const [threeLineMenuOpen, setThreeLineMenuOpen] = useState<boolean>(false);
@@ -101,6 +111,7 @@ const MainAppContent: React.FC = () => {
   const [selectedPostForShare, setSelectedPostForShare] = useState<Post | null>(null);
   const [selectedPostForOptions, setSelectedPostForOptions] = useState<Post | null>(null);
   const [selectedPostDetail, setSelectedPostDetail] = useState<Post | null>(null);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [followersModalUser, setFollowersModalUser] = useState<UserProfile | null>(null);
 
   // Guest-First Browsing & Auth Interceptor States
@@ -122,10 +133,55 @@ const MainAppContent: React.FC = () => {
   const [reportingUser, setReportingUser] = useState<UserProfile | null>(null);
   const [otherUserOptionsTarget, setOtherUserOptionsTarget] = useState<UserProfile | null>(null);
 
-  // Application Data States (Pure Real-time Firebase data, no dummy seeds)
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [stories, setStories] = useState<Story[]>([]);
-  const [loadingFeed, setLoadingFeed] = useState<boolean>(true);
+  // Application Data States (Instant cache hydration + real-time Firebase sync)
+  const [posts, setPosts] = useState<Post[]>(() => {
+    try {
+      const postsMap = new Map<string, Post>();
+      const cachedFeed: Post[] = JSON.parse(localStorage.getItem('aissymon_cached_posts') || '[]');
+      const customFeed: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+      [...cachedFeed, ...customFeed].forEach((p) => {
+        if (p && p.id) {
+          postsMap.set(p.id, { ...p, createdAt: new Date(p.createdAt || Date.now()) });
+        }
+      });
+      return Array.from(postsMap.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    } catch {
+      return [];
+    }
+  });
+  const [stories, setStories] = useState<Story[]>(() => {
+    try {
+      const storiesMap = new Map<string, Story>();
+      const cachedStories: Story[] = JSON.parse(localStorage.getItem('aissymon_cached_stories') || '[]');
+      const customStories: Story[] = JSON.parse(localStorage.getItem('aissymon_custom_stories') || '[]');
+      const now = Date.now();
+      [...cachedStories, ...customStories].forEach((s) => {
+        if (s && s.id) {
+          const exp = new Date(s.expiresAt || now + 86400000).getTime();
+          if (exp > now) {
+            storiesMap.set(s.id, {
+              ...s,
+              createdAt: new Date(s.createdAt || now),
+              expiresAt: new Date(exp),
+            });
+          }
+        }
+      });
+      return Array.from(storiesMap.values());
+    } catch {
+      return [];
+    }
+  });
+  const [loadingFeed, setLoadingFeed] = useState<boolean>(() => {
+    try {
+      const cachedFeed = JSON.parse(localStorage.getItem('aissymon_cached_posts') || '[]');
+      return !Array.isArray(cachedFeed) || cachedFeed.length === 0;
+    } catch {
+      return true;
+    }
+  });
 
   // Real-time Firestore synchronization for posts
   useEffect(() => {
@@ -162,6 +218,9 @@ const MainAppContent: React.FC = () => {
         livePosts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setPosts(livePosts);
         setLoadingFeed(false);
+        try {
+          localStorage.setItem('aissymon_cached_posts', JSON.stringify(livePosts.slice(0, 40)));
+        } catch {}
       }, (err) => {
         console.warn('Realtime posts sync note:', err);
         setLoadingFeed(false);
@@ -209,7 +268,11 @@ const MainAppContent: React.FC = () => {
           });
         } catch {}
 
-        setStories(Array.from(storiesMap.values()));
+        const liveStories = Array.from(storiesMap.values());
+        setStories(liveStories);
+        try {
+          localStorage.setItem('aissymon_cached_stories', JSON.stringify(liveStories.slice(0, 30)));
+        } catch {}
       }, (err) => {
         console.warn('Realtime stories sync note:', err);
       });
@@ -344,14 +407,19 @@ const MainAppContent: React.FC = () => {
       } as UserProfile)
     : currentUser;
 
+  const openCreateCamera = (mode: CreateCameraMode = 'post') => {
+    setCreateCameraMode(mode);
+    setCreateCameraOpen(true);
+  };
+
   // Handle Tab Change
   const handleTabChange = (tab: string) => {
     if (tab === 'create') {
       if (!currentUser) {
-        requireAuth(undefined, 'নতুন পোস্ট বা ছবি আপলোড করতে অনুগ্রহ করে লগইন করুন');
+        requireAuth(undefined, 'নতুন পোস্ট, স্টোরি বা রিলস শেয়ার করতে অনুগ্রহ করে লগইন করুন');
         return;
       }
-      setCreatePostOpen(true);
+      openCreateCamera('post');
       return;
     }
     if (tab === 'profile') {
@@ -444,7 +512,7 @@ const MainAppContent: React.FC = () => {
                 }}
                 onOpenSignup={() => {
                   setAuthModalTab('signup');
-                  setAuthModalPrompt('AiS SYMON এ নতুন অ্যাকাউন্ট তৈরি করুন');
+                  setAuthModalPrompt('Social City এ নতুন অ্যাকাউন্ট তৈরি করুন');
                   setAuthModalOpen(true);
                 }}
                 onOpenSettings={currentTab === 'profile' ? () => setThreeLineMenuOpen(true) : () => setSettingsOpen(true)}
@@ -472,13 +540,13 @@ const MainAppContent: React.FC = () => {
                         requireAuth(undefined, 'স্টোরি তৈরি করতে অনুগ্রহ করে লগইন করুন');
                         return;
                       }
-                      setCreateStoryOpen(true);
+                      openCreateCamera('story');
                     }}
                     onViewProfile={handleViewProfile}
                   />
 
-                  {posts.filter(p => !p.isArchived).length > 0 ? (
-                    posts.filter(p => !p.isArchived).map(post => (
+                  {posts.filter(p => canViewPost(p, currentUser, followingIds, allAccounts)).length > 0 ? (
+                    posts.filter(p => canViewPost(p, currentUser, followingIds, allAccounts)).map(post => (
                       <PostCard
                         key={post.id}
                         post={post}
@@ -487,9 +555,21 @@ const MainAppContent: React.FC = () => {
                         onOpenOptions={p => setSelectedPostForOptions(p)}
                         onViewProfile={handleViewProfile}
                         onTagClick={() => setCurrentTab('explore')}
-                        onRequireAuth={requireAuth}
+                        onRequireAuth={(msg) => requireAuth(undefined, msg)}
                       />
                     ))
+                  ) : loadingFeed ? (
+                    <div className="divide-y divide-neutral-100 dark:divide-neutral-900">
+                      {[0, 1].map((idx) => (
+                        <div key={idx} className="p-3 space-y-2.5 animate-pulse">
+                          <div className="flex items-center space-x-2.5">
+                            <div className="w-8 h-8 rounded-full bg-neutral-200 dark:bg-neutral-800" />
+                            <div className="h-3 w-28 rounded bg-neutral-200 dark:bg-neutral-800" />
+                          </div>
+                          <div className="w-full aspect-square rounded-lg bg-neutral-200 dark:bg-neutral-900" />
+                        </div>
+                      ))}
+                    </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center p-8 text-center mt-12 space-y-3 text-neutral-500 dark:text-neutral-400">
                       <div className="w-16 h-16 rounded-full bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center text-neutral-400">
@@ -502,8 +582,8 @@ const MainAppContent: React.FC = () => {
                         When someone shares a photo or visual story, it will appear here in real-time.
                       </p>
                       <button
-                        onClick={() => setCreatePostOpen(true)}
-                        className="mt-2 px-5 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold shadow-md active:scale-95 transition-transform flex items-center space-x-1.5"
+                        onClick={() => requireAuth(() => openCreateCamera('post'), 'নতুন পোস্ট তৈরি করতে অনুগ্রহ করে লগইন করুন')}
+                        className="mt-2 px-5 py-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 text-xs font-bold shadow-sm active:scale-95 transition-transform flex items-center space-x-1.5"
                       >
                         <PlusCircle size={15} />
                         <span>Create First Post</span>
@@ -516,7 +596,7 @@ const MainAppContent: React.FC = () => {
               {/* 2. Explore Tab */}
               {currentTab === 'explore' && (
                 <ExploreGrid
-                  posts={posts}
+                  posts={posts.filter(p => canViewPost(p, currentUser, followingIds, allAccounts))}
                   onOpenPost={p => setSelectedPostDetail(p)}
                   onOpenSearch={() => setSearchModalOpen(true)}
                 />
@@ -527,8 +607,10 @@ const MainAppContent: React.FC = () => {
                 <ReelsScreen
                   onOpenComments={p => setSelectedPostForComments(p)}
                   onOpenShare={p => setSelectedPostForShare(p)}
+                  onOpenOptions={p => setSelectedPostForOptions(p)}
                   onViewProfile={handleViewProfile}
-                  onCreateReel={() => setCreatePostOpen(true)}
+                  onCreateReel={() => requireAuth(() => openCreateCamera('reel'), 'নতুন Reel আপলোড করতে অনুগ্রহ করে লগইন করুন')}
+                  onRequireAuth={(msg) => requireAuth(undefined, msg)}
                 />
               )}
 
@@ -562,6 +644,7 @@ const MainAppContent: React.FC = () => {
                 <ActivityScreen
                   onViewProfile={handleViewProfile}
                   onOpenPost={p => setSelectedPostDetail(p)}
+                  onBack={() => setCurrentTab('home')}
                 />
               )}
 
@@ -569,8 +652,8 @@ const MainAppContent: React.FC = () => {
               {currentTab === 'profile' && profileToRender && (
                 <ProfileScreen
                   user={profileToRender}
-                  posts={posts.filter(p => p.authorId === profileToRender.uid)}
-                  allPosts={posts}
+                  posts={posts.filter(p => p.authorId === profileToRender.uid && (currentUser?.uid === profileToRender.uid ? !p.isArchived : canViewPost(p, currentUser, followingIds, allAccounts)))}
+                  allPosts={posts.filter(p => canViewPost(p, currentUser, followingIds, allAccounts))}
                   savedPosts={posts.filter(p => (savedPostIds || []).includes(p.id) || currentUser?.savedPosts?.includes?.(p.id))}
                   onOpenSettings={() => setSettingsOpen(true)}
                   onOpenEditProfile={() => setEditProfileOpen(true)}
@@ -590,12 +673,11 @@ const MainAppContent: React.FC = () => {
                   onOpenReels={() => setCurrentTab('reels')}
                   onOpenLive={() => setLiveStreamOpen(true)}
                   onOpenShop={() => setCurrentTab('shop')}
+                  onViewProfile={handleViewProfile}
+                  onRequireAuth={(msg) => requireAuth(undefined, msg)}
                 />
               )}
             </main>
-
-            {/* Mobile PWA Install Floating Prompt */}
-            {currentTab === 'home' && <PWAInstallBanner />}
 
             {/* Persistent Android Bottom Navigation */}
             <BottomNav
@@ -608,16 +690,58 @@ const MainAppContent: React.FC = () => {
         )}
 
         {/* Global Modals & Overlay Screens */}
+        <InstagramCreateCamera
+          isOpen={createCameraOpen}
+          initialMode={createCameraMode}
+          onClose={() => setCreateCameraOpen(false)}
+          onGoLive={() => setLiveStreamOpen(true)}
+          onComplete={(mode, files, options) => {
+            if (mode === 'story' && files[0]) {
+              setPendingStoryFile(files[0]);
+              setCreateStoryOpen(true);
+            } else if (mode === 'reel' && files[0]) {
+              setPendingReelVideoFile(files[0]);
+              setPendingReelAudio(
+                options?.audioFile ? { file: options.audioFile, title: options.audioTitle } : null
+              );
+              setCreateReelOpen(true);
+            } else if (files.length > 0) {
+              setPendingPostFiles(files);
+              setCreatePostOpen(true);
+            }
+          }}
+        />
+
         <CreatePostModal
           isOpen={createPostOpen}
           onClose={() => setCreatePostOpen(false)}
           onPostCreated={handlePostCreated}
+          initialFiles={pendingPostFiles}
+          onConsumeInitialFiles={() => setPendingPostFiles(null)}
+        />
+
+        <CreateReelModal
+          isOpen={createReelOpen}
+          onClose={() => setCreateReelOpen(false)}
+          initialVideoFile={pendingReelVideoFile}
+          initialAudioFile={pendingReelAudio?.file || null}
+          initialAudioTitle={pendingReelAudio?.title}
+          onConsumeInitialMedia={() => {
+            setPendingReelVideoFile(null);
+            setPendingReelAudio(null);
+          }}
+          onReelCreated={(newReel) => {
+            setPosts(prev => (prev.some(p => p.id === newReel.id) ? prev : [newReel, ...prev]));
+            setCurrentTab('reels');
+          }}
         />
 
         <CreateStoryModal
           isOpen={createStoryOpen}
           onClose={() => setCreateStoryOpen(false)}
           onStoryCreated={handleStoryCreated}
+          initialFile={pendingStoryFile}
+          onConsumeInitialFile={() => setPendingStoryFile(null)}
         />
 
         <StoryViewerModal
@@ -670,6 +794,26 @@ const MainAppContent: React.FC = () => {
           onClose={() => setSelectedPostForOptions(null)}
           onReport={p => setReportingPost(p)}
           onViewProfile={handleViewProfile}
+          onEdit={p => setEditingPost(p)}
+          onDeleted={(deletedId) => {
+            setPosts(prev => prev.filter(p => p.id !== deletedId));
+            if (selectedPostDetail?.id === deletedId) {
+              setSelectedPostDetail(null);
+            }
+          }}
+          onRequireAuth={(msg) => requireAuth(undefined, msg)}
+        />
+
+        <EditPostModal
+          post={editingPost}
+          isOpen={!!editingPost}
+          onClose={() => setEditingPost(null)}
+          onPostUpdated={(updated) => {
+            setPosts(prev => prev.map(p => (p.id === updated.id ? updated : p)));
+            if (selectedPostDetail?.id === updated.id) {
+              setSelectedPostDetail(updated);
+            }
+          }}
         />
 
         {/* Real-time Reporting Modal for Posts */}
@@ -722,6 +866,7 @@ const MainAppContent: React.FC = () => {
           onOpenShare={p => setSelectedPostForShare(p)}
           onOpenOptions={p => setSelectedPostForOptions(p)}
           onViewProfile={handleViewProfile}
+          onRequireAuth={(msg) => requireAuth(undefined, msg)}
         />
 
         {followersModalUser && (
@@ -893,18 +1038,7 @@ const MainAppContent: React.FC = () => {
 };
 
 const AppContent: React.FC = () => {
-  const { loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="w-full h-screen bg-neutral-950 flex flex-col items-center justify-center text-white space-y-3">
-        <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-semibold tracking-wider text-neutral-400">Loading AiSGRAM...</span>
-      </div>
-    );
-  }
-
-  // Guest-First browsing: all visitors see public feed with all posts immediately
+  // Instant-open Guest-First browsing: never block the initial render with a fullscreen loading screen
   return <MainAppContent />;
 };
 

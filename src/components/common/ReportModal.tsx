@@ -22,7 +22,7 @@ const REPORT_REASONS = [
   { id: 'violence', title: 'Violence or dangerous organizations', desc: 'Violent threats, physical harm, weapons, self-harm' },
   { id: 'impersonation', title: 'Scam, fraud or impersonation', desc: 'Pretending to be someone else or stealing identity' },
   { id: 'intellectual_property', title: 'Intellectual property violation', desc: 'Copyright infringement without permission' },
-  { id: 'other', title: 'Something else', desc: 'Other violations against AiS SYMON Community Guidelines' },
+  { id: 'other', title: 'Something else', desc: 'Other violations against Social City Community Guidelines' },
 ];
 
 export const ReportModal: React.FC<ReportModalProps> = ({
@@ -110,7 +110,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 <div className="space-y-1">
                   <h3 className="font-bold text-base text-neutral-900 dark:text-white">Thanks for letting us know</h3>
                   <p className="text-xs text-neutral-500 leading-relaxed">
-                    Your feedback helps us keep the AiS SYMON community safe. Our 24/7 Admin Moderation team will review this report immediately.
+                    Your feedback helps us keep the Social City community safe. Our 24/7 Admin Moderation team will review this report immediately.
                   </p>
                 </div>
                 <button

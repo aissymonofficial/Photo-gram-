@@ -1,470 +1,401 @@
 import React from 'react';
-import { 
-  Users, 
-  Crown, 
-  CheckCircle2, 
-  FileText, 
-  Film, 
-  Heart, 
-  MessageCircle, 
-  ShieldAlert, 
-  UserCheck, 
-  UserX, 
-  TrendingUp, 
-  Radio, 
-  Megaphone, 
-  Sliders, 
-  ArrowRight,
-  Sparkles,
-  Zap,
+import {
+  Users,
+  Crown,
+  CheckCircle2,
+  FileText,
+  Film,
+  Heart,
+  ShieldAlert,
+  Radio,
   Activity,
-  Layers,
   ChevronRight,
-  Rocket,
-  ShieldCheck,
-  Flame,
-  Shield
+  Shield,
+  MessageSquare,
+  Sparkles,
+  Settings,
+  Lock,
+  TrendingUp
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
-import { VerifiedBadge } from '../common/VerifiedBadge';
-import { GoldCrownBadge } from '../common/GoldCrownBadge';
 
 interface AdminDashboardScreenProps {
   onNavigate: (route: string) => void;
 }
 
 export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onNavigate }) => {
-  const { getStats, users, reports, verificationRequests, auditLogs, autoFollowConfig, platformSettings } = useAdmin();
+  const { getStats, auditLogs, autoFollowConfig, platformSettings } = useAdmin();
   const { currentUser } = useAuth();
   const stats = getStats();
 
+  const controlItems = [
+    {
+      route: '/admin/all-user-management',
+      label: 'ইউজার ম্যানেজমেন্ট',
+      icon: Users,
+      accent: 'text-amber-500 bg-amber-500/12',
+      highlight: true,
+    },
+    {
+      route: '/admin/gold-crown',
+      label: 'Gold Crown ও রিং',
+      icon: Crown,
+      accent: 'text-amber-500 bg-amber-500/12',
+      count: stats.pendingGoldCrownRequests > 0 ? stats.pendingGoldCrownRequests : undefined,
+      alert: stats.pendingGoldCrownRequests > 0,
+    },
+    {
+      route: '/admin/verification',
+      label: 'ব্লু ব্যাজ ভেরিফাই',
+      icon: CheckCircle2,
+      accent: 'text-sky-500 bg-sky-500/12',
+      count: stats.pendingVerifications > 0 ? stats.pendingVerifications : undefined,
+      alert: stats.pendingVerifications > 0,
+    },
+    {
+      route: '/admin/users',
+      label: 'ইউজার ডিরেক্টরি',
+      icon: Users,
+      accent: 'text-sky-500 bg-sky-500/12',
+      count: stats.totalUsers,
+    },
+    {
+      route: '/admin/automatic-follow',
+      label: 'অটো-ফলো লক',
+      icon: Radio,
+      accent: 'text-purple-500 bg-purple-500/12',
+    },
+    {
+      route: '/admin/admins',
+      label: 'এডমিন অফিসার্স',
+      icon: Shield,
+      accent: 'text-indigo-500 bg-indigo-500/12',
+    },
+    {
+      route: '/admin/moderation',
+      label: 'ব্যান ও শাস্তি',
+      icon: ShieldAlert,
+      accent: 'text-rose-500 bg-rose-500/12',
+      count: stats.bannedUsers > 0 ? stats.bannedUsers : undefined,
+    },
+    {
+      route: '/admin/reports',
+      label: 'রিপোর্টস',
+      icon: ShieldAlert,
+      accent: 'text-red-500 bg-red-500/12',
+      count: stats.pendingReports > 0 ? stats.pendingReports : undefined,
+      alert: stats.pendingReports > 0,
+    },
+    {
+      route: '/admin/posts',
+      label: 'পোস্টস',
+      icon: FileText,
+      accent: 'text-purple-500 bg-purple-500/12',
+      count: stats.totalPosts,
+    },
+    {
+      route: '/admin/stories',
+      label: 'স্টোরিজ',
+      icon: Film,
+      accent: 'text-pink-500 bg-pink-500/12',
+      count: stats.totalStories,
+    },
+    {
+      route: '/admin/comments',
+      label: 'কমেন্টস',
+      icon: MessageSquare,
+      accent: 'text-teal-500 bg-teal-500/12',
+    },
+    {
+      route: '/admin/explore',
+      label: 'এক্সপ্লোর',
+      icon: Sparkles,
+      accent: 'text-amber-500 bg-amber-500/12',
+    },
+    {
+      route: '/admin/analytics',
+      label: 'অ্যানালিটিক্স',
+      icon: TrendingUp,
+      accent: 'text-emerald-500 bg-emerald-500/12',
+    },
+    {
+      route: '/admin/audit-logs',
+      label: 'অডিট লগ',
+      icon: Activity,
+      accent: 'text-neutral-500 bg-neutral-500/12',
+    },
+    {
+      route: '/admin/security',
+      label: 'সিকিউরিটি',
+      icon: Lock,
+      accent: 'text-blue-500 bg-blue-500/12',
+    },
+    {
+      route: '/admin/settings',
+      label: 'সেটিংস',
+      icon: Settings,
+      accent: 'text-neutral-500 bg-neutral-500/12',
+    },
+  ];
+
   return (
-    <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-24 text-neutral-900 dark:text-neutral-100">
-      {/* 1. Admin Hero Welcome Card */}
-      <div className="p-4 rounded-3xl bg-gradient-to-tr from-amber-500/10 via-yellow-500/5 to-transparent border border-amber-500/20 relative overflow-hidden shadow-xs">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+    <div className="w-full flex-1 p-3 space-y-3.5 overflow-y-auto no-scrollbar pb-20 text-neutral-900 dark:text-neutral-100">
+      {/* 1. Compact Admin Summary Header */}
+      <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2.5 min-w-0">
             <Avatar
-              src={currentUser?.photoURL || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80'}
-              alt="Admin"
+              src={currentUser?.photoURL}
+              alt={currentUser?.username || 'Admin'}
               size="md"
               hasGoldCrown={true}
             />
-            <div>
-              <div className="flex items-center space-x-1.5">
-                <span className="font-bold text-sm">AiS SYMON Console</span>
-                <Crown size={14} className="text-amber-500" />
+            <div className="min-w-0">
+              <div className="flex items-center space-x-1">
+                <span className="font-bold text-xs text-neutral-900 dark:text-white truncate">
+                  {currentUser?.displayName || 'Social City Console'}
+                </span>
+                <Crown size={12} className="text-amber-500 shrink-0" />
               </div>
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400 block">
-                Logged in as @{currentUser?.username || 'aissymon_official'} (Super Admin)
+              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 block truncate">
+                @{currentUser?.username || 'aissymon_official'} · Super Admin
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 text-[10px] font-bold">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>LIVE</span>
-          </div>
+          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+            ● Live
+          </span>
         </div>
 
-        {/* Quick System Health Pill */}
-        <div className="mt-3 pt-3 border-t border-amber-500/10 grid grid-cols-3 gap-2 text-center text-[10px]">
-          <div>
-            <span className="text-neutral-400 block">Auto-Follow</span>
-            <span className={`font-bold ${autoFollowConfig.enabled ? 'text-emerald-500' : 'text-neutral-400'}`}>
-              {autoFollowConfig.enabled ? 'Active (1 Admin)' : 'Disabled'}
-            </span>
-          </div>
-          <div>
-            <span className="text-neutral-400 block">Maintenance</span>
-            <span className={`font-bold ${platformSettings.maintenanceMode ? 'text-amber-500' : 'text-emerald-500'}`}>
-              {platformSettings.maintenanceMode ? 'ON' : 'OFF (Normal)'}
-            </span>
-          </div>
-          <div>
-            <span className="text-neutral-400 block">Registration</span>
-            <span className={`font-bold ${platformSettings.userRegistrationOpen ? 'text-emerald-500' : 'text-red-500'}`}>
-              {platformSettings.userRegistrationOpen ? 'Open' : 'Restricted'}
-            </span>
-          </div>
+        {/* Clean Unboxed Status Strip */}
+        <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-400">
+          <span>
+            অটো-ফলো:{' '}
+            <strong className={autoFollowConfig.enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}>
+              {autoFollowConfig.enabled ? 'চালু' : 'বন্ধ'}
+            </strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            মেইনটেন্যান্স:{' '}
+            <strong className={platformSettings.maintenanceMode ? 'text-amber-500' : 'text-emerald-600 dark:text-emerald-400'}>
+              {platformSettings.maintenanceMode ? 'চালু' : 'স্বাভাবিক'}
+            </strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            সাইন-আপ:{' '}
+            <strong className={platformSettings.userRegistrationOpen ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}>
+              {platformSettings.userRegistrationOpen ? 'খোলা' : 'সীমিত'}
+            </strong>
+          </span>
         </div>
       </div>
 
-      {/* 2. Critical Action Alerts (Pending Payments, Verifications & Reports) */}
+      {/* 2. Pending Quick Action Bar (Concise Single-Line Buttons) */}
       {(stats.pendingGoldCrownRequests > 0 || stats.pendingVerifications > 0 || stats.pendingReports > 0) && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {stats.pendingGoldCrownRequests > 0 && (
             <button
               onClick={() => onNavigate('/admin/gold-crown')}
-              className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-left active:scale-98 transition-all"
+              className="px-3 py-1.5 rounded-lg bg-amber-500 text-black text-[11px] font-bold flex items-center space-x-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
             >
-              <div className="flex items-center justify-between text-amber-600 dark:text-amber-400">
-                <Crown size={16} />
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500 text-black">
-                  {stats.pendingGoldCrownRequests} New
-                </span>
-              </div>
-              <span className="font-bold text-xs text-amber-900 dark:text-amber-200 block mt-1.5">
-                বিকাশ/নগদ পেমেন্ট
-              </span>
-              <span className="text-[10px] text-amber-700 dark:text-amber-300">অনুমোদনের জন্য ক্লিক করুন →</span>
+              <Crown size={13} />
+              <span>পেমেন্ট ({stats.pendingGoldCrownRequests})</span>
             </button>
           )}
-
           {stats.pendingVerifications > 0 && (
             <button
               onClick={() => onNavigate('/admin/verification')}
-              className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-left active:scale-98 transition-all"
+              className="px-3 py-1.5 rounded-lg bg-sky-500 text-white text-[11px] font-bold flex items-center space-x-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
             >
-              <div className="flex items-center justify-between text-sky-600 dark:text-sky-400">
-                <CheckCircle2 size={16} />
-                <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-sky-500 text-white">
-                  {stats.pendingVerifications}
-                </span>
-              </div>
-              <span className="font-bold text-xs text-sky-900 dark:text-sky-200 block mt-1.5">
-                Verification Queue
-              </span>
-              <span className="text-[10px] text-sky-600 dark:text-sky-400">Review pending creators →</span>
+              <CheckCircle2 size={13} />
+              <span>ভেরিফিকেশন ({stats.pendingVerifications})</span>
             </button>
           )}
-
           {stats.pendingReports > 0 && (
             <button
               onClick={() => onNavigate('/admin/reports')}
-              className="p-3 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-left active:scale-98 transition-all"
+              className="px-3 py-1.5 rounded-lg bg-rose-500 text-white text-[11px] font-bold flex items-center space-x-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
             >
-              <div className="flex items-center justify-between text-red-600 dark:text-red-400">
-                <ShieldAlert size={16} />
-                <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-red-500 text-white">
-                  {stats.pendingReports}
-                </span>
-              </div>
-              <span className="font-bold text-xs text-red-900 dark:text-red-200 block mt-1.5">
-                Reports Action
-              </span>
-              <span className="text-[10px] text-red-600 dark:text-red-400">Moderation required →</span>
+              <ShieldAlert size={13} />
+              <span>রিপোর্ট ({stats.pendingReports})</span>
             </button>
           )}
         </div>
       )}
 
-      {/* 3. Core Metric Grid */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">
-            Platform Metrics Overview
+      {/* 3. Platform Metrics Overview */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-[11px] font-bold text-neutral-500">
+            প্ল্যাটফর্ম পরিসংখ্যান
           </span>
           <button
             onClick={() => onNavigate('/admin/analytics')}
-            className="text-[11px] font-bold text-amber-500 hover:underline"
+            className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
           >
-            Detailed Analytics →
+            বিস্তারিত →
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          {/* Total Users */}
-          <div 
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
             onClick={() => onNavigate('/admin/users')}
-            className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs cursor-pointer active:scale-98"
+            className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left active:scale-98 transition-transform"
           >
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <Users size={14} className="text-sky-500" />
-              <span className="text-[9px] font-bold text-emerald-500">+12%</span>
+              <Users size={13} className="text-sky-500" />
+              <span className="text-[9px] text-emerald-500 font-semibold">Live</span>
             </div>
-            <span className="text-base font-extrabold block">{stats.totalUsers}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Total Users</span>
-          </div>
+            <span className="text-sm font-bold tabular-nums block">{stats.totalUsers}</span>
+            <span className="text-[10px] text-neutral-500">মোট ইউজার</span>
+          </button>
 
-          {/* Gold Crown Users */}
-          <div 
+          <button
             onClick={() => onNavigate('/admin/gold-crown')}
-            className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-amber-500/30 shadow-xs cursor-pointer active:scale-98"
+            className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left active:scale-98 transition-transform"
           >
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <Crown size={14} className="text-amber-500" />
-              <span className="text-[9px] font-bold text-amber-500">VIP</span>
+              <Crown size={13} className="text-amber-500" />
+              <span className="text-[9px] text-amber-500 font-semibold">VIP</span>
             </div>
-            <span className="text-base font-extrabold text-amber-500 block">{stats.goldCrownUsers}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Gold Crowns</span>
-          </div>
+            <span className="text-sm font-bold text-amber-500 tabular-nums block">{stats.goldCrownUsers}</span>
+            <span className="text-[10px] text-neutral-500">Gold Crown</span>
+          </button>
 
-          {/* Total Posts */}
-          <div 
+          <button
             onClick={() => onNavigate('/admin/posts')}
-            className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs cursor-pointer active:scale-98"
+            className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left active:scale-98 transition-transform"
           >
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <FileText size={14} className="text-purple-500" />
-              <span className="text-[9px] text-neutral-400">Photo</span>
+              <FileText size={13} className="text-purple-500" />
             </div>
-            <span className="text-base font-extrabold block">{stats.totalPosts}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Live Posts</span>
-          </div>
+            <span className="text-sm font-bold tabular-nums block">{stats.totalPosts}</span>
+            <span className="text-[10px] text-neutral-500">পোস্ট</span>
+          </button>
 
-          {/* Verified Creators */}
-          <div 
+          <button
             onClick={() => onNavigate('/admin/verification')}
-            className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs cursor-pointer active:scale-98"
+            className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left active:scale-98 transition-transform"
           >
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <CheckCircle2 size={14} className="text-sky-500" />
+              <CheckCircle2 size={13} className="text-sky-500" />
             </div>
-            <span className="text-base font-extrabold block">{stats.verifiedUsers}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Verified Badges</span>
-          </div>
+            <span className="text-sm font-bold tabular-nums block">{stats.verifiedUsers}</span>
+            <span className="text-[10px] text-neutral-500">ভেরিফাইড</span>
+          </button>
 
-          {/* Total Likes */}
-          <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs">
+          <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left">
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <Heart size={14} className="text-rose-500" />
+              <Heart size={13} className="text-rose-500" />
             </div>
-            <span className="text-base font-extrabold block">{stats.totalLikes.toLocaleString()}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Total Likes</span>
+            <span className="text-sm font-bold tabular-nums block">{stats.totalLikes.toLocaleString()}</span>
+            <span className="text-[10px] text-neutral-500">মোট লাইক</span>
           </div>
 
-          {/* Stories */}
-          <div 
+          <button
             onClick={() => onNavigate('/admin/stories')}
-            className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs cursor-pointer active:scale-98"
+            className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-left active:scale-98 transition-transform"
           >
             <div className="flex items-center justify-between text-neutral-400 mb-1">
-              <Film size={14} className="text-pink-500" />
+              <Film size={13} className="text-pink-500" />
             </div>
-            <span className="text-base font-extrabold block">{stats.totalStories}</span>
-            <span className="text-[10px] text-neutral-500 font-medium">Active Stories</span>
-          </div>
+            <span className="text-sm font-bold tabular-nums block">{stats.totalStories}</span>
+            <span className="text-[10px] text-neutral-500">স্টোরি</span>
+          </button>
         </div>
       </div>
 
-      {/* 4. Master Action Hubs & Control Centers Organized */}
-      <div className="space-y-4">
-        {/* Category 1: Power Hubs */}
-        <div className="space-y-2">
-          <div className="flex items-center space-x-1.5 px-1">
-            <span className="text-amber-500 text-xs">👑</span>
-            <span className="text-xs font-black text-neutral-700 dark:text-neutral-300 uppercase tracking-wider">
-              ইউজার ও ক্রিয়েটর পাওয়ার হাবস (User Power Hubs)
-            </span>
-          </div>
+      {/* 4. Compact Admin Controls Grid (Clean Name-Only Buttons) */}
+      <div className="space-y-1.5">
+        <span className="text-[11px] font-bold text-neutral-500 px-0.5 block">
+          এডমিন কন্ট্রোল
+        </span>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {/* 1. MASTER UNIFIED: All User Management Card */}
-            <button
-              onClick={() => onNavigate('/admin/all-user-management')}
-              className="sm:col-span-2 p-4 rounded-3xl bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-orange-500/20 border-2 border-amber-500/50 flex items-center justify-between text-left active:scale-98 shadow-md hover:border-amber-400 transition-all group"
-            >
-              <div className="flex items-center space-x-3.5">
-                <div className="p-3 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 text-black shadow-lg shadow-amber-500/25 group-hover:scale-105 transition-transform">
-                  <Users size={22} />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm font-black text-neutral-900 dark:text-white">
-                      অল ইউজার ম্যানেজমেন্ট (All User Management)
-                    </span>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-black shadow-xs">
-                      Master Hub
-                    </span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {controlItems.map(item => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.route}
+                onClick={() => onNavigate(item.route)}
+                className={`px-2.5 py-2 rounded-xl border flex items-center justify-between text-left active:scale-98 transition-all ${
+                  item.highlight
+                    ? 'col-span-2 bg-amber-500/12 border-amber-500/40 hover:bg-amber-500/18'
+                    : 'bg-white dark:bg-neutral-900 border-neutral-200/80 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-center space-x-2 min-w-0">
+                  <div className={`p-1.5 rounded-lg shrink-0 ${item.accent}`}>
+                    <Icon size={14} />
                   </div>
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium block mt-0.5">
-                    আইডিতে ক্লিক করে প্রোফাইল ওপেন, কিবোর্ড থেকে ফলোয়ার-লাইক বৃদ্ধি, পোস্ট লাইক, ভেরিফাই, ক্রাউন ও ব্যান/রিমুভ
+                  <span className={`text-xs font-semibold truncate ${
+                    item.highlight ? 'text-amber-700 dark:text-amber-300 font-bold' : 'text-neutral-800 dark:text-neutral-200'
+                  }`}>
+                    {item.label}
                   </span>
                 </div>
-              </div>
-              <ChevronRight size={20} className="text-amber-500 shrink-0 group-hover:translate-x-1 transition-transform" />
-            </button>
 
-            {/* 2. Gold Crown VIP & Hologram Rings */}
-            <button
-              onClick={() => onNavigate('/admin/gold-crown')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-neutral-900 border border-amber-500/30 flex flex-col justify-between text-left active:scale-98 shadow-xs hover:border-amber-400 transition-all"
-            >
-              <div className="flex items-center justify-between w-full mb-2">
-                <div className="p-2 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                  <Crown size={18} />
+                <div className="flex items-center space-x-1 shrink-0 ml-1">
+                  {item.count !== undefined && (
+                    <span className={`text-[10px] font-bold tabular-nums ${
+                      item.alert ? 'text-rose-500' : 'text-neutral-400'
+                    }`}>
+                      {item.count}
+                    </span>
+                  )}
+                  <ChevronRight size={13} className="text-neutral-400" />
                 </div>
-                {stats.pendingGoldCrownRequests > 0 ? (
-                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-red-500 text-white animate-pulse">
-                    {stats.pendingGoldCrownRequests} New
-                  </span>
-                ) : (
-                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500">
-                    VIP {stats.goldCrownUsers}
-                  </span>
-                )}
-              </div>
-              <div>
-                <span className="text-xs font-black block text-neutral-900 dark:text-white">Gold Crown ও রিং স্যুট</span>
-                <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">৫টি প্রিমিয়াম রিং ও পেমেন্ট রিকোয়েস্ট</span>
-              </div>
-            </button>
-
-            {/* 4. All Users Directory */}
-            <button
-              onClick={() => onNavigate('/admin/users')}
-              className="p-3.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex flex-col justify-between text-left active:scale-98 shadow-xs hover:border-sky-400 transition-all"
-            >
-              <div className="flex items-center justify-between w-full mb-2">
-                <div className="p-2 rounded-xl bg-sky-500/10 text-sky-500 border border-sky-500/20">
-                  <Users size={18} />
-                </div>
-                <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-500">
-                  {stats.totalUsers} Profiles
-                </span>
-              </div>
-              <div>
-                <span className="text-xs font-black block text-neutral-900 dark:text-white">ইউজার ডিরেক্টরি</span>
-                <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-medium">সকল একাউন্ট সার্চ ও প্রোফাইল ইনস্পেক্টর</span>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Category 2: Automation & Security */}
-        <div className="space-y-2">
-          <div className="flex items-center space-x-1.5 px-1">
-            <span className="text-purple-500 text-xs">⚡</span>
-            <span className="text-xs font-black text-neutral-700 dark:text-neutral-300 uppercase tracking-wider">
-              অটোমেশন ও সিকিউরিটি কন্ট্রোল (Automation & Security)
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            {/* Automatic Admin Follow */}
-            <button
-              onClick={() => onNavigate('/admin/automatic-follow')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex items-center space-x-2.5 text-left active:scale-98 shadow-xs"
-            >
-              <div className="p-2 rounded-xl bg-purple-500/10 text-purple-500 border border-purple-500/20 shrink-0">
-                <Radio size={16} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-bold block truncate">অটো-ফলো লক</span>
-                <span className="text-[10px] text-neutral-400 truncate">নতুন আইডির অটো ফলো</span>
-              </div>
-            </button>
-
-            {/* Admin Officers (DB Only) */}
-            <button
-              onClick={() => onNavigate('/admin/admins')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex items-center space-x-2.5 text-left active:scale-98 shadow-xs"
-            >
-              <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20 shrink-0">
-                <Shield size={16} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-bold block truncate">এডমিন অফিসার্স</span>
-                <span className="text-[10px] text-amber-500 font-bold truncate">🔒 DB রুলস অনলি</span>
-              </div>
-            </button>
-
-            {/* Moderation Actions / Bans */}
-            <button
-              onClick={() => onNavigate('/admin/moderation')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex items-center space-x-2.5 text-left active:scale-98 shadow-xs"
-            >
-              <div className="p-2 rounded-xl bg-red-500/10 text-red-500 border border-red-500/20 shrink-0">
-                <ShieldAlert size={16} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-bold block truncate">ব্যান ও শাস্তি তালিকা</span>
-                <span className="text-[10px] text-neutral-400 truncate">{stats.bannedUsers} Banned</span>
-              </div>
-            </button>
-
-            {/* Audit Logs */}
-            <button
-              onClick={() => onNavigate('/admin/audit-logs')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex items-center space-x-2.5 text-left active:scale-98 shadow-xs"
-            >
-              <div className="p-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0">
-                <Activity size={16} />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-bold block truncate">লাইভ অডিট লগ</span>
-                <span className="text-[10px] text-neutral-400 truncate">{auditLogs.length} Records</span>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* Category 3: Community & Content Moderation */}
-        <div className="space-y-2">
-          <div className="flex items-center space-x-1.5 px-1">
-            <span className="text-sky-500 text-xs">📸</span>
-            <span className="text-xs font-black text-neutral-700 dark:text-neutral-300 uppercase tracking-wider">
-              কমিউনিটি ও কনটেন্ট মডারেশন (Content Moderation)
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => onNavigate('/admin/reports')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex flex-col items-center text-center active:scale-98 shadow-xs"
-            >
-              <ShieldAlert size={18} className={stats.pendingReports > 0 ? 'text-red-500' : 'text-neutral-400'} />
-              <span className="text-xs font-bold mt-1.5 block">রিপোর্টস</span>
-              <span className="text-[9px] text-neutral-400">{stats.pendingReports} pending</span>
-            </button>
-
-            <button
-              onClick={() => onNavigate('/admin/posts')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex flex-col items-center text-center active:scale-98 shadow-xs"
-            >
-              <FileText size={18} className="text-purple-500" />
-              <span className="text-xs font-bold mt-1.5 block">পোস্টস</span>
-              <span className="text-[9px] text-neutral-400">{stats.totalPosts} items</span>
-            </button>
-
-            <button
-              onClick={() => onNavigate('/admin/stories')}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 flex flex-col items-center text-center active:scale-98 shadow-xs"
-            >
-              <Film size={18} className="text-pink-500" />
-              <span className="text-xs font-bold mt-1.5 block">স্টোরিজ</span>
-              <span className="text-[9px] text-neutral-400">{stats.totalStories} items</span>
-            </button>
-          </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* 5. Recent Admin Audit Feed */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">
-            Live Administrative Audit
+      {/* 5. Recent Admin Audit Feed (Clean Hairline List) */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-[11px] font-bold text-neutral-500">
+            সাম্প্রতিক কার্যক্রম
           </span>
           <button
             onClick={() => onNavigate('/admin/audit-logs')}
-            className="text-[11px] font-bold text-amber-500 hover:underline"
+            className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline"
           >
-            View All →
+            সব দেখুন →
           </button>
         </div>
 
-        <div className="space-y-1.5">
-          {(auditLogs || []).slice(0, 4).map(log => (
-            <div
-              key={log.id}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-xs space-y-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-amber-500 text-[11px]">{log.action}</span>
-                <span className="text-[10px] text-neutral-400">
-                  {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              </div>
-              <p className="text-neutral-700 dark:text-neutral-300 text-[11px]">{log.reason}</p>
-              <div className="flex items-center justify-between text-[10px] text-neutral-400 pt-0.5">
-                <span>Target: {log.targetName || log.targetId}</span>
-                <span>By @{log.adminUsername}</span>
-              </div>
+        <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-800 divide-y divide-neutral-100 dark:divide-neutral-800 overflow-hidden">
+          {(auditLogs || []).slice(0, 4).length === 0 ? (
+            <div className="p-4 text-center text-[11px] text-neutral-400">
+              এখনো কোনো অডিট রেকর্ড নেই
             </div>
-          ))}
+          ) : (
+            (auditLogs || []).slice(0, 4).map(log => (
+              <div key={log.id} className="px-3 py-2 text-xs space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-amber-600 dark:text-amber-400 text-[11px] truncate">
+                    {log.action}
+                  </span>
+                  <span className="text-[10px] text-neutral-400 tabular-nums shrink-0">
+                    {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+                <p className="text-neutral-600 dark:text-neutral-300 text-[11px] truncate">
+                  {log.reason}
+                </p>
+                <div className="flex items-center justify-between text-[10px] text-neutral-400">
+                  <span className="truncate">{log.targetName || log.targetId}</span>
+                  <span className="shrink-0">@{log.adminUsername}</span>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

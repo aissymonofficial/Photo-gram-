@@ -93,8 +93,9 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs select-none">
+    <>
+      <AnimatePresence>
+        <div key="admin-user-profile-backdrop" className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs select-none">
         <motion.div
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
@@ -267,13 +268,13 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                     </div>
                     <button
                       onClick={() => toggleUserGoldCrown(user.uid, !user.hasGoldCrown)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
                         user.hasGoldCrown
-                          ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black shadow-md'
+                          ? 'bg-amber-500 text-black'
                           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
                       }`}
                     >
-                      {user.hasGoldCrown ? 'Active 👑' : 'Grant Crown'}
+                      {user.hasGoldCrown ? 'চালু' : 'VIP দিন'}
                     </button>
                   </div>
 
@@ -306,11 +307,17 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                           >
                             <div className="flex items-center space-x-2 min-w-0">
                               <HolographicFrame size="sm" style={r.id}>
-                                <img
-                                  src={user.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
-                                  alt={user.username}
-                                  className="w-full h-full rounded-full object-cover"
-                                />
+                                {user.photoURL ? (
+                                  <img
+                                    src={user.photoURL}
+                                    alt={user.username}
+                                    className="w-full h-full rounded-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full rounded-full bg-neutral-700 text-white text-[10px] font-bold flex items-center justify-center uppercase">
+                                    {(user.username || 'U')[0]}
+                                  </div>
+                                )}
                               </HolographicFrame>
                               <div className="flex flex-col min-w-0">
                                 <div className="flex items-center space-x-1">
@@ -350,13 +357,13 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                     </div>
                     <button
                       onClick={() => toggleUserVerification(user.uid, !user.isVerified)}
-                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
                         user.isVerified
                           ? 'bg-sky-500 text-white'
                           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
                       }`}
                     >
-                      {user.isVerified ? 'Verified ✓' : 'Verify'}
+                      {user.isVerified ? 'ভেরিফাইড' : 'ভেরিফাই'}
                     </button>
                   </div>
                 </div>
@@ -513,12 +520,13 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
           </div>
         </motion.div>
       </div>
-
-      <AdminCountCorrectionModal
-        user={user}
-        isOpen={showCountModal}
-        onClose={() => setShowCountModal(false)}
-      />
     </AnimatePresence>
+
+    <AdminCountCorrectionModal
+      user={user}
+      isOpen={showCountModal}
+      onClose={() => setShowCountModal(false)}
+    />
+  </>
   );
 };

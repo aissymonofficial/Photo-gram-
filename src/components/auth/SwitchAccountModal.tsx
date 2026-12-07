@@ -127,7 +127,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                         </div>
                         <span className="text-[11px] text-neutral-400 truncate">
                           {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(account.role?.toLowerCase()?.trim() || '')
-                            ? 'AiS SYMON Official Admin'
+                            ? 'Social City Official Admin'
                             : account.displayName || 'Device Account'}
                         </span>
                       </div>
@@ -135,7 +135,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
 
                     <div className="flex items-center space-x-2 shrink-0 ml-2">
                       {isCurrent ? (
-                        <div className="w-6 h-6 rounded-full bg-sky-500 text-white flex items-center justify-center">
+                        <div className="w-6 h-6 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 flex items-center justify-center">
                           <Check size={14} className="stroke-[3]" />
                         </div>
                       ) : (
@@ -143,7 +143,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSelectAccount(account.uid)}
-                            className="text-xs font-semibold text-sky-500 hover:text-sky-600 cursor-pointer px-1.5 py-1"
+                            className="text-xs font-semibold text-neutral-950 dark:text-white underline underline-offset-2 cursor-pointer px-1.5 py-1"
                           >
                             Switch
                           </button>
@@ -166,7 +166,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
               })}
             </div>
           ) : (
-            <div className="p-4 text-center rounded-2xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200/60 dark:border-neutral-800">
+            <div className="p-4 text-center rounded-2xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
               <p className="text-xs text-neutral-400">No accounts currently saved on this device</p>
             </div>
           )}
@@ -178,9 +178,9 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                 onClose();
                 onOpenLogin();
               }}
-              className="w-full py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700/80 text-xs font-bold flex items-center justify-center space-x-2 transition-colors active:scale-98"
+              className="w-full py-3 rounded-2xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-xs font-bold flex items-center justify-center space-x-2 transition-colors active:scale-98"
             >
-              <LogIn size={16} className="text-sky-500" />
+              <LogIn size={16} className="text-neutral-950 dark:text-white" />
               <span>Log in to an existing account</span>
             </button>
 
@@ -189,7 +189,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                 onClose();
                 onOpenSignup();
               }}
-              className="w-full py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center justify-center space-x-2 transition-colors shadow-md shadow-sky-500/20 active:scale-98"
+              className="w-full py-3 rounded-2xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 text-xs font-bold flex items-center justify-center space-x-2 transition-colors shadow-sm active:scale-98"
             >
               <Plus size={16} />
               <span>Create new account</span>

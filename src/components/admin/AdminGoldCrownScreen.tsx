@@ -156,59 +156,55 @@ export const AdminGoldCrownScreen: React.FC = () => {
   return (
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-28 text-neutral-900 dark:text-neutral-100">
       {/* Header Banner */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-amber-500/5 border border-amber-500/30 space-y-3 relative overflow-hidden shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="p-2.5 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-400 text-black shadow-md">
-              <Crown size={22} className="stroke-[2.5]" />
+      <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 min-w-0">
+            <div className="p-2 rounded-xl bg-amber-500 text-black shrink-0">
+              <Crown size={17} className="stroke-[2.5]" />
             </div>
-            <div>
-              <h2 className="text-sm font-extrabold flex items-center space-x-1.5">
-                <span>Gold Crown & Payment Suite</span>
+            <div className="min-w-0">
+              <h2 className="text-xs font-extrabold truncate">
+                Gold Crown ও পেমেন্ট
               </h2>
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                bKash / Nagad payment gateway & manual VIP approval
+              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 block truncate">
+                {goldCrownUsers.length} VIP • {pendingCount} পেন্ডিং রিকোয়েস্ট
               </span>
             </div>
           </div>
-          <div className="flex items-center space-x-2">
-            {pendingCount > 0 && (
-              <span className="px-2.5 py-1 rounded-full bg-amber-500 text-black text-[11px] font-extrabold animate-pulse">
-                {pendingCount} Pending
-              </span>
-            )}
-            <span className="px-2.5 py-1 rounded-full bg-neutral-900/10 dark:bg-white/10 text-neutral-700 dark:text-neutral-300 text-[11px] font-bold">
-              {goldCrownUsers.length} VIP Users
-            </span>
-          </div>
+
+          <button
+            onClick={() => setShowGrantModal(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[11px] font-extrabold active:scale-95 shrink-0 flex items-center space-x-1"
+          >
+            <Plus size={13} />
+            <span>VIP দিন</span>
+          </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 rounded-2xl bg-neutral-200/70 dark:bg-neutral-800/80 p-1 gap-1">
+        <div className="grid grid-cols-4 rounded-xl bg-neutral-200/70 dark:bg-neutral-800/80 p-1 gap-1">
           <button
             onClick={() => setActiveTab('rings')}
-            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center space-x-1 ${
               activeTab === 'rings'
-                ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-xs'
+                ? 'bg-neutral-900 dark:bg-white text-white dark:text-black'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
             }`}
           >
-            <Sparkles size={14} />
-            <span>হোলোগ্রাম রিং স্যুট</span>
+            <span className="truncate">রিং স্যুট</span>
           </button>
 
           <button
             onClick={() => setActiveTab('requests')}
-            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center space-x-1 ${
               activeTab === 'requests'
-                ? 'bg-white dark:bg-neutral-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                ? 'bg-neutral-900 dark:bg-white text-white dark:text-black'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
             }`}
           >
-            <CreditCard size={14} />
-            <span>পেমেন্ট রিকোয়েস্ট</span>
+            <span className="truncate">রিকোয়েস্ট</span>
             {pendingCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-amber-500 text-black text-[10px] flex items-center justify-center font-black">
+              <span className="px-1 rounded-full bg-amber-500 text-black text-[9px] font-black tabular-nums">
                 {pendingCount}
               </span>
             )}
@@ -216,65 +212,61 @@ export const AdminGoldCrownScreen: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('users')}
-            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center ${
               activeTab === 'users'
-                ? 'bg-white dark:bg-neutral-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                ? 'bg-neutral-900 dark:bg-white text-white dark:text-black'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
             }`}
           >
-            <Crown size={14} />
-            <span>সক্রিয় VIP</span>
+            <span className="truncate">VIP তালিকা</span>
           </button>
 
           <button
             onClick={() => setActiveTab('settings')}
-            className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center ${
               activeTab === 'settings'
-                ? 'bg-white dark:bg-neutral-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                ? 'bg-neutral-900 dark:bg-white text-white dark:text-black'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900'
             }`}
           >
-            <Sliders size={14} />
-            <span>বিকাশ/নগদ কনফিগ</span>
+            <span className="truncate">পেমেন্ট</span>
           </button>
         </div>
       </div>
 
       {/* Success Notification Banner for Ring Assignment */}
       {assignRingSuccess && (
-        <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-2 animate-in fade-in duration-200">
-          <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+        <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center space-x-2">
+          <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
           <span>{assignRingSuccess}</span>
         </div>
       )}
 
       {/* ================= TAB 0: HOLOGRAM RING SUITE (5 TIERS) ================= */}
       {activeTab === 'rings' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Header Banner */}
-          <div className="p-4 rounded-3xl bg-gradient-to-r from-purple-900/30 via-pink-900/20 to-blue-900/30 border border-purple-500/30 backdrop-blur-md space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-pink-500 via-purple-500 to-cyan-400 flex items-center justify-center shadow-md">
-                  <Sparkles size={16} className="text-white" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-neutral-900 dark:text-white">
-                    হোলোগ্রাফিক প্রোফাইল রিং স্যুট (৫টি প্রিমিয়াম টিয়ার)
-                  </h3>
-                  <p className="text-[11px] text-neutral-600 dark:text-neutral-300">
-                    প্রতিটি ডিজাইন আগেরটি থেকে আরও উন্নত ও চোখধাঁধানো অ্যানিমেশনে সজ্জিত। এডমিন যে কোনো অ্যাকাউন্টে ১-ক্লিকে যুক্ত করতে পারবেন।
-                  </p>
-                </div>
+          <div className="p-3 rounded-2xl bg-purple-900/15 border border-purple-500/25 flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-2 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-pink-500 via-purple-500 to-cyan-400 flex items-center justify-center shrink-0">
+                <Sparkles size={14} className="text-white" />
               </div>
-              <button
-                onClick={() => setShowGrantModal(true)}
-                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-black shadow-md active:scale-95 shrink-0 flex items-center space-x-1"
-              >
-                <Plus size={14} />
-                <span>অ্যাকাউন্টে যুক্ত করুন</span>
-              </button>
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
+                  হোলোগ্রাফিক প্রোফাইল রিং (৫ টিয়ার)
+                </h3>
+                <p className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">
+                  যেকোনো একাউন্টে ১-ক্লিকে রিং যুক্ত করুন
+                </p>
+              </div>
             </div>
+            <button
+              onClick={() => setShowGrantModal(true)}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-black text-[11px] font-bold active:scale-95 shrink-0 flex items-center space-x-1"
+            >
+              <Plus size={13} />
+              <span>যুক্ত করুন</span>
+            </button>
           </div>
 
           {/* 5 Hologram Ring Showcase Cards */}
@@ -330,15 +322,15 @@ export const AdminGoldCrownScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleQuickAssignRing(currentUser.uid, tier.id)}
-                      className={`px-3 py-2 rounded-xl text-[11px] font-black border transition-all active:scale-95 flex items-center justify-center space-x-1 shrink-0 ${
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all active:scale-95 flex items-center justify-center space-x-1 shrink-0 ${
                         currentUser.hologramRingStyle === tier.id && currentUser.hasGoldCrown
-                          ? 'bg-amber-500 text-black border-amber-400 shadow-xs'
+                          ? 'bg-amber-500 text-black border-amber-400'
                           : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
                       }`}
                     >
-                      <span>👑 আমার আইডিতে দিন</span>
+                      <span>আমার আইডি</span>
                       {currentUser.hologramRingStyle === tier.id && currentUser.hasGoldCrown && (
-                        <span className="text-[9px] bg-black text-white px-1.5 py-0.5 rounded-full">Active</span>
+                        <span className="text-[9px] bg-black text-white px-1 py-0.2 rounded-full">✓</span>
                       )}
                     </button>
                   )}
@@ -526,18 +518,18 @@ export const AdminGoldCrownScreen: React.FC = () => {
                       <div className="flex items-center space-x-2 pt-1">
                         <button
                           onClick={() => setRejectModalReq(req)}
-                          className="flex-1 py-2.5 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 text-xs font-extrabold transition-all hover:bg-red-100 active:scale-98 flex items-center justify-center space-x-1.5"
+                          className="flex-1 py-2 px-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 text-xs font-bold transition-all hover:bg-red-100 active:scale-95 flex items-center justify-center space-x-1"
                         >
-                          <XCircle size={15} />
-                          <span>বাতিল করুন (Reject)</span>
+                          <XCircle size={14} />
+                          <span>বাতিল</span>
                         </button>
 
                         <button
                           onClick={() => setApproveModalReq(req)}
-                          className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-black shadow-md shadow-emerald-500/20 active:scale-98 flex items-center justify-center space-x-1.5 hover:opacity-95"
+                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
                         >
-                          <CheckCircle2 size={16} />
-                          <span>অনুমোদন ও VIP প্রদান (Approve)</span>
+                          <CheckCircle2 size={14} />
+                          <span>অনুমোদন</span>
                         </button>
                       </div>
                     )}
@@ -742,10 +734,10 @@ export const AdminGoldCrownScreen: React.FC = () => {
             {/* Save Button */}
             <button
               type="submit"
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-black shadow-md shadow-amber-500/20 active:scale-98 flex items-center justify-center space-x-2"
+              className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold active:scale-98 flex items-center justify-center space-x-1.5"
             >
-              <Save size={16} />
-              <span>পেমেন্ট সেটিংস সেভ করুন (Save Settings)</span>
+              <Save size={15} />
+              <span>সেটিংস সেভ করুন</span>
             </button>
           </div>
         </form>
@@ -753,14 +745,14 @@ export const AdminGoldCrownScreen: React.FC = () => {
 
       {/* ================= TAB 3: ACTIVE USERS & MANUAL GRANT ================= */}
       {activeTab === 'users' && (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {/* Grant New Crown Trigger Button */}
           <button
             onClick={() => setShowGrantModal(true)}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-black shadow-md active:scale-98 flex items-center justify-center space-x-1.5"
+            className="w-full py-2 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold active:scale-98 flex items-center justify-center space-x-1.5"
           >
-            <Plus size={16} />
-            <span>সরাসরি Gold Crown VIP প্রদান করুন (Manual Grant)</span>
+            <Plus size={15} />
+            <span>VIP প্রদান করুন</span>
           </button>
 
           {/* Search Box */}
@@ -832,9 +824,9 @@ export const AdminGoldCrownScreen: React.FC = () => {
 
                       <button
                         onClick={() => handleRevokeCrown(user.uid, user.username)}
-                        className="px-2.5 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-[11px] font-bold border border-red-200 dark:border-red-800 active:scale-95"
+                        className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-[11px] font-bold border border-red-200 dark:border-red-800 active:scale-95 shrink-0"
                       >
-                        Deactivate
+                        বন্ধ করুন
                       </button>
                     </div>
                   </div>

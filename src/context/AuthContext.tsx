@@ -4,6 +4,7 @@ import {
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signInAnonymously,
+  sendPasswordResetEmail,
   signOut, 
   onAuthStateChanged,
   User as FirebaseUser
@@ -57,43 +58,73 @@ const getCredential = (key?: string): string | undefined => {
   return current[key.toLowerCase().trim()];
 };
 
-const verifyPasswordForAccount = async (account: UserProfile, pass: string): Promise<boolean> => {
+const verifyPasswordForAccount = async (
+  account: UserProfile,
+  pass: string,
+  onFirebaseAuthSuccess?: (firebaseUid: string) => void
+): Promise<boolean> => {
   const cleanPass = pass.trim();
-  if (!cleanPass) return false;
+  if (!cleanPass && !pass) return false;
 
   const emailKey = account.email?.toLowerCase().trim();
   const usernameKey = account.username?.toLowerCase().trim();
   const storedPass = (emailKey ? getCredential(emailKey) : undefined) || (usernameKey ? getCredential(usernameKey) : undefined);
+  const docPassHash = (account as any).passwordHash as string | undefined;
 
-  // 1. If we have a cached local credential, compare directly
-  if (storedPass) {
-    return storedPass === cleanPass;
-  }
-
-  // 2. If passwordHash is stored on the document, compare directly
-  if ((account as any).passwordHash) {
-    const matches = (account as any).passwordHash === cleanPass;
-    if (matches && emailKey) saveCredential(emailKey, cleanPass);
-    return matches;
-  }
-
-  // 3. If user has an email, try authenticating with Firebase Auth
-  if (account.email) {
-    try {
-      const res = await signInWithEmailAndPassword(auth, account.email, cleanPass);
-      if (res.user) {
-        if (emailKey) saveCredential(emailKey, cleanPass);
-        if (usernameKey) saveCredential(usernameKey, cleanPass);
-        return true;
-      }
-    } catch (fbErr: any) {
-      if (fbErr?.code === 'auth/wrong-password' || fbErr?.code === 'auth/invalid-credential' || fbErr?.code === 'auth/user-not-found') {
-        return false;
+  // 1. Always attempt real Firebase Auth first when email exists (handles password resets & cross-device logins)
+  let fbErrorCode = '';
+  if (emailKey) {
+    const candidates = pass !== cleanPass ? [cleanPass, pass] : [cleanPass];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      try {
+        const res = await signInWithEmailAndPassword(auth, emailKey, candidate);
+        if (res.user) {
+          saveCredential(emailKey, candidate);
+          if (usernameKey) saveCredential(usernameKey, candidate);
+          onFirebaseAuthSuccess?.(res.user.uid);
+          // Sync latest verified password hash on Firestore doc
+          if (account.uid && docPassHash !== candidate) {
+            setDoc(doc(db, 'users', account.uid), { passwordHash: candidate, firebaseAuthCreated: true }, { merge: true }).catch(() => {});
+          }
+          return true;
+        }
+      } catch (fbErr: any) {
+        fbErrorCode = fbErr?.code || fbErrorCode;
+        if (fbErrorCode === 'auth/too-many-requests') {
+          break;
+        }
       }
     }
   }
 
-  // Strictly return false - no auto-allow or weak fallbacks!
+  // 2. Fallback for legacy Firestore-only accounts or where Firebase Auth user was never provisioned
+  const localMatches = Boolean(
+    (docPassHash && (docPassHash === cleanPass || docPassHash === pass)) ||
+    (storedPass && (storedPass === cleanPass || storedPass === pass))
+  );
+
+  if (localMatches) {
+    // Allow fallback when Firebase didn't explicitly confirm a different password for an existing Firebase Auth user
+    const isConfirmedMismatchOnAuthUser =
+      fbErrorCode === 'auth/wrong-password' ||
+      (fbErrorCode === 'auth/invalid-credential' && (account as any).firebaseAuthCreated === true && !account.uid?.startsWith('user_'));
+
+    if (!isConfirmedMismatchOnAuthUser) {
+      if (emailKey) saveCredential(emailKey, cleanPass || pass);
+      if (usernameKey) saveCredential(usernameKey, cleanPass || pass);
+      // Silently ensure Firebase Auth user exists if user-not-found or legacy doc
+      if (emailKey && (fbErrorCode === 'auth/user-not-found' || account.uid?.startsWith('user_'))) {
+        createUserWithEmailAndPassword(auth, emailKey, cleanPass || pass).catch(() => {});
+      }
+      return true;
+    }
+  }
+
+  if (fbErrorCode === 'auth/too-many-requests') {
+    throw new Error('অনেকবার ভুল পাসওয়ার্ড চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।');
+  }
+
   return false;
 };
 
@@ -158,7 +189,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [followingIds, setFollowingIds] = useState<string[]>([]);
   const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
   const [likedPostIds, setLikedPostIds] = useState<string[]>([]);
@@ -173,7 +204,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.filter(u => u && u.uid && !u.uid.startsWith('demo_user_') && !u.uid.includes('demo') && !u.username?.toLowerCase().includes('demo'));
+          return parsed.filter(u => u && u.uid && !u.uid.startsWith('demo_user_'));
         }
       }
     } catch (e) {
@@ -184,13 +215,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sync custom accounts to localStorage and isolated device accounts
   const saveCustomAccount = (account: UserProfile) => {
-    if (!account?.uid || account.uid.startsWith('demo_user_') || account.uid.includes('demo') || account.username?.toLowerCase().includes('demo')) return;
+    if (!account?.uid || account.uid.startsWith('demo_user_')) return;
     
     // Save to this physical device's isolated storage
     saveDeviceAccount(account);
 
     setAllAccounts(prev => {
-      const filteredPrev = prev.filter(u => u && u.uid && !u.uid.startsWith('demo_user_') && !u.uid.includes('demo') && !u.username?.toLowerCase().includes('demo'));
+      const filteredPrev = prev.filter(u => u && u.uid && !u.uid.startsWith('demo_user_'));
       const exists = filteredPrev.some(u => u.uid === account.uid);
       const updated = exists ? filteredPrev.map(u => u.uid === account.uid ? account : u) : [account, ...filteredPrev];
       try {
@@ -289,7 +320,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn('Anonymous auth note:', anonErr);
         }
       }
-      setLoading(false);
     });
     return () => unsubAuth();
   }, []);
@@ -307,14 +337,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 1. Real-time deterministic likes listener
       const likesQuery = query(collection(db, 'likes'), where('userId', '==', currentUser.uid));
       const unsubLikes = onSnapshot(likesQuery, (snapshot) => {
-        const lIds: string[] = [];
+        const lIds = new Set<string>();
         snapshot.forEach(d => {
           const data = d.data();
           if (data && data.postId) {
-            lIds.push(data.postId);
+            lIds.add(data.postId);
           }
         });
-        setLikedPostIds(lIds);
+        setLikedPostIds(Array.from(lIds));
       }, (err) => {
         console.warn('Real-time likes sync note:', err);
       });
@@ -322,14 +352,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 2. Real-time follows listener
       const followsQuery = query(collection(db, 'follows'), where('followerId', '==', currentUser.uid));
       const unsubFollows = onSnapshot(followsQuery, (snapshot) => {
-        const fIds: string[] = [];
+        const fIds = new Set<string>();
         snapshot.forEach(d => {
           const data = d.data();
           if (data && data.followingId) {
-            fIds.push(data.followingId);
+            fIds.add(data.followingId);
           }
         });
-        setFollowingIds(fIds);
+        setFollowingIds(Array.from(fIds));
       }, (err) => {
         console.warn('Real-time follows sync note:', err);
       });
@@ -337,14 +367,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 3. Real-time saved posts listener
       const savedQuery = query(collection(db, 'savedPosts'), where('userId', '==', currentUser.uid));
       const unsubSaved = onSnapshot(savedQuery, (snapshot) => {
-        const sIds: string[] = [];
+        const sIds = new Set<string>();
         snapshot.forEach(d => {
           const data = d.data();
           if (data && data.postId) {
-            sIds.push(data.postId);
+            sIds.add(data.postId);
           }
         });
-        setSavedPostIds(sIds);
+        setSavedPostIds(Array.from(sIds));
       }, (err) => {
         console.warn('Real-time saved sync note:', err);
       });
@@ -398,10 +428,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem('aissymon_registered_accounts', JSON.stringify(merged));
           } catch (e) {}
 
-          // Update currentUser if modified remotely
+          // Update currentUser if modified remotely (prioritize exact UID match over email match)
           setCurrentUser((curr) => {
             if (!curr) return null;
-            const updated = merged.find(u => u.uid === curr.uid || (u.email && u.email.toLowerCase() === curr.email?.toLowerCase()));
+            const updated =
+              merged.find(u => u.uid === curr.uid) ||
+              merged.find(u => curr.email && u.email && u.email.toLowerCase().trim() === curr.email.toLowerCase().trim());
             if (updated) {
               return { ...curr, ...updated };
             }
@@ -420,44 +452,90 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const findFirestoreUserByEmail = async (rawTrimmedEmail: string, lowerEmail: string): Promise<UserProfile | undefined> => {
+    try {
+      // 1. Exact lowercase email query
+      const qLower = query(collection(db, 'users'), where('email', '==', lowerEmail));
+      const snapLower = await getDocs(qLower);
+      if (!snapLower.empty) {
+        const d = snapLower.docs[0];
+        return { ...d.data(), uid: d.data().uid || d.id } as UserProfile;
+      }
+
+      // 2. Query normalized emailLower field
+      const qEmailLower = query(collection(db, 'users'), where('emailLower', '==', lowerEmail));
+      const snapEmailLower = await getDocs(qEmailLower);
+      if (!snapEmailLower.empty) {
+        const d = snapEmailLower.docs[0];
+        return { ...d.data(), uid: d.data().uid || d.id } as UserProfile;
+      }
+
+      // 3. Exact raw-cased email query (handles earlier accounts stored with capital letters)
+      if (rawTrimmedEmail !== lowerEmail) {
+        const qRaw = query(collection(db, 'users'), where('email', '==', rawTrimmedEmail));
+        const snapRaw = await getDocs(qRaw);
+        if (!snapRaw.empty) {
+          const d = snapRaw.docs[0];
+          return { ...d.data(), uid: d.data().uid || d.id } as UserProfile;
+        }
+      }
+
+      // 4. Case-insensitive scan fallback for any differently-cased stored emails
+      const allSnap = await getDocs(collection(db, 'users'));
+      for (const d of allSnap.docs) {
+        const data = d.data();
+        if (data?.email && String(data.email).toLowerCase().trim() === lowerEmail) {
+          return { ...data, uid: data.uid || d.id } as UserProfile;
+        }
+      }
+    } catch (dbErr) {
+      console.warn('Firestore email lookup note:', dbErr);
+    }
+
+    // 5. Fallback scan in persisted local caches if Firestore returned nothing or was unreachable
+    try {
+      for (const storageKey of ['aissymon_registered_accounts', 'aissymon_admin_users']) {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const found = parsed.find(
+            (u: any) => u && u.email && String(u.email).toLowerCase().trim() === lowerEmail
+          );
+          if (found) return found as UserProfile;
+        }
+      }
+    } catch {}
+
+    return undefined;
+  };
+
   const loginWithEmail = async (emailInput: string, pass: string) => {
-    setLoading(true);
-    const cleanEmail = emailInput.trim().toLowerCase();
+    const rawTrimmed = emailInput.trim();
+    const cleanEmail = rawTrimmed.toLowerCase();
     const cleanPass = pass.trim();
 
     if (!cleanEmail) {
-      setLoading(false);
       throw new Error('Please enter your email address.');
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(cleanEmail)) {
-      setLoading(false);
       throw new Error('Please enter a valid email address (e.g. name@example.com). Logging in with a username is not permitted.');
     }
 
     if (!cleanPass) {
-      setLoading(false);
       throw new Error('Please enter your password.');
     }
 
     try {
-      // Check ONLY by email against allAccounts
-      let matchedAccount = allAccounts.find(
-        acc => acc.email?.toLowerCase().trim() === cleanEmail
-      );
-
-      // If not in local list, query Firestore users collection strictly by email
+      // Always prefer fresh Firestore lookup so password resets / updates on another browser aren't stale,
+      // falling back to local allAccounts cache if offline.
+      let matchedAccount = await findFirestoreUserByEmail(rawTrimmed, cleanEmail);
       if (!matchedAccount) {
-        try {
-          const qByEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
-          const snapEmail = await getDocs(qByEmail);
-          if (!snapEmail.empty) {
-            matchedAccount = snapEmail.docs[0].data() as UserProfile;
-          }
-        } catch (dbErr) {
-          console.warn('Firestore email lookup note:', dbErr);
-        }
+        matchedAccount = allAccounts.find(
+          acc => acc.email?.toLowerCase().trim() === cleanEmail
+        );
       }
 
       if (matchedAccount) {
@@ -471,26 +549,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           throw new Error('This account is deactivated. Please register or contact support.');
         }
 
-        const isPasswordValid = await verifyPasswordForAccount(matchedAccount, cleanPass);
+        let verifiedFirebaseUid: string | undefined;
+        const isPasswordValid = await verifyPasswordForAccount(matchedAccount, pass, (fbUid) => {
+          verifiedFirebaseUid = fbUid;
+        });
 
         if (!isPasswordValid) {
           throw new Error('Incorrect password. Please check your password and try again.');
         }
 
-        // Attempt Firebase sign-in if email exists
-        if (matchedAccount.email) {
-          try {
-            await signInWithEmailAndPassword(auth, matchedAccount.email, cleanPass);
-          } catch (fbErr: any) {
-            console.warn('Firebase Auth note:', fbErr.message);
-          }
-        }
-
         // Check if account has admin role in Firestore or adminUsers collection
+        const checkUid = matchedAccount.uid || verifiedFirebaseUid;
         let isDbAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedAccount.role?.toLowerCase()?.trim() || '');
-        if (!isDbAdmin && matchedAccount.uid) {
+        if (!isDbAdmin && checkUid) {
           try {
-            const adminDoc = await getDoc(doc(db, 'adminUsers', matchedAccount.uid));
+            const adminDoc = await getDoc(doc(db, 'adminUsers', checkUid));
             if (adminDoc.exists()) {
               isDbAdmin = true;
             } else if (matchedAccount.email) {
@@ -502,6 +575,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const resolvedProfile: UserProfile = {
           ...matchedAccount,
+          email: matchedAccount.email?.toLowerCase().trim() || cleanEmail,
           ...(isDbAdmin ? { role: 'admin' } : {})
         };
 
@@ -510,7 +584,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      // If not found in local or Firestore cache, attempt direct Firebase Auth sign-in with email
+      // If not found in Firestore/local cache, attempt direct Firebase Auth sign-in with email
       try {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
         if (cred.user) {
@@ -531,119 +605,133 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(profile.role?.toLowerCase()?.trim() || '');
             const resolvedProfile: UserProfile = {
               ...profile,
+              uid: profile.uid || cred.user.uid,
               ...((isDocAdmin || isAuthorizedFirebaseAdmin) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
             };
+            saveCredential(cleanEmail, cleanPass);
             setCurrentUser(resolvedProfile);
             saveCustomAccount(resolvedProfile);
             return;
-          } else {
+          }
 
-            const derivedUsername = (cred.user.email?.split('@')[0] || `user_${cred.user.uid.slice(0, 5)}`).toLowerCase().replace(/[^a-z0-9_.]/g, '');
-            const fallbackProfile: UserProfile = {
-              uid: cred.user.uid,
-              username: derivedUsername,
-              displayName: cred.user.displayName || derivedUsername,
-              email: cred.user.email || cleanEmail,
-              photoURL: cred.user.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80`,
-              bio: isAuthorizedFirebaseAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
-              website: '',
-              pronouns: '',
-              gender: '',
-              isVerified: isAuthorizedFirebaseAdmin,
-              hasGoldCrown: isAuthorizedFirebaseAdmin,
-              role: isAuthorizedFirebaseAdmin ? 'admin' : 'user',
-              isMandatoryFollow: false,
-              accountStatus: 'active',
-              isPrivate: false,
-              postsCount: 0,
-              followersCount: 0,
-              followingCount: 0,
-              createdAt: new Date().toISOString()
+          // Recover any pre-existing user doc matched by email before creating a fallback
+          const recovered = await findFirestoreUserByEmail(rawTrimmed, cleanEmail);
+          if (recovered) {
+            const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(recovered.role?.toLowerCase()?.trim() || '');
+            const resolvedProfile: UserProfile = {
+              ...recovered,
+              ...((isDocAdmin || isAuthorizedFirebaseAdmin) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
             };
-            try {
-              await setDoc(doc(db, 'users', cred.user.uid), {
-                ...fallbackProfile,
-                passwordHash: cleanPass,
-              });
-            } catch (saveErr) {
-              console.warn('Could not save fallback profile to Firestore:', saveErr);
-            }
             saveCredential(cleanEmail, cleanPass);
-            setCurrentUser(fallbackProfile);
-            saveCustomAccount(fallbackProfile);
+            setCurrentUser(resolvedProfile);
+            saveCustomAccount(resolvedProfile);
             return;
           }
+
+          const derivedUsername = (cred.user.email?.split('@')[0] || `user_${cred.user.uid.slice(0, 5)}`).toLowerCase().replace(/[^a-z0-9_.]/g, '');
+          const fallbackProfile: UserProfile = {
+            uid: cred.user.uid,
+            username: derivedUsername,
+            displayName: cred.user.displayName || derivedUsername,
+            email: (cred.user.email || cleanEmail).toLowerCase(),
+            photoURL: cred.user.photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80`,
+            bio: isAuthorizedFirebaseAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on Social City ✨',
+            website: '',
+            pronouns: '',
+            gender: '',
+            isVerified: isAuthorizedFirebaseAdmin,
+            hasGoldCrown: isAuthorizedFirebaseAdmin,
+            role: isAuthorizedFirebaseAdmin ? 'admin' : 'user',
+            isMandatoryFollow: false,
+            accountStatus: 'active',
+            isPrivate: false,
+            postsCount: 0,
+            followersCount: 0,
+            followingCount: 0,
+            createdAt: new Date().toISOString()
+          };
+          try {
+            await setDoc(doc(db, 'users', cred.user.uid), sanitizeFirestoreData({
+              ...fallbackProfile,
+              emailLower: cleanEmail,
+              usernameLower: derivedUsername,
+              firebaseAuthCreated: true,
+              passwordHash: cleanPass,
+            }));
+          } catch (saveErr) {
+            console.warn('Could not save fallback profile to Firestore:', saveErr);
+          }
+          saveCredential(cleanEmail, cleanPass);
+          setCurrentUser(fallbackProfile);
+          saveCustomAccount(fallbackProfile);
+          return;
         }
       } catch (fbErr: any) {
         const fbCode = fbErr?.code;
         if (fbCode === 'auth/wrong-password' || fbCode === 'auth/invalid-credential') {
-          throw new Error('Incorrect password. Please check your password and try again.');
+          throw new Error('ইমেইল বা পাসওয়ার্ড সঠিক নয়। পাসওয়ার্ড ভুলে গেলে নিচে "Forgot Password?" ব্যবহার করুন অথবা নতুন অ্যাকাউন্ট তৈরি করুন।');
         }
         if (fbCode === 'auth/user-not-found') {
           throw new Error('No registered account found with this email address. Please sign up.');
+        }
+        if (fbCode === 'auth/too-many-requests') {
+          throw new Error('অনেকবার ভুল চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।');
         }
       }
 
       throw new Error(`No registered account found with email "${cleanEmail}". Please click "Sign Up" to register your account.`);
     } catch (err: any) {
-      console.error('Login error:', err);
+      // Expected credential/validation errors are handled directly in Auth UI without triggering console.error alerts
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
-  const resetPassword = async (identifier: string, newPass: string) => {
-    setLoading(true);
+  const resetPassword = async (identifier: string, _newPass: string) => {
     const cleanId = identifier.trim();
-    const cleanPass = newPass.trim();
-
     if (!cleanId) {
-      setLoading(false);
-      throw new Error('Please enter your email address or username.');
+      throw new Error('অনুগ্রহ করে আপনার নিবন্ধিত ইমেইল ঠিকানা দিন।');
     }
-    if (!cleanPass || cleanPass.length < 6) {
-      setLoading(false);
-      throw new Error('New password must be at least 6 characters long.');
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    let targetEmail = emailRegex.test(cleanId) ? cleanId.toLowerCase() : '';
+
+    if (!targetEmail) {
+      const normalizedQuery = cleanId.toLowerCase().replace(/^@/, '');
+      const matched = allAccounts.find(
+        acc => acc.username?.toLowerCase().trim() === normalizedQuery && acc.email
+      );
+      if (matched?.email) {
+        targetEmail = matched.email.trim().toLowerCase();
+      } else {
+        try {
+          const q = query(collection(db, 'users'), where('username', '==', normalizedQuery));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            const data = snap.docs[0].data();
+            if (data?.email) targetEmail = String(data.email).trim().toLowerCase();
+          }
+        } catch {}
+      }
+    }
+
+    if (!targetEmail) {
+      throw new Error('পাসওয়ার্ড রিসেট লিংক পেতে একটি সঠিক নিবন্ধিত ইমেইল ঠিকানা দিন।');
     }
 
     try {
-      const normalizedQuery = cleanId.toLowerCase();
-      let matchedAccount = allAccounts.find(
-        acc => acc.email?.toLowerCase().trim() === normalizedQuery || 
-               acc.username?.toLowerCase().trim() === normalizedQuery
-      );
-
-      if (!matchedAccount) {
-        try {
-          const qByEmail = query(collection(db, 'users'), where('email', '==', cleanId));
-          const snapEmail = await getDocs(qByEmail);
-          if (!snapEmail.empty) {
-            matchedAccount = snapEmail.docs[0].data() as UserProfile;
-          } else {
-            const qByUsername = query(collection(db, 'users'), where('username', '==', normalizedQuery));
-            const snapUser = await getDocs(qByUsername);
-            if (!snapUser.empty) {
-              matchedAccount = snapUser.docs[0].data() as UserProfile;
-            }
-          }
-        } catch (e) {}
-      }
-
-      if (!matchedAccount) {
-        throw new Error('No account found with this email or username to reset password.');
-      }
-
-      if (matchedAccount.email) saveCredential(matchedAccount.email, cleanPass);
-      if (matchedAccount.username) saveCredential(matchedAccount.username, cleanPass);
-
-      setCurrentUser(matchedAccount);
-      saveCustomAccount(matchedAccount);
+      await sendPasswordResetEmail(auth, targetEmail);
     } catch (err: any) {
-      console.error('Password reset error:', err);
-      throw err;
-    } finally {
-      setLoading(false);
+      const code = err?.code;
+      if (code === 'auth/user-not-found') {
+        throw new Error('এই ইমেইল দিয়ে কোনো অ্যাকাউন্ট পাওয়া যায়নি। অনুগ্রহ করে সাইন আপ করুন।');
+      }
+      if (code === 'auth/invalid-email') {
+        throw new Error('সঠিক ইমেইল ঠিকানা দিন।');
+      }
+      if (code === 'auth/too-many-requests') {
+        throw new Error('কিছুক্ষণ পর আবার পাসওয়ার্ড রিসেট করার চেষ্টা করুন।');
+      }
+      throw new Error(err?.message || 'পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি।');
     }
   };
 
@@ -654,7 +742,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     displayName: string,
     photoURL?: string
   ): Promise<UserProfile> => {
-    setLoading(true);
     const cleanEmail = email.trim();
     const cleanPass = pass.trim();
     const rawUsername = username.trim();
@@ -663,20 +750,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 1. Email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!cleanEmail || !emailRegex.test(cleanEmail)) {
-      setLoading(false);
       throw new Error('Please enter a valid email address (e.g. name@gmail.com).');
     }
 
     // 2. Username format validation
     const cleanUsername = rawUsername.toLowerCase().replace(/[^a-z0-9_.]/g, '');
     if (!cleanUsername || cleanUsername.length < 3) {
-      setLoading(false);
       throw new Error('Username must be at least 3 characters long and contain only letters, numbers, underscores or dots.');
     }
 
     // 3. Password length validation (Strict min 8 characters)
     if (!cleanPass || cleanPass.length < 8) {
-      setLoading(false);
       throw new Error('Password must be at least 8 characters long (পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে).');
     }
 
@@ -717,35 +801,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error(`This username (@${cleanUsername}) is already taken. Please choose another username.`);
       }
 
-      // Check Firestore duplicates
+      // Check Firestore duplicates (case-insensitive)
       try {
-        const qEmail = query(collection(db, 'users'), where('email', '==', normEmail));
-        const snapEmail = await getDocs(qEmail);
-        if (!snapEmail.empty) {
-          const matchedDoc = snapEmail.docs[0].data() as UserProfile;
-          if (matchedDoc) {
-            const isPasswordValid = await verifyPasswordForAccount(matchedDoc, cleanPass);
-            if (isPasswordValid) {
-              let isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedDoc.role?.toLowerCase()?.trim() || '');
-              if (!isAuthorized && matchedDoc.uid) {
-                try {
-                  const adminDoc = await getDoc(doc(db, 'adminUsers', matchedDoc.uid));
-                  if (adminDoc.exists()) {
-                    isAuthorized = true;
-                  } else if (matchedDoc.email) {
-                    const adminByEmail = await getDoc(doc(db, 'adminUsers', matchedDoc.email.toLowerCase().trim()));
-                    if (adminByEmail.exists()) isAuthorized = true;
-                  }
-                } catch (e) {}
-              }
-              const resolvedProfile: UserProfile = {
-                ...matchedDoc,
-                ...(isAuthorized ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
-              };
-              setCurrentUser(resolvedProfile);
-              saveCustomAccount(resolvedProfile);
-              return resolvedProfile;
+        const matchedDoc = await findFirestoreUserByEmail(cleanEmail, normEmail);
+        if (matchedDoc) {
+          const isPasswordValid = await verifyPasswordForAccount(matchedDoc, cleanPass);
+          if (isPasswordValid) {
+            let isAuthorized = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(matchedDoc.role?.toLowerCase()?.trim() || '');
+            if (!isAuthorized && matchedDoc.uid) {
+              try {
+                const adminDoc = await getDoc(doc(db, 'adminUsers', matchedDoc.uid));
+                if (adminDoc.exists()) {
+                  isAuthorized = true;
+                } else if (matchedDoc.email) {
+                  const adminByEmail = await getDoc(doc(db, 'adminUsers', matchedDoc.email.toLowerCase().trim()));
+                  if (adminByEmail.exists()) isAuthorized = true;
+                }
+              } catch (e) {}
             }
+            const resolvedProfile: UserProfile = {
+              ...matchedDoc,
+              ...(isAuthorized ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+            };
+            setCurrentUser(resolvedProfile);
+            saveCustomAccount(resolvedProfile);
+            return resolvedProfile;
           }
           throw new Error('This email address is already registered. Please log in with your password.');
         }
@@ -763,19 +843,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Firebase Auth creation
       let uid = `user_${Date.now()}`;
+      let firebaseAuthCreated = false;
       try {
-        const res = await createUserWithEmailAndPassword(auth, cleanEmail, cleanPass);
+        const res = await createUserWithEmailAndPassword(auth, normEmail, cleanPass);
         uid = res.user.uid;
+        firebaseAuthCreated = true;
       } catch (fbErr: any) {
         const fbCode = fbErr?.code;
         if (fbCode === 'auth/email-already-in-use') {
-          // If already in Firebase Auth, attempt sign-in with provided password
           try {
-            const signInRes = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
+            const signInRes = await signInWithEmailAndPassword(auth, normEmail, cleanPass);
             if (signInRes.user) {
               const userDoc = await getDoc(doc(db, 'users', signInRes.user.uid));
               if (userDoc.exists()) {
                 const profile = userDoc.data() as UserProfile;
+                saveCredential(normEmail, cleanPass);
                 setCurrentUser(profile);
                 saveCustomAccount(profile);
                 return profile;
@@ -784,11 +866,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } catch (e) {}
           throw new Error('This email address is already registered. Please log in with your password.');
         }
+        if (fbCode === 'auth/invalid-email') {
+          throw new Error('অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা দিন।');
+        }
+        if (fbCode === 'auth/weak-password') {
+          throw new Error('পাসওয়ার্ড আরও শক্তিশালী করুন (কমপক্ষে ৮ অক্ষর)।');
+        }
       }
 
       // Save credentials in local vault
-      saveCredential(cleanEmail, cleanPass);
-      saveCredential(cleanUsername, cleanPass);
+      saveCredential(normEmail, cleanPass);
+      saveCredential(normUsername, cleanPass);
 
       // Check if this new user UID or email was granted admin in Firebase adminUsers collection
       let isAuthorizedNewAdmin = false;
@@ -797,18 +885,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (adminDoc.exists()) {
           isAuthorizedNewAdmin = true;
         } else {
-          const adminByEmail = await getDoc(doc(db, 'adminUsers', cleanEmail.toLowerCase()));
+          const adminByEmail = await getDoc(doc(db, 'adminUsers', normEmail));
           if (adminByEmail.exists()) isAuthorizedNewAdmin = true;
         }
       } catch (e) {}
 
       const newProfile: UserProfile = {
         uid: uid,
-        username: cleanUsername,
-        displayName: cleanDisplayName || cleanUsername,
-        email: cleanEmail,
+        username: normUsername,
+        displayName: cleanDisplayName || normUsername,
+        email: normEmail,
         photoURL: photoURL || `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80`,
-        bio: isAuthorizedNewAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
+        bio: isAuthorizedNewAdmin ? 'Official Platform Administrator ✨' : 'Creative storyteller on Social City ✨',
         website: '',
         pronouns: '',
         gender: '',
@@ -826,11 +914,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       try {
-        await setDoc(doc(db, 'users', uid), {
+        await setDoc(doc(db, 'users', uid), sanitizeFirestoreData({
           ...newProfile,
+          emailLower: normEmail,
+          usernameLower: normUsername,
+          firebaseAuthCreated,
           passwordHash: cleanPass,
           createdAt: serverTimestamp(),
-        });
+        }));
       } catch (dbErr) {
         console.warn('Firestore doc creation note:', dbErr);
       }
@@ -839,26 +930,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveCustomAccount(newProfile);
       return newProfile;
     } catch (err: any) {
-      console.error('Signup error:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
   const loginWithGoogle = async () => {
-    setLoading(true);
     try {
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user) {
+        const cleanGoogleEmail = (res.user.email || '').trim().toLowerCase();
         // Check if user was granted admin in adminUsers collection
         let isAuthorizedFromAdminDb = false;
         try {
           const adminDoc = await getDoc(doc(db, 'adminUsers', res.user.uid));
           if (adminDoc.exists()) {
             isAuthorizedFromAdminDb = true;
-          } else if (res.user.email) {
-            const adminByEmail = await getDoc(doc(db, 'adminUsers', res.user.email.toLowerCase()));
+          } else if (cleanGoogleEmail) {
+            const adminByEmail = await getDoc(doc(db, 'adminUsers', cleanGoogleEmail));
             if (adminByEmail.exists()) isAuthorizedFromAdminDb = true;
           }
         } catch (e) {}
@@ -869,18 +957,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(profile.role?.toLowerCase()?.trim() || '');
           const resolvedProfile: UserProfile = {
             ...profile,
+            uid: profile.uid || res.user.uid,
             ...((isDocAdmin || isAuthorizedFromAdminDb) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
           };
           setCurrentUser(resolvedProfile);
           saveCustomAccount(resolvedProfile);
         } else {
+          // Recover an existing account registered with the same email under another UID before creating a new profile
+          const existingByEmail = cleanGoogleEmail
+            ? await findFirestoreUserByEmail(res.user.email || cleanGoogleEmail, cleanGoogleEmail)
+            : undefined;
+          if (existingByEmail) {
+            const isDocAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(existingByEmail.role?.toLowerCase()?.trim() || '');
+            const resolvedProfile: UserProfile = {
+              ...existingByEmail,
+              ...((isDocAdmin || isAuthorizedFromAdminDb) ? { role: 'admin', isVerified: true, hasGoldCrown: true } : {})
+            };
+            setCurrentUser(resolvedProfile);
+            saveCustomAccount(resolvedProfile);
+            return;
+          }
+
+          const derivedUsername = (cleanGoogleEmail.split('@')[0] || `user_${res.user.uid.slice(0, 6)}`).toLowerCase().replace(/[^a-z0-9_.]/g, '') || `user_${res.user.uid.slice(0, 6)}`;
           const newProfile: UserProfile = {
             uid: res.user.uid,
-            username: res.user.email?.split('@')[0] || `user_${res.user.uid.slice(0, 6)}`,
-            displayName: res.user.displayName || res.user.email?.split('@')[0] || 'AiS Creator',
-            email: res.user.email || '',
+            username: derivedUsername,
+            displayName: res.user.displayName || derivedUsername,
+            email: cleanGoogleEmail,
             photoURL: res.user.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
-            bio: isAuthorizedFromAdminDb ? 'Official Platform Administrator ✨' : 'Creative storyteller on AiS SYMON ✨',
+            bio: isAuthorizedFromAdminDb ? 'Official Platform Administrator ✨' : 'Creative storyteller on Social City ✨',
             website: '',
             pronouns: '',
             gender: '',
@@ -896,19 +1001,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             totalLikesCount: 0,
             createdAt: new Date(),
           };
-          await setDoc(doc(db, 'users', res.user.uid), {
+          await setDoc(doc(db, 'users', res.user.uid), sanitizeFirestoreData({
             ...newProfile,
+            emailLower: cleanGoogleEmail,
+            usernameLower: derivedUsername,
+            firebaseAuthCreated: true,
             createdAt: serverTimestamp(),
-          });
+          }));
           setCurrentUser(newProfile);
           saveCustomAccount(newProfile);
         }
       }
     } catch (err: any) {
-      console.error('Google login error:', err);
-      throw err;
-    } finally {
-      setLoading(false);
+      if (err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+        throw new Error('Google সাইন-ইন বাতিল করা হয়েছে।');
+      }
+      throw new Error(err?.message || 'Google দিয়ে লগইন করা যায়নি।');
     }
   };
 
@@ -1267,6 +1375,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const toggleFollow = async (targetUserId: string): Promise<boolean> => {
+    if (!currentUser?.uid || !targetUserId) return false;
     const isCurrentlyFollowing = followingIds.includes(targetUserId);
 
     // Prevent non-admin users from unfollowing mandatory admin accounts

@@ -75,25 +75,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.95, opacity: 0, y: 15 }}
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar text-neutral-900 dark:text-neutral-100"
+          className="w-full max-w-sm bg-white dark:bg-neutral-950 rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar text-neutral-950 dark:text-white"
         >
           {/* Header */}
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <span className="font-serif italic font-extrabold text-xl bg-gradient-to-r from-neutral-900 to-amber-600 dark:from-white dark:to-amber-400 bg-clip-text text-transparent">
-                AiS SYMON
-              </span>
-            </div>
+            <span className="font-extrabold text-lg tracking-tight text-neutral-950 dark:text-white">
+              Social City
+            </span>
             <button
               onClick={onClose}
-              className="p-1 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer"
+              className="p-1.5 rounded-full text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
+              aria-label="Close"
             >
-              <X size={20} />
+              <X size={19} />
             </button>
           </div>
 
-          <div className="space-y-1">
-            <h2 className="font-bold text-base">Log In to Account</h2>
+          <div className="space-y-0.5">
+            <h2 className="font-bold text-base text-neutral-950 dark:text-white">Log In to Account</h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
               Access your photos, stories, reels, messages, and creator tools.
             </p>
@@ -111,7 +110,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
           {/* Login Form: Strictly Email & Password */}
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+              <label className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 block mb-1">
                 Email Address
               </label>
               <div className="relative flex items-center">
@@ -122,13 +121,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
                   placeholder="name@gmail.com"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/60 dark:border-neutral-700/50"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+              <label className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 block mb-1">
                 Password
               </label>
               <div className="relative flex items-center">
@@ -139,12 +138,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
                   placeholder="Enter your password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/60 dark:border-neutral-700/50"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                  className="absolute right-3 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                   tabIndex={-1}
                 >
                   {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -155,11 +154,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <span className="flex items-center space-x-2">
-                  <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span className="w-3 h-3 border-2 border-white dark:border-neutral-950 border-t-transparent rounded-full animate-spin" />
                   <span>Logging in...</span>
                 </span>
               ) : (
@@ -172,14 +171,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
           </form>
 
           {/* Switch to Signup */}
-          <div className="pt-2 text-center text-xs text-neutral-500 dark:text-neutral-400 border-t border-neutral-100 dark:border-neutral-800">
+          <div className="pt-2.5 text-center text-xs text-neutral-500 dark:text-neutral-400 border-t border-neutral-200 dark:border-neutral-800">
             <span>Don't have an account? </span>
             <button
               onClick={() => {
                 onClose();
                 onOpenSignup();
               }}
-              className="text-sky-500 font-bold hover:underline cursor-pointer"
+              className="text-neutral-950 dark:text-white font-bold hover:underline underline-offset-2 cursor-pointer"
             >
               Sign up
             </button>

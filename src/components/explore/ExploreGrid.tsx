@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Play, Layers } from 'lucide-react';
 import { Post } from '../../types';
 
-const EXPLORE_CATEGORIES = ['For You', 'Photography', 'Design', 'Architecture', 'Travel', 'Art', 'Portraits'];
+const EXPLORE_CATEGORIES = ['For You', 'Reels', 'Photography', 'Design', 'Architecture', 'Travel', 'Art'];
 
 interface ExploreGridProps {
   posts: Post[];
@@ -18,19 +18,21 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('For You');
 
-  const safePosts = posts || [];
+  const safePosts = (posts || []).filter((p) => !p.isArchived);
 
-  // Filter posts based on category
-  const filteredPosts = selectedCategory === 'For You'
-    ? safePosts
-    : safePosts.filter(p => 
-        p && (
-          p.caption?.toLowerCase().includes(selectedCategory.toLowerCase()) ||
-          p.hashtags?.some(h => h.toLowerCase().includes(selectedCategory.toLowerCase()))
-        )
-      );
+  const filteredPosts =
+    selectedCategory === 'For You'
+      ? safePosts
+      : selectedCategory === 'Reels'
+      ? safePosts.filter((p) => p && (p.isReel || p.mediaType === 'video' || Boolean(p.videoUrl)))
+      : safePosts.filter(
+          (p) =>
+            p &&
+            (p.caption?.toLowerCase().includes(selectedCategory.toLowerCase()) ||
+              p.hashtags?.some((h) => h.toLowerCase().includes(selectedCategory.toLowerCase())))
+        );
 
-  const displayPosts = (filteredPosts && filteredPosts.length > 0) ? filteredPosts : safePosts;
+  const displayPosts = selectedCategory === 'For You' ? safePosts : filteredPosts;
 
   return (
     <div className="w-full flex-1 flex flex-col overflow-y-auto no-scrollbar bg-white dark:bg-black select-none">
@@ -41,19 +43,19 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
           className="w-full h-9 px-3.5 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2.5 text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-99 transition-transform border border-transparent dark:border-neutral-800"
         >
           <Search size={16} />
-          <span className="text-xs font-normal">Search photos, accounts, #hashtags...</span>
+          <span className="text-xs font-normal">Search photos, reels, accounts, #hashtags...</span>
         </div>
       </div>
 
-      {/* 2. Horizontal Category Pills */}
-      <div className="px-3 pb-2.5 overflow-x-auto no-scrollbar flex items-center space-x-2 shrink-0">
-        {(EXPLORE_CATEGORIES || []).map((cat) => (
+      {/* 2. Horizontal Category Buttons */}
+      <div className="px-3 pb-2 overflow-x-auto no-scrollbar flex items-center space-x-1.5 shrink-0">
+        {EXPLORE_CATEGORIES.map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+            className={`px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all ${
               selectedCategory === cat
-                ? 'bg-neutral-900 text-white dark:bg-white dark:text-black shadow-xs'
+                ? 'bg-neutral-900 text-white dark:bg-white dark:text-black'
                 : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800'
             }`}
           >
@@ -62,12 +64,15 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
         ))}
       </div>
 
-      {/* 3. Instagram-style 3-Column Staggered Explore Grid */}
+      {/* 3. Instagram-style 3-Column Explore Grid */}
       {displayPosts.length > 0 ? (
         <div className="grid grid-cols-3 gap-0.5 pb-16">
           {displayPosts.map((post, idx) => {
-            const isExplicitlyFeatured = Boolean(post.featuredInExplore || (post as any).isFeatured);
-            const isFeatured = isExplicitlyFeatured || (idx % 6 === 1);
+            const isExplicitlyFeatured = Boolean((post as any).featuredInExplore || (post as any).isFeatured);
+            const isFeatured = isExplicitlyFeatured || idx % 6 === 1;
+            const isVideo = Boolean(post.isReel || post.mediaType === 'video' || post.videoUrl);
+            const isCarousel = (post.mediaItems?.length || 0) > 1;
+            const thumbSrc = post.coverImageUrl || post.imageUrl;
 
             return (
               <div
@@ -78,14 +83,24 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
                 }`}
               >
                 <img
-                  src={post.imageUrl}
+                  src={thumbSrc}
                   alt={post.caption || 'Explore item'}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   loading="lazy"
-                  referrerPolicy="no-referrer"
                 />
 
-                {/* Hover/Touch subtle gradient overlay */}
+                {isVideo && (
+                  <span className="absolute top-2 right-2 p-1 rounded-full bg-black/55 text-white backdrop-blur-xs">
+                    <Play size={12} className="fill-white" />
+                  </span>
+                )}
+
+                {!isVideo && isCarousel && (
+                  <span className="absolute top-2 right-2 p-1 rounded-full bg-black/55 text-white backdrop-blur-xs">
+                    <Layers size={12} />
+                  </span>
+                )}
+
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2 text-white">
                   <span className="text-[11px] font-semibold truncate drop-shadow-md">
                     @{post.authorUsername}
@@ -96,12 +111,27 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
           })}
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-neutral-400 space-y-2">
+        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-neutral-400 space-y-2.5">
           <Search size={32} className="text-neutral-300 dark:text-neutral-700" />
-          <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">No Posts in Explore</p>
-          <p className="text-[11px] text-neutral-400 max-w-xs">
-            When users register and publish photos, they will appear right here in real-time.
+          <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+            {selectedCategory === 'For You'
+              ? 'No Posts in Explore'
+              : `No Posts in ${selectedCategory}`}
           </p>
+          <p className="text-[11px] text-neutral-400 max-w-xs">
+            {selectedCategory === 'For You'
+              ? 'When users register and publish photos or reels, they will appear right here in real-time.'
+              : `No posts or #hashtags match "${selectedCategory}" yet.`}
+          </p>
+          {selectedCategory !== 'For You' && (
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('For You')}
+              className="px-3.5 py-1.5 rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-black text-[11px] font-semibold cursor-pointer active:scale-95 transition-transform"
+            >
+              Show All (For You)
+            </button>
+          )}
         </div>
       )}
     </div>

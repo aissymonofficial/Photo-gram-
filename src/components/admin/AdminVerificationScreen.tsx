@@ -63,37 +63,34 @@ export const AdminVerificationScreen: React.FC = () => {
   return (
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-24 text-neutral-900 dark:text-neutral-100">
       {/* Header Banner */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-sky-500/20 via-blue-500/10 to-sky-500/5 border border-sky-500/30 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <div className="p-2 rounded-2xl bg-sky-500 text-white shadow-md">
-              <CheckCircle2 size={20} />
-            </div>
-            <div>
-              <h2 className="text-sm font-extrabold">Verification Authority</h2>
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                Official blue checkmark identity reviews
-              </span>
-            </div>
+      <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-between gap-2">
+        <div className="flex items-center space-x-2 min-w-0">
+          <div className="p-2 rounded-xl bg-sky-500 text-white shrink-0">
+            <CheckCircle2 size={18} />
           </div>
-          <span className="text-lg font-black text-sky-500">{verifiedUsers.length}</span>
+          <div className="min-w-0">
+            <h2 className="text-xs font-extrabold truncate">ভেরিফিকেশন কন্ট্রোল</h2>
+            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 block truncate">
+              {verifiedUsers.length} জন ভেরিফাইড ইউজার
+            </span>
+          </div>
         </div>
 
         <button
           onClick={() => setShowDirectVerifyModal(true)}
-          className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold shadow-md active:scale-98 flex items-center justify-center space-x-1.5 mt-2"
+          className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0"
         >
-          <Plus size={15} />
-          <span>Direct Grant Verified Badge</span>
+          <Plus size={13} />
+          <span>ব্যাজ দিন</span>
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-neutral-100 dark:border-neutral-800 text-xs font-bold">
+      <div className="flex border-b border-neutral-100 dark:border-neutral-800 text-[11px] font-bold">
         {[
-          { id: 'pending', label: `Pending Queue (${verificationRequests.filter(r => r.status === 'pending').length})` },
-          { id: 'approved', label: `Active Verified (${verifiedUsers.length})` },
-          { id: 'all', label: `All Requests (${verificationRequests.length})` },
+          { id: 'pending', label: `পেন্ডিং (${verificationRequests.filter(r => r.status === 'pending').length})` },
+          { id: 'approved', label: `ভেরিফাইড (${verifiedUsers.length})` },
+          { id: 'all', label: `সব (${verificationRequests.length})` },
         ].map(tab => (
           <button
             key={tab.id}
@@ -115,29 +112,29 @@ export const AdminVerificationScreen: React.FC = () => {
           {verifiedUsers.map(user => (
             <div
               key={user.uid}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 flex items-center justify-between shadow-xs"
+              className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 flex items-center justify-between"
             >
-              <div className="flex items-center space-x-3 min-w-0">
+              <div className="flex items-center space-x-2.5 min-w-0">
                 <Avatar
                   src={user.photoURL}
                   alt={user.username}
-                  size="md"
+                  size="sm"
                   hasGoldCrown={user.hasGoldCrown}
                 />
                 <div className="flex flex-col min-w-0">
-                  <div className="flex items-center space-x-1.5">
+                  <div className="flex items-center space-x-1">
                     <span className="font-bold text-xs truncate">@{user.username}</span>
-                    <VerifiedBadge size={13} />
+                    <VerifiedBadge size={12} />
                   </div>
-                  <span className="text-[11px] text-neutral-500 truncate">{user.displayName}</span>
+                  <span className="text-[10px] text-neutral-500 truncate">{user.displayName}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => handleRevoke(user.uid, user.username)}
-                className="px-3 py-1 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-bold border border-red-200 dark:border-red-800 active:scale-95"
+                className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-[11px] font-bold border border-red-200 dark:border-red-800 active:scale-95 shrink-0"
               >
-                Revoke
+                বাতিল
               </button>
             </div>
           ))}

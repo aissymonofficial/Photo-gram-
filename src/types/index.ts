@@ -10,12 +10,48 @@ export type HologramRingStyle =
   | 'obsidian_black_gold'    // Tier 9: ব্ল্যাক অবসিডিয়ান গোল্ডেন এম্পায়ার (Obsidian Golden Empire 24K)
   | 'celestial_god_prism';   // Tier 10: সুপ্রিম কসমিক গডহেড ইনফিনিটি (Supreme Celestial Godhead Spectrum)
 
+export type MediaCategory =
+  | 'profile_picture'
+  | 'cover_photo'
+  | 'posts'
+  | 'reels'
+  | 'stories'
+  | 'chat_media'
+  | 'voice_notes'
+  | 'audio_tracks'
+  | 'shop_media'
+  | 'other_uploads';
+
+export interface TelegramMediaItem {
+  uniqueMediaId: string;
+  url: string;
+  type: 'image' | 'video' | 'audio';
+  mimeType: string;
+  fileSize: number;
+  telegramFileId: string;
+  telegramMessageId: number;
+  telegramChatId?: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+  coverImageUrl?: string;
+  coverTelegramFileId?: string;
+  coverTelegramMessageId?: number;
+  filter?: string;
+  aspectRatio?: '1:1' | '4:5' | '16:9';
+  trimStart?: number;
+  trimEnd?: number;
+}
+
 export interface UserProfile {
   uid: string;
   username: string;
   displayName: string;
   email: string;
   photoURL: string;
+  coverPhotoURL?: string;
+  profileMediaMeta?: TelegramMediaItem;
+  coverMediaMeta?: TelegramMediaItem;
   bio?: string;
   website?: string;
   pronouns?: string;
@@ -62,6 +98,26 @@ export interface Post {
   authorIsVerified: boolean;
   authorHasGoldCrown: boolean;
   imageUrl: string;
+  mediaType?: 'image' | 'video' | 'carousel';
+  videoUrl?: string;
+  audioUrl?: string;
+  audioTitle?: string;
+  audioMediaMeta?: TelegramMediaItem;
+  muteOriginalAudio?: boolean;
+  coverImageUrl?: string;
+  coverTelegramFileId?: string;
+  coverTelegramMessageId?: number;
+  mediaItems?: TelegramMediaItem[];
+  telegramFileId?: string;
+  telegramMessageId?: number;
+  telegramChatId?: string;
+  uniqueMediaId?: string;
+  isReel?: boolean;
+  duration?: number;
+  trimStart?: number;
+  trimEnd?: number;
+  preserveOriginalQuality?: boolean;
+  title?: string;
   caption: string;
   filter?: string;
   aspectRatio?: '1:1' | '4:5' | '16:9';
@@ -129,6 +185,15 @@ export interface Story {
   authorIsVerified: boolean;
   authorHasGoldCrown: boolean;
   imageUrl: string;
+  mediaType?: 'image' | 'video';
+  videoUrl?: string;
+  coverImageUrl?: string;
+  textOverlay?: string;
+  telegramFileId?: string;
+  telegramMessageId?: number;
+  telegramChatId?: string;
+  uniqueMediaId?: string;
+  duration?: number;
   caption?: string;
   createdAt: any;
   expiresAt: any;
@@ -189,9 +254,12 @@ export interface ChatMessage {
   senderUsername: string;
   text?: string;
   imageUrl?: string;
+  videoUrl?: string;
+  mediaMeta?: TelegramMediaItem;
   audioUrl?: string;
+  audioMediaMeta?: TelegramMediaItem;
   audioDuration?: number;
-  messageType: 'text' | 'image' | 'voice' | 'call_log';
+  messageType: 'text' | 'image' | 'video' | 'voice' | 'call_log';
   callInfo?: {
     type: 'audio' | 'video';
     durationSeconds?: number;

@@ -1,7 +1,24 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Heart, MessageCircle, Send, Bookmark, MoreHorizontal, MapPin, Eye, Star, Lock, MessageSquareOff } from 'lucide-react';
+import {
+  Heart,
+  MessageCircle,
+  Send,
+  Bookmark,
+  MoreHorizontal,
+  MapPin,
+  Eye,
+  Star,
+  Lock,
+  MessageSquareOff,
+  ChevronLeft,
+  ChevronRight,
+  Volume2,
+  VolumeX,
+  Play,
+  Music,
+} from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Post } from '../../types';
+import { Post, TelegramMediaItem } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
@@ -12,15 +29,15 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { formatPostLikes } from '../../utils/metricUtils';
 
 const FILTER_CLASSES: Record<string, string> = {
-  'Normal': 'filter-none',
-  'Clarendon': 'contrast-125 saturate-125 brightness-105',
-  'Juno': 'contrast-115 saturate-140 hue-rotate-5',
-  'Ludwig': 'contrast-105 brightness-110 saturate-90',
-  'Valencia': 'sepia-[0.25] contrast-110 brightness-105',
-  'Noir': 'grayscale contrast-135 brightness-95',
-  'Sepia': 'sepia contrast-115',
-  'Warm': 'sepia-[0.35] saturate-130 hue-rotate-[-10deg]',
-  'Cyber': 'contrast-130 saturate-150 hue-rotate-30',
+  Normal: 'filter-none',
+  Clarendon: 'contrast-125 saturate-125 brightness-105',
+  Juno: 'contrast-115 saturate-140 hue-rotate-5',
+  Ludwig: 'contrast-105 brightness-110 saturate-90',
+  Valencia: 'sepia-[0.25] contrast-110 brightness-105',
+  Noir: 'grayscale contrast-135 brightness-95',
+  Sepia: 'sepia contrast-115',
+  Warm: 'sepia-[0.35] saturate-130 hue-rotate-[-10deg]',
+  Cyber: 'contrast-130 saturate-150 hue-rotate-30',
 };
 
 interface PostCardProps {
@@ -45,33 +62,44 @@ export const PostCard: React.FC<PostCardProps> = ({
   onRequireAuth,
 }) => {
   const { currentUser, savedPostIds, toggleSavePost, followingIds, toggleFollow, allAccounts, likedPostIds, toggleLikePost } = useAuth();
-  
-  // Real-time listener for the individual post document
+
   const [livePost, setLivePost] = useState<Post>(post);
+  const [slideIndex, setSlideIndex] = useState<number>(0);
+  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [isVideoPaused, setIsVideoPaused] = useState<boolean>(false);
+  const [isVideoLandscape, setIsVideoLandscape] = useState<boolean>(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     setLivePost(post);
+    setSlideIndex(0);
+    setIsVideoLandscape(false);
   }, [post]);
 
   useEffect(() => {
     if (!post?.id) return;
     try {
       const postRef = doc(db, 'posts', post.id);
-      const unsub = onSnapshot(postRef, (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          setLivePost(prev => ({
-            ...prev,
-            ...data,
-            id: docSnap.id,
-            likesCount: Math.max(0, data.likesCount ?? prev.likesCount ?? 0),
-            commentsCount: Math.max(0, data.commentsCount ?? prev.commentsCount ?? 0),
-            createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || prev.createdAt),
-          } as Post));
+      const unsub = onSnapshot(
+        postRef,
+        (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            setLivePost((prev) => ({
+              ...prev,
+              ...data,
+              id: docSnap.id,
+              likesCount: Math.max(0, data.likesCount ?? prev.likesCount ?? 0),
+              commentsCount: Math.max(0, data.commentsCount ?? prev.commentsCount ?? 0),
+              createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || prev.createdAt),
+            } as Post));
+          }
+        },
+        (err) => {
+          console.warn('PostCard individual doc snapshot listener note:', err);
         }
-      }, (err) => {
-        console.warn('PostCard individual doc snapshot listener note:', err);
-      });
+      );
 
       return () => unsub();
     } catch (e) {
@@ -79,7 +107,26 @@ export const PostCard: React.FC<PostCardProps> = ({
     }
   }, [post?.id]);
 
-  // Deterministic server-authoritative liked status
+  const mediaSlides: TelegramMediaItem[] =
+    livePost.mediaItems && livePost.mediaItems.length > 0
+      ? livePost.mediaItems
+      : [
+          {
+            uniqueMediaId: livePost.uniqueMediaId || livePost.id,
+            url: livePost.videoUrl || livePost.imageUrl,
+            type: livePost.videoUrl || livePost.mediaType === 'video' ? 'video' : 'image',
+            mimeType: livePost.videoUrl ? 'video/mp4' : 'image/jpeg',
+            fileSize: 0,
+            telegramFileId: livePost.telegramFileId || '',
+            telegramMessageId: livePost.telegramMessageId || 0,
+            coverImageUrl: livePost.coverImageUrl || livePost.imageUrl,
+            trimStart: livePost.trimStart,
+            trimEnd: livePost.trimEnd,
+          },
+        ];
+
+  const currentSlide = mediaSlides[Math.min(slideIndex, mediaSlides.length - 1)];
+
   const isLiked = likedPostIds.includes(livePost.id);
   const likesCount = Math.max(0, livePost.likesCount || 0);
   const commentsCount = Math.max(0, livePost.commentsCount || 0);
@@ -89,8 +136,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   const isFollowingAuthor = followingIds.includes(livePost.authorId);
   const isOwnPost = currentUser?.uid === livePost.authorId;
 
-  // Resolve live author details from allAccounts if updated
-  const liveAuthor = allAccounts.find(a => a.uid === livePost.authorId);
+  const liveAuthor = allAccounts.find((a) => a.uid === livePost.authorId);
   const displayAuthorPhoto = liveAuthor?.photoURL || livePost.authorPhotoURL;
   const displayAuthorUsername = liveAuthor?.username || livePost.authorUsername;
   const displayAuthorIsVerified = liveAuthor?.isVerified ?? livePost.authorIsVerified;
@@ -109,28 +155,24 @@ export const PostCard: React.FC<PostCardProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
     }
-    // Optimistic real-time UI update (zero latency)
-    setLivePost(prev => ({
+    setLivePost((prev) => ({
       ...prev,
-      likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? 1 : -1))
+      likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? 1 : -1)),
     }));
-    if (onLikeToggle) onLikeToggle(livePost.id, targetState);
+    onLikeToggle?.(livePost.id, targetState);
     try {
-      await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
-    } catch (err) {
-      console.warn('Like toggle failed:', err);
-      // Rollback on network error
-      setLivePost(prev => ({
+      await toggleLikePost(livePost.id, livePost.authorId, livePost.coverImageUrl || livePost.imageUrl);
+    } catch {
+      setLivePost((prev) => ({
         ...prev,
-        likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? -1 : 1))
+        likesCount: Math.max(0, (prev.likesCount || 0) + (targetState ? -1 : 1)),
       }));
     }
   };
 
-  const handleDoubleTap = async (e: React.MouseEvent) => {
+  const handleMediaTap = async () => {
     const now = Date.now();
-    const DOUBLE_TAP_DELAY = 300;
-    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+    if (now - lastTapRef.current < 300) {
       if (!currentUser) {
         onRequireAuth?.('পোস্টে লাইক দিতে অনুগ্রহ করে লগইন বা রেজিস্ট্রেশন করুন');
         return;
@@ -138,27 +180,34 @@ export const PostCard: React.FC<PostCardProps> = ({
       setShowHeartBurst(true);
       setTimeout(() => setShowHeartBurst(false), 900);
       if (!isLiked) {
-        // Optimistic real-time UI update
-        setLivePost(prev => ({
+        setLivePost((prev) => ({
           ...prev,
-          likesCount: Math.max(0, (prev.likesCount || 0) + 1)
+          likesCount: Math.max(0, (prev.likesCount || 0) + 1),
         }));
-        if (onLikeToggle) onLikeToggle(livePost.id, true);
+        onLikeToggle?.(livePost.id, true);
         try {
-          await toggleLikePost(livePost.id, livePost.authorId, livePost.imageUrl);
-        } catch (err) {
-          console.warn('Double tap like failed:', err);
-          setLivePost(prev => ({
+          await toggleLikePost(livePost.id, livePost.authorId, livePost.coverImageUrl || livePost.imageUrl);
+        } catch {
+          setLivePost((prev) => ({
             ...prev,
-            likesCount: Math.max(0, (prev.likesCount || 0) - 1)
+            likesCount: Math.max(0, (prev.likesCount || 0) - 1),
           }));
         }
+      }
+    } else if (currentSlide?.type === 'video' && videoRef.current) {
+      if (videoRef.current.paused) {
+        videoRef.current.play().catch(() => {});
+        audioRef.current?.play().catch(() => {});
+        setIsVideoPaused(false);
+      } else {
+        videoRef.current.pause();
+        audioRef.current?.pause();
+        setIsVideoPaused(true);
       }
     }
     lastTapRef.current = now;
   };
 
-  // Format caption with clickable hashtags and mentions
   const renderFormattedCaption = (text?: string) => {
     if (!text) return null;
     const words = (text || '').split(/(\s+)/);
@@ -167,7 +216,7 @@ export const PostCard: React.FC<PostCardProps> = ({
         return (
           <span
             key={`hashtag-${idx}-${word}`}
-            onClick={() => onTagClick && onTagClick(word.slice(1))}
+            onClick={() => onTagClick?.(word.slice(1))}
             className="text-sky-600 dark:text-sky-400 font-medium cursor-pointer hover:underline"
           >
             {word}
@@ -175,9 +224,20 @@ export const PostCard: React.FC<PostCardProps> = ({
         );
       }
       if (word && word.startsWith('@') && word.length > 1) {
+        const cleanHandle = word.slice(1).replace(/[.,!?;:)'"]+$/, '');
+        const matchedAccount = cleanHandle
+          ? allAccounts.find((a) => a.username?.toLowerCase().trim() === cleanHandle.toLowerCase())
+          : undefined;
         return (
           <span
             key={`mention-${idx}-${word}`}
+            onClick={() => {
+              if (matchedAccount) {
+                onViewProfile(matchedAccount.uid);
+              } else if (cleanHandle) {
+                onTagClick?.(cleanHandle);
+              }
+            }}
             className="text-sky-600 dark:text-sky-400 font-medium cursor-pointer hover:underline"
           >
             {word}
@@ -188,7 +248,6 @@ export const PostCard: React.FC<PostCardProps> = ({
     });
   };
 
-  // Format time ago
   const formatTimeAgo = (dateInput: any) => {
     if (!dateInput) return 'Just now';
     const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
@@ -202,7 +261,6 @@ export const PostCard: React.FC<PostCardProps> = ({
     return `${days}d ago`;
   };
 
-  // Aspect ratio classes
   const aspectClass =
     livePost.aspectRatio === '4:5'
       ? 'aspect-[4/5]'
@@ -261,22 +319,19 @@ export const PostCard: React.FC<PostCardProps> = ({
           </div>
         </div>
 
-        {/* Right side: Audience Badge & More Options */}
-        <div className="flex items-center space-x-1">
+        <div className="flex items-center space-x-2">
           {livePost.audience === 'close_friends' && (
-            <div className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-extrabold text-[9px] flex items-center space-x-0.5">
-              <Star size={9} className="fill-emerald-500 text-emerald-500" />
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold text-[10px] flex items-center space-x-1">
+              <Star size={10} className="fill-emerald-500 text-emerald-500" />
               <span>Close Friends</span>
-            </div>
+            </span>
           )}
-
           {livePost.audience === 'private' && (
-            <div className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-extrabold text-[9px] flex items-center space-x-0.5">
-              <Lock size={9} className="text-amber-500" />
+            <span className="text-amber-600 dark:text-amber-400 font-bold text-[10px] flex items-center space-x-1">
+              <Lock size={10} className="text-amber-500" />
               <span>Private</span>
-            </div>
+            </span>
           )}
-
           <button
             onClick={() => onOpenOptions(livePost)}
             className="p-1 rounded-full text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90"
@@ -287,20 +342,119 @@ export const PostCard: React.FC<PostCardProps> = ({
         </div>
       </div>
 
-      {/* 2. Photo Content with Double-Tap Heart Animation */}
+      {/* 2. Carousel / Video / Photo Content */}
       <div
-        onClick={handleDoubleTap}
-        className={`w-full relative overflow-hidden bg-neutral-100 dark:bg-neutral-950 flex items-center justify-center cursor-pointer ${aspectClass}`}
+        onClick={handleMediaTap}
+        className={`w-full relative overflow-hidden ${
+          currentSlide?.type === 'video' ? 'bg-black' : 'bg-neutral-100 dark:bg-neutral-950'
+        } flex items-center justify-center cursor-pointer ${aspectClass}`}
       >
-        <img
-          src={livePost.imageUrl}
-          alt={livePost.caption || 'AiS SYMON post'}
-          className={`w-full h-full object-cover select-none pointer-events-none ${livePost.filter ? (FILTER_CLASSES[livePost.filter] || '') : ''}`}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
+        {currentSlide?.type === 'video' ? (
+          <>
+            <video
+              ref={videoRef}
+              key={currentSlide.url}
+              src={currentSlide.url}
+              poster={currentSlide.coverImageUrl || livePost.coverImageUrl || livePost.imageUrl}
+              autoPlay
+              loop
+              muted={isMuted || Boolean(livePost.audioUrl && livePost.muteOriginalAudio !== false)}
+              playsInline
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) {
+                  setIsVideoLandscape(v.videoWidth > v.videoHeight * 1.05);
+                }
+              }}
+              onTimeUpdate={() => {
+                const v = videoRef.current;
+                if (!v) return;
+                const start = currentSlide.trimStart || 0;
+                const end = currentSlide.trimEnd && currentSlide.trimEnd > start ? currentSlide.trimEnd : 0;
+                if (end > 0 && v.currentTime >= end) {
+                  v.currentTime = start;
+                }
+              }}
+              className={`w-full h-full bg-black ${isVideoLandscape ? 'object-contain' : 'object-cover'}`}
+            />
+            {livePost.audioUrl && (
+              <audio
+                ref={audioRef}
+                src={livePost.audioUrl}
+                autoPlay
+                loop
+                muted={isMuted}
+              />
+            )}
+            {livePost.audioTitle && (
+              <div className="absolute bottom-3 left-3 z-20 px-2.5 py-1 rounded-full bg-black/60 text-white text-[10px] font-semibold backdrop-blur-sm flex items-center space-x-1 max-w-[68%]">
+                <Music size={10} className="shrink-0" />
+                <span className="truncate">{livePost.audioTitle}</span>
+              </div>
+            )}
+            {isVideoPaused && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                <div className="w-12 h-12 rounded-full bg-black/55 backdrop-blur-sm flex items-center justify-center">
+                  <Play size={22} className="text-white fill-white ml-0.5" />
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMuted((m) => !m);
+              }}
+              className="absolute bottom-3 right-3 z-20 p-1.5 rounded-full bg-black/60 text-white backdrop-blur-sm"
+              aria-label="Toggle Mute"
+            >
+              {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            </button>
+          </>
+        ) : (
+          <img
+            src={currentSlide?.url || livePost.imageUrl}
+            alt={livePost.caption || 'Social City post'}
+            className={`w-full h-full object-cover select-none pointer-events-none ${
+              livePost.filter ? FILTER_CLASSES[livePost.filter] || '' : ''
+            }`}
+            loading="lazy"
+          />
+        )}
 
-        {/* Double-tap bursting heart */}
+        {/* Carousel Slide Counter & Navigation Arrows */}
+        {mediaSlides.length > 1 && (
+          <>
+            <div className="absolute top-3 right-3 z-20 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-bold">
+              {slideIndex + 1}/{mediaSlides.length}
+            </div>
+            {slideIndex > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSlideIndex((i) => Math.max(0, i - 1));
+                }}
+                className="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-1.5 rounded-full bg-black/60 text-white"
+              >
+                <ChevronLeft size={16} />
+              </button>
+            )}
+            {slideIndex < mediaSlides.length - 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSlideIndex((i) => Math.min(mediaSlides.length - 1, i + 1));
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-1.5 rounded-full bg-black/60 text-white"
+              >
+                <ChevronRight size={16} />
+              </button>
+            )}
+          </>
+        )}
+
         <AnimatePresence>
           {showHeartBurst && (
             <motion.div
@@ -319,10 +473,25 @@ export const PostCard: React.FC<PostCardProps> = ({
         </AnimatePresence>
       </div>
 
+      {/* Carousel Pagination Dots */}
+      {mediaSlides.length > 1 && (
+        <div className="flex items-center justify-center space-x-1 pt-2">
+          {mediaSlides.map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setSlideIndex(idx)}
+              className={`h-1.5 rounded-full transition-all ${
+                idx === slideIndex ? 'w-3 bg-sky-500' : 'w-1.5 bg-neutral-300 dark:bg-neutral-700'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+
       {/* 3. Action Buttons Row */}
       <div className="w-full px-2.5 pt-2 pb-0.5 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
         <div className="flex items-center space-x-3.5">
-          {/* Like */}
           <button
             onClick={handleLikeClick}
             className="active:scale-75 transition-transform p-0.5 cursor-pointer"
@@ -345,7 +514,6 @@ export const PostCard: React.FC<PostCardProps> = ({
             </motion.div>
           </button>
 
-          {/* Comment */}
           {!livePost.hideComments ? (
             <button
               onClick={() => onOpenComments(livePost)}
@@ -360,7 +528,6 @@ export const PostCard: React.FC<PostCardProps> = ({
             </span>
           )}
 
-          {/* Share */}
           {livePost.allowSharing !== false && (
             <button
               onClick={() => onOpenShare(livePost)}
@@ -372,7 +539,6 @@ export const PostCard: React.FC<PostCardProps> = ({
           )}
         </div>
 
-        {/* Save / Bookmark */}
         <button
           onClick={() => {
             if (!currentUser) {
@@ -395,15 +561,16 @@ export const PostCard: React.FC<PostCardProps> = ({
         </button>
       </div>
 
-      {/* 4. Likes & Views Count Row */}
+      {/* 4. Likes & Views Count */}
       <div className="w-full px-2.5 pt-1 flex items-center justify-between">
         <span className="font-bold text-xs text-neutral-900 dark:text-neutral-100">
           {livePost.hideLikesCount && !isOwnPost
-            ? (likesCount > 0 ? 'Liked by others' : '0 likes')
+            ? likesCount > 0
+              ? 'Liked by others'
+              : '0 likes'
             : `${formatPostLikes(likesCount)} likes`}
         </span>
 
-        {/* Views indicator */}
         <div className="flex items-center space-x-1 text-[10px] text-neutral-500 dark:text-neutral-400">
           <span className="flex items-center space-x-1">
             <Eye size={11} className="text-neutral-400 dark:text-neutral-500" />
@@ -412,25 +579,32 @@ export const PostCard: React.FC<PostCardProps> = ({
         </div>
       </div>
 
-      {/* 5. Caption & Tags */}
-      {livePost.caption && (
-        <div className="w-full px-2.5 pt-1 text-xs text-neutral-900 dark:text-neutral-100 leading-snug">
-          <span
-            onClick={() => onViewProfile(livePost.authorId)}
-            className="font-bold mr-1.5 cursor-pointer hover:underline"
-          >
-            {displayAuthorUsername}
-          </span>
-          <span>{renderFormattedCaption(livePost.caption)}</span>
+      {/* 5. Title & Caption */}
+      {(livePost.title || livePost.caption) && (
+        <div className="w-full px-2.5 pt-1 text-xs text-neutral-900 dark:text-neutral-100 leading-snug space-y-0.5">
+          {livePost.title && (
+            <p className="font-extrabold text-[13px] text-neutral-950 dark:text-white leading-tight">
+              {livePost.title}
+            </p>
+          )}
+          {livePost.caption && (
+            <div>
+              <span
+                onClick={() => onViewProfile(livePost.authorId)}
+                className="font-bold mr-1.5 cursor-pointer hover:underline"
+              >
+                {displayAuthorUsername}
+              </span>
+              <span>{renderFormattedCaption(livePost.caption)}</span>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 6. View Comments link */}
+      {/* 6. Comments link */}
       <div className="w-full px-2.5 pt-1">
         {livePost.hideComments ? (
-          <span className="text-[10px] text-neutral-400 italic">
-            Comments are turned off for this post
-          </span>
+          <span className="text-[10px] text-neutral-400 italic">Comments are turned off for this post</span>
         ) : (
           <button
             onClick={() => onOpenComments(livePost)}

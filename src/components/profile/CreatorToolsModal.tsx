@@ -172,7 +172,7 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
                 <div className="flex flex-col">
                   <div className="flex items-center space-x-1.5">
                     <span className="font-black text-sm text-amber-600 dark:text-amber-300">
-                      AiS SYMON Gold Crown VIP Active
+                      Social City Gold Crown VIP Active
                     </span>
                     <GoldCrownBadge size={14} />
                   </div>
@@ -209,7 +209,7 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
                 <div className="flex flex-col">
                   <div className="flex items-center space-x-1">
                     <span className="font-extrabold text-xs text-amber-600 dark:text-amber-300">
-                      AiS SYMON Gold Crown VIP Privilege
+                      Social City Gold Crown VIP Privilege
                     </span>
                   </div>
                   <span className="text-[10px] text-neutral-500 dark:text-neutral-400">

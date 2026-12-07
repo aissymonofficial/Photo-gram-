@@ -229,29 +229,29 @@ export const AdminReportsScreen: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 onClick={() => handleAction('dismiss')}
-                className="py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-xs font-bold active:scale-95"
+                className="py-2 px-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-xs font-bold active:scale-95"
               >
-                Dismiss Report
+                বাতিল
               </button>
               <button
                 onClick={() => handleAction('resolve')}
-                className="py-2.5 rounded-xl bg-emerald-500 text-white text-xs font-bold active:scale-95"
+                className="py-2 px-3 rounded-xl bg-emerald-500 text-white text-xs font-bold active:scale-95"
               >
-                Mark Resolved
+                সমাধান
               </button>
               <button
                 onClick={() => handleAction('remove_content')}
-                className="py-2.5 rounded-xl bg-amber-500 text-black text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
+                className="py-2 px-3 rounded-xl bg-amber-500 text-black text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
               >
                 <Trash2 size={13} />
-                <span>Remove Content</span>
+                <span>কনটেন্ট মুছুন</span>
               </button>
               <button
                 onClick={() => handleAction('ban_user')}
-                className="py-2.5 rounded-xl bg-red-500 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
+                className="py-2 px-3 rounded-xl bg-red-500 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
               >
                 <Ban size={13} />
-                <span>Ban Violator</span>
+                <span>ব্যান করুন</span>
               </button>
             </div>
           </div>

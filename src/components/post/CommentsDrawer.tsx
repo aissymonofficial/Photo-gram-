@@ -61,14 +61,14 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
         where('userId', '==', currentUser.uid)
       );
       const unsub = onSnapshot(q, (snapshot) => {
-        const ids: string[] = [];
+        const ids = new Set<string>();
         snapshot.forEach(docSnap => {
           const data = docSnap.data();
           if (data && data.commentId) {
-            ids.push(data.commentId);
+            ids.add(data.commentId);
           }
         });
-        setLikedCommentIds(ids);
+        setLikedCommentIds(Array.from(ids));
       }, (err) => {
         console.warn('Comment likes listener note:', err);
       });
@@ -173,7 +173,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
       createdAt: new Date(),
     };
 
-    setComments(prev => [newComment, ...prev]);
+    setComments(prev => [newComment, ...prev.filter(c => c.id !== newComment.id)]);
     setInputText('');
     setReplyingTo(null);
 

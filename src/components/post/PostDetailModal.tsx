@@ -12,6 +12,7 @@ interface PostDetailModalProps {
   onOpenShare: (post: Post) => void;
   onOpenOptions: (post: Post) => void;
   onViewProfile: (userId: string) => void;
+  onRequireAuth?: (message?: string) => void;
 }
 
 export const PostDetailModal: React.FC<PostDetailModalProps> = ({
@@ -22,6 +23,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
   onOpenShare,
   onOpenOptions,
   onViewProfile,
+  onRequireAuth,
 }) => {
   if (!isOpen || !post) return null;
 
@@ -50,6 +52,7 @@ export const PostDetailModal: React.FC<PostDetailModalProps> = ({
             onOpenShare={onOpenShare}
             onOpenOptions={onOpenOptions}
             onViewProfile={onViewProfile}
+            onRequireAuth={onRequireAuth}
           />
         </div>
       </div>

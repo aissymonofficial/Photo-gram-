@@ -32,6 +32,7 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
+import { sanitizeFirestoreData } from '../../utils/firestoreUtils';
 
 interface LiveComment {
   id: string;
@@ -121,13 +122,13 @@ export const LiveStreamScreen: React.FC<LiveStreamScreenProps> = ({
     if (!currentUser?.uid) return;
 
     const viewerDocRef = doc(db, 'live_streams', streamRoomId, 'viewers', currentUser.uid);
-    setDoc(viewerDocRef, {
+    setDoc(viewerDocRef, sanitizeFirestoreData({
       uid: currentUser.uid,
       username: currentUser.username,
       displayName: currentUser.displayName,
-      photoURL: currentUser.photoURL,
+      photoURL: currentUser.photoURL || '',
       joinedAt: serverTimestamp(),
-    }).catch(() => {});
+    })).catch(() => {});
 
     // Listen to all active viewers in this room
     const viewersCol = collection(db, 'live_streams', streamRoomId, 'viewers');
@@ -181,7 +182,7 @@ export const LiveStreamScreen: React.FC<LiveStreamScreenProps> = ({
               emoji: data.emoji || '❤️',
               x: data.x || (Math.random() * 80 + 10),
             };
-            setReactions(prev => [...prev.slice(-12), newR]);
+            setReactions(prev => prev.some(r => r.id === newR.id) ? prev : [...prev.slice(-12), newR]);
             setTimeout(() => {
               setReactions(prev => prev.filter(r => r.id !== newR.id));
             }, 2200);
@@ -202,7 +203,7 @@ export const LiveStreamScreen: React.FC<LiveStreamScreenProps> = ({
     const xPos = Math.random() * 80 + 10;
     const reactId = `react_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     
-    setReactions(prev => [...prev, { id: reactId, emoji, x: xPos }]);
+    setReactions(prev => prev.some(r => r.id === reactId) ? prev : [...prev, { id: reactId, emoji, x: xPos }]);
     setTimeout(() => {
       setReactions(prev => prev.filter(r => r.id !== reactId));
     }, 2200);
@@ -236,14 +237,14 @@ export const LiveStreamScreen: React.FC<LiveStreamScreenProps> = ({
       createdAt: new Date(),
     };
 
-    setComments(prev => [...prev, newC]);
+    setComments(prev => prev.some(c => c.id === commentId) ? prev : [...prev, newC]);
     setInputText('');
 
     try {
-      await setDoc(doc(db, 'live_streams', streamRoomId, 'comments', commentId), {
+      await setDoc(doc(db, 'live_streams', streamRoomId, 'comments', commentId), sanitizeFirestoreData({
         ...newC,
         createdAt: serverTimestamp(),
-      });
+      }));
       triggerReaction('❤️');
     } catch (err) {
       console.warn('Live comment write note:', err);

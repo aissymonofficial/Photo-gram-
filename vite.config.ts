@@ -24,9 +24,9 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'AiSGRAM',
-          short_name: 'AiSGRAM',
-          description: 'AiSGRAM - Premium photo sharing, stories, reels and real-time social platform',
+          name: 'Social City',
+          short_name: 'Social City',
+          description: 'Social City - Instagram-style photo, video, reels & stories social platform',
           theme_color: '#000000',
           background_color: '#000000',
           display: 'standalone',
@@ -58,20 +58,11 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern: /^https:\/\/images\.unsplash\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'unsplash-images-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkOnly',
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -90,7 +81,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

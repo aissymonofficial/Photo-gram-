@@ -17,6 +17,9 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../utils/deviceAccounts';
+import { CameraCaptureModal } from '../media/CameraCaptureModal';
+import { ImageEditorModal } from '../media/ImageEditorModal';
+import { uploadMediaToTelegram } from '../../utils/telegramMedia';
 
 const AVATAR_PRESETS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
@@ -31,11 +34,15 @@ export const AuthScreen: React.FC = () => {
   const { 
     loginWithEmail, 
     signupWithEmail, 
+    resetPassword,
+    loginWithGoogle,
+    updateUserProfile,
     allAccounts 
   } = useAuth();
   
-  // Only Login and Sign Up tabs - Reset has been completely removed as requested
   const [activeTab, setActiveTab] = useState<'login' | 'signup'>('login');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetIdentifier, setResetIdentifier] = useState('');
   
   // Login Form States (Strictly Email & Password)
   const [loginEmail, setLoginEmail] = useState('');
@@ -50,7 +57,10 @@ export const AuthScreen: React.FC = () => {
   const [signupConfirmPassword, setSignupConfirmPassword] = useState('');
   const [showSignupPassword, setShowSignupPassword] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState(AVATAR_PRESETS[0]);
-  const [customAvatarUrl, setCustomAvatarUrl] = useState('');
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
+  const [showCameraModal, setShowCameraModal] = useState(false);
+  const [editorFile, setEditorFile] = useState<File | null>(null);
   
   // Status
   const [loading, setLoading] = useState(false);
@@ -59,22 +69,25 @@ export const AuthScreen: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    return () => {
+      if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+    };
+  }, [pendingAvatarPreview]);
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        setError('Image file size should be less than 2MB');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (reader.result) {
-          setSelectedAvatar(reader.result as string);
-          setCustomAvatarUrl('');
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file.');
+      return;
     }
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Image file size should be less than 15MB.');
+      return;
+    }
+    setEditorFile(file);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -98,11 +111,45 @@ export const AuthScreen: React.FC = () => {
     }
 
     setError(null);
+    setSuccessMsg(null);
     setLoading(true);
     try {
       await loginWithEmail(cleanEmail, cleanPass);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please verify your email and password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = (resetIdentifier || loginEmail).trim();
+    if (!target) {
+      setError('পাসওয়ার্ড রিসেট করতে আপনার নিবন্ধিত ইমেইল বা ইউজারনেম দিন।');
+      return;
+    }
+    setError(null);
+    setSuccessMsg(null);
+    setLoading(true);
+    try {
+      await resetPassword(target, '');
+      setSuccessMsg('পাসওয়ার্ড রিসেট লিংক আপনার ইমেইলে পাঠানো হয়েছে! ইনবক্স বা স্প্যাম ফোল্ডার চেক করুন।');
+    } catch (err: any) {
+      setError(err?.message || 'পাসওয়ার্ড রিসেট লিংক পাঠানো যায়নি।');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setLoading(true);
+    try {
+      await loginWithGoogle();
+    } catch (err: any) {
+      setError(err?.message || 'Google দিয়ে লগইন করা যায়নি।');
     } finally {
       setLoading(false);
     }
@@ -172,7 +219,7 @@ export const AuthScreen: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const avatarToUse = customAvatarUrl.trim() || selectedAvatar;
+      const avatarToUse = pendingAvatarFile ? AVATAR_PRESETS[0] : selectedAvatar;
       await signupWithEmail(
         cleanEmail,
         cleanPass,
@@ -180,6 +227,21 @@ export const AuthScreen: React.FC = () => {
         cleanName,
         avatarToUse
       );
+      if (pendingAvatarFile) {
+        try {
+          const uploaded = await uploadMediaToTelegram(pendingAvatarFile, {
+            category: 'profile_picture',
+            username: cleanUser,
+            mediaType: 'image',
+          });
+          await updateUserProfile({
+            photoURL: uploaded.url,
+            profileMediaMeta: uploaded,
+          });
+        } catch (uploadErr) {
+          console.warn('Profile picture Telegram upload skipped after signup:', uploadErr);
+        }
+      }
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.includes('already registered')) {
@@ -210,18 +272,16 @@ export const AuthScreen: React.FC = () => {
     <div className="w-full h-full flex flex-col justify-between overflow-y-auto no-scrollbar bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 p-5 select-none">
       {/* Top Branding */}
       <div className="flex flex-col items-center justify-center pt-6 pb-3 space-y-2 text-center">
-        <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-sky-500 p-0.5 shadow-lg shadow-rose-500/20 flex items-center justify-center">
-          <div className="w-full h-full bg-white dark:bg-neutral-900 rounded-[14px] flex items-center justify-center">
-            <Camera size={24} className="text-neutral-900 dark:text-white stroke-[2]" />
-          </div>
+        <div className="w-13 h-13 rounded-2xl bg-neutral-950 dark:bg-white shadow-md flex items-center justify-center">
+          <Camera size={24} className="text-white dark:text-neutral-950 stroke-[2]" />
         </div>
 
         <div>
-          <h1 className="font-serif italic font-extrabold text-2xl tracking-tight bg-gradient-to-r from-neutral-900 via-amber-600 to-rose-600 dark:from-white dark:via-amber-300 dark:to-rose-400 bg-clip-text text-transparent">
-            AiS SYMON
+          <h1 className="font-extrabold text-2xl tracking-tight text-neutral-950 dark:text-white">
+            Social City
           </h1>
           <p className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium mt-0.5">
-            Android Visual Storytelling & Photography
+            Visual Storytelling & Photography
           </p>
         </div>
       </div>
@@ -229,18 +289,19 @@ export const AuthScreen: React.FC = () => {
       {/* Main Container */}
       <div className="w-full max-w-sm mx-auto space-y-4">
         {/* Tab Selector: Only Log In & Sign Up */}
-        <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-2xl border border-neutral-200/80 dark:border-neutral-800">
+        <div className="flex bg-neutral-100 dark:bg-neutral-900 p-1 rounded-2xl border border-neutral-200 dark:border-neutral-800">
           <button
             type="button"
             onClick={() => {
               setActiveTab('login');
+              setShowForgotPassword(false);
               setError(null);
               setSuccessMsg(null);
             }}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
               activeTab === 'login'
-                ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
+                ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-sm'
+                : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
             }`}
           >
             <LogIn size={13} />
@@ -254,10 +315,10 @@ export const AuthScreen: React.FC = () => {
               setError(null);
               setSuccessMsg(null);
             }}
-            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 ${
+            className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
               activeTab === 'signup'
-                ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
+                ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-sm'
+                : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
             }`}
           >
             <UserPlus size={13} />
@@ -285,9 +346,9 @@ export const AuthScreen: React.FC = () => {
                     setActiveTab('signup');
                     setError(null);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-sky-500 text-white font-semibold text-[11px] hover:bg-sky-600"
+                  className="px-2.5 py-1 rounded-lg bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-semibold text-[11px] hover:opacity-90"
                 >
-                  Create new account with "{loginEmail}" →
+                  Create new account with "{loginEmail}"
                 </button>
               </div>
             )}
@@ -307,10 +368,10 @@ export const AuthScreen: React.FC = () => {
         )}
 
         {/* TAB 1: Log In (Email Only) */}
-        {activeTab === 'login' && (
+        {activeTab === 'login' && !showForgotPassword && (
           <form onSubmit={handleLoginSubmit} className="space-y-3.5">
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
                 Email Address
               </label>
               <div className="relative flex items-center">
@@ -321,15 +382,29 @@ export const AuthScreen: React.FC = () => {
                   placeholder="Enter your email (e.g. name@gmail.com)"
                   value={loginEmail}
                   onChange={e => setLoginEmail(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
-                Password
-              </label>
+              <div className="flex items-center justify-between px-1 mb-1">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetIdentifier(loginEmail.trim());
+                    setShowForgotPassword(true);
+                    setError(null);
+                    setSuccessMsg(null);
+                  }}
+                  className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 hover:underline underline-offset-2 cursor-pointer"
+                >
+                  পাসওয়ার্ড ভুলে গেছেন?
+                </button>
+              </div>
               <div className="relative flex items-center">
                 <input
                   type={showLoginPassword ? 'text' : 'password'}
@@ -338,12 +413,12 @@ export const AuthScreen: React.FC = () => {
                   placeholder="Enter your password"
                   value={loginPassword}
                   onChange={e => setLoginPassword(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
                 <button
                   type="button"
                   onClick={() => setShowLoginPassword(!showLoginPassword)}
-                  className="absolute right-3 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                  className="absolute right-3 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                   tabIndex={-1}
                 >
                   {showLoginPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -354,11 +429,11 @@ export const AuthScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 mt-1 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+              className="w-full py-3 mt-1 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <span className="flex items-center space-x-2">
-                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span className="w-3.5 h-3.5 border-2 border-white dark:border-neutral-950 border-t-transparent rounded-full animate-spin" />
                   <span>Logging in...</span>
                 </span>
               ) : (
@@ -367,6 +442,58 @@ export const AuthScreen: React.FC = () => {
                   <span>Log In to Account</span>
                 </>
               )}
+            </button>
+
+            <div className="relative flex items-center py-0.5">
+              <div className="flex-1 border-t border-neutral-200 dark:border-neutral-800" />
+              <span className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">or</span>
+              <div className="flex-1 border-t border-neutral-200 dark:border-neutral-800" />
+            </div>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleGoogleLogin}
+              className="w-full py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800 font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+            >
+              <span>Continue with Google</span>
+            </button>
+          </form>
+        )}
+
+        {/* Forgot Password View */}
+        {activeTab === 'login' && showForgotPassword && (
+          <form onSubmit={handleForgotPasswordSubmit} className="space-y-3.5">
+            <div>
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+                নিবন্ধিত ইমেইল বা ইউজারনেম
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="name@gmail.com"
+                value={resetIdentifier}
+                onChange={e => setResetIdentifier(e.target.value)}
+                className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+            >
+              <span>{loading ? 'Sending...' : 'রিসেট লিংক পাঠান (Send Reset Link)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowForgotPassword(false);
+                setError(null);
+                setSuccessMsg(null);
+              }}
+              className="w-full py-2 text-xs font-semibold text-neutral-600 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
+            >
+              Back to Log In
             </button>
           </form>
         )}
@@ -377,17 +504,27 @@ export const AuthScreen: React.FC = () => {
             {/* Avatar Selector */}
             <div>
               <div className="flex items-center justify-between px-1 mb-1.5">
-                <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block">
                   Profile Photo
                 </label>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] text-sky-500 hover:text-sky-600 font-semibold flex items-center space-x-1"
-                >
-                  <Upload size={11} />
-                  <span>Upload</span>
-                </button>
+                <div className="flex items-center space-x-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowCameraModal(true)}
+                    className="px-2 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-neutral-800 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                  >
+                    <Camera size={11} />
+                    <span>Camera</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-2 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-[11px] text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-neutral-800 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                  >
+                    <Upload size={11} />
+                    <span>Gallery</span>
+                  </button>
+                </div>
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -396,19 +533,30 @@ export const AuthScreen: React.FC = () => {
                   className="hidden"
                 />
               </div>
-              <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1">
+              <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1 px-0.5">
+                {pendingAvatarPreview && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAvatar(pendingAvatarPreview)}
+                    className="relative shrink-0 rounded-full p-0.5 ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-neutral-950 scale-105"
+                  >
+                    <Avatar src={pendingAvatarPreview} alt="Custom avatar" size="md" />
+                  </button>
+                )}
                 {AVATAR_PRESETS.map((preset, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => {
+                      if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+                      setPendingAvatarFile(null);
+                      setPendingAvatarPreview(null);
                       setSelectedAvatar(preset);
-                      setCustomAvatarUrl('');
                     }}
                     className={`relative shrink-0 rounded-full p-0.5 transition-all ${
-                      selectedAvatar === preset && !customAvatarUrl
-                        ? 'ring-2 ring-sky-500 ring-offset-2 ring-offset-white dark:ring-offset-neutral-900 scale-105'
-                        : 'opacity-70 hover:opacity-100'
+                      !pendingAvatarPreview && selectedAvatar === preset
+                        ? 'ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-neutral-950 scale-105'
+                        : 'opacity-65 hover:opacity-100'
                     }`}
                   >
                     <Avatar src={preset} alt={`Preset ${idx + 1}`} size="md" />
@@ -418,7 +566,7 @@ export const AuthScreen: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
                 Gmail / Email Address
               </label>
               <input
@@ -428,12 +576,12 @@ export const AuthScreen: React.FC = () => {
                 placeholder="name@gmail.com"
                 value={signupEmail}
                 onChange={e => setSignupEmail(e.target.value)}
-                className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
                 Username
               </label>
               <div className="relative flex items-center">
@@ -445,13 +593,13 @@ export const AuthScreen: React.FC = () => {
                   placeholder="unique_username"
                   value={signupUsername}
                   onChange={e => setSignupUsername(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl pl-8 pr-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl pl-8 pr-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
                 Full Display Name
               </label>
               <input
@@ -461,17 +609,17 @@ export const AuthScreen: React.FC = () => {
                 placeholder="Alex Morgan"
                 value={signupDisplayName}
                 onChange={e => setSignupDisplayName(e.target.value)}
-                className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between px-1 mb-1">
-                <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block">
+                <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block">
                   Password
                 </label>
-                <span className={`text-[10px] font-semibold ${signupPassword.length >= 8 ? 'text-emerald-500' : 'text-amber-500'}`}>
-                  {signupPassword.length >= 8 ? '✓ 8+ chars' : 'min 8 chars required'}
+                <span className={`text-[10px] font-semibold ${signupPassword.length >= 8 ? 'text-emerald-500' : 'text-neutral-500 dark:text-neutral-400'}`}>
+                  {signupPassword.length >= 8 ? '8+ chars ready' : 'Min 8 chars required'}
                 </span>
               </div>
               <div className="relative flex items-center">
@@ -483,12 +631,12 @@ export const AuthScreen: React.FC = () => {
                   placeholder="Create a password (min. 8 characters)"
                   value={signupPassword}
                   onChange={e => setSignupPassword(e.target.value)}
-                  className="w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-sky-500 border border-neutral-200/70 dark:border-neutral-700/60"
+                  className="w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
                 />
                 <button
                   type="button"
                   onClick={() => setShowSignupPassword(!showSignupPassword)}
-                  className="absolute right-3 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                  className="absolute right-3 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                   tabIndex={-1}
                 >
                   {showSignupPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -497,7 +645,7 @@ export const AuthScreen: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
+              <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider block px-1 mb-1">
                 Confirm Password
               </label>
               <input
@@ -508,10 +656,10 @@ export const AuthScreen: React.FC = () => {
                 placeholder="Repeat password (min. 8 characters)"
                 value={signupConfirmPassword}
                 onChange={e => setSignupConfirmPassword(e.target.value)}
-                className={`w-full bg-neutral-100 dark:bg-neutral-800/90 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-none focus:ring-2 border ${
+                className={`w-full bg-neutral-50 dark:bg-neutral-900 rounded-xl px-3.5 py-2.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 focus:outline-none focus:ring-2 border ${
                   signupConfirmPassword && signupConfirmPassword !== signupPassword
                     ? 'border-rose-500 focus:ring-rose-500'
-                    : 'border-neutral-200/70 dark:border-neutral-700/60 focus:ring-sky-500'
+                    : 'border-neutral-200 dark:border-neutral-800 focus:ring-neutral-950 dark:focus:ring-white'
                 }`}
               />
             </div>
@@ -519,11 +667,11 @@ export const AuthScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 mt-1 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
+              className="w-full py-3 mt-1 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-bold text-xs active:scale-98 transition-all flex items-center justify-center space-x-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <span className="flex items-center space-x-2">
-                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span className="w-3.5 h-3.5 border-2 border-white dark:border-neutral-950 border-t-transparent rounded-full animate-spin" />
                   <span>Creating account...</span>
                 </span>
               ) : (
@@ -538,7 +686,7 @@ export const AuthScreen: React.FC = () => {
 
         {/* Saved Accounts on this device - ONLY displayed on login tab and strictly from this device's storage */}
         {activeTab === 'login' && deviceAccounts.length > 0 && (
-          <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/80">
+          <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800">
             <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mb-2 flex items-center space-x-1">
               <Users size={11} />
               <span>Accounts on this device</span>
@@ -547,7 +695,7 @@ export const AuthScreen: React.FC = () => {
               {deviceAccounts.slice(0, 4).map((account) => (
                 <div
                   key={account.uid}
-                  className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 border border-neutral-200/60 dark:border-neutral-800 transition-all text-left"
+                  className="w-full flex items-center justify-between p-2 rounded-xl bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 transition-all text-left"
                 >
                   <button
                     type="button"
@@ -572,7 +720,7 @@ export const AuthScreen: React.FC = () => {
                       onClick={() => {
                         if (account.email) setLoginEmail(account.email);
                       }}
-                      className="text-[10px] text-sky-500 hover:text-sky-600 font-semibold cursor-pointer"
+                      className="text-[10px] text-neutral-950 dark:text-white underline underline-offset-2 font-semibold cursor-pointer"
                     >
                       Use Email
                     </button>
@@ -598,9 +746,42 @@ export const AuthScreen: React.FC = () => {
       {/* Footer */}
       <div className="flex flex-col items-center justify-center py-2 space-y-1 text-center">
         <p className="text-[10px] text-neutral-400">
-          AiS SYMON Android Social • Secure Authentication
+          Social City Android Social • Secure Authentication
         </p>
       </div>
+
+      <CameraCaptureModal
+        isOpen={showCameraModal}
+        onClose={() => setShowCameraModal(false)}
+        mode="photo"
+        onCapture={(res) => {
+          setShowCameraModal(false);
+          setEditorFile(res.file);
+        }}
+        onFallbackGallery={(files) => {
+          const f = files?.[0];
+          if (f) {
+            setShowCameraModal(false);
+            setEditorFile(f);
+          }
+        }}
+      />
+
+      <ImageEditorModal
+        isOpen={!!editorFile}
+        file={editorFile}
+        circularMask={true}
+        defaultAspectRatio="1:1"
+        lockAspectRatio={true}
+        onClose={() => setEditorFile(null)}
+        onApply={(edited) => {
+          if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+          setPendingAvatarFile(edited.file);
+          setPendingAvatarPreview(edited.previewUrl);
+          setSelectedAvatar(edited.previewUrl);
+          setEditorFile(null);
+        }}
+      />
     </div>
   );
 };

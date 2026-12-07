@@ -99,59 +99,54 @@ export const AdminAutoFollowScreen: React.FC = () => {
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-28 text-neutral-900 dark:text-neutral-100">
       
       {/* 1. Feature Status Banner */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-purple-600/20 via-indigo-600/15 to-purple-600/5 border border-purple-500/30 space-y-3 relative overflow-hidden shadow-xs">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <div className="p-2.5 rounded-2xl bg-purple-600 text-white shadow-md">
-              <Lock size={20} />
+      <div className="p-3 rounded-2xl bg-purple-600/10 border border-purple-500/25 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 min-w-0">
+            <div className="p-2 rounded-xl bg-purple-600 text-white shrink-0">
+              <Lock size={17} />
             </div>
-            <div>
-              <h2 className="text-sm font-extrabold flex items-center space-x-1.5">
-                <span>🔒 ফলো লক ও অটো-ফলো কন্ট্রোল</span>
+            <div className="min-w-0">
+              <h2 className="text-xs font-extrabold truncate">
+                অটো-ফলো লক কন্ট্রোল
               </h2>
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                নতুন ইউজার রেজিস্ট্রেশন ফলো লক সিস্টেম
+              <span className="text-[10px] text-neutral-500 dark:text-neutral-400 block truncate">
+                নতুন অ্যাকাউন্ট খুললেই লক করা আইডি ফলো হবে
               </span>
             </div>
           </div>
 
           <button
             onClick={handleToggleAutoFollow}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-xs ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
               autoFollowConfig.enabled
                 ? 'bg-emerald-500 text-white'
                 : 'bg-neutral-300 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
             }`}
           >
-            {autoFollowConfig.enabled ? 'Active ✓' : 'Inactive'}
+            {autoFollowConfig.enabled ? 'চালু' : 'বন্ধ'}
           </button>
         </div>
 
-        {/* Operational Description */}
-        <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-          এখানে যে যে আইডি সিলেক্ট বা লক করা থাকবে, যেকোনো নতুন ইউজার অ্যাকাউন্ট খুললে <strong>অটোমেটিক তার ফলোয়িং লিস্টে</strong> এই আইডিগুলো যুক্ত হবে এবং সে <strong>আনফলো করতে পারবে না</strong>।
-        </p>
-
         {/* Action Controls */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
+        <div className="grid grid-cols-2 gap-2">
           <button
             onClick={handleSaveAll}
             disabled={isSaving}
-            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md active:scale-98 flex items-center justify-center space-x-2"
+            className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1.5"
           >
-            <Save size={14} className={isSaving ? 'animate-spin' : ''} />
-            <span>{isSaving ? 'সেভ হচ্ছে...' : '💾 সেভ করুন (Save)'}</span>
+            <Save size={13} className={isSaving ? 'animate-spin' : ''} />
+            <span>{isSaving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</span>
           </button>
 
           <button
             onClick={handleApplyToAll}
             disabled={isApplying || !autoFollowConfig.enabled}
-            className={`py-2.5 px-3 rounded-xl text-white text-xs font-bold shadow-md active:scale-98 flex items-center justify-center space-x-1.5 disabled:opacity-40 transition-colors ${
-              confirmApplyAll ? 'bg-amber-600 animate-pulse' : 'bg-purple-600 hover:bg-purple-700'
+            className={`py-2 px-3 rounded-xl text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1.5 disabled:opacity-40 transition-colors ${
+              confirmApplyAll ? 'bg-amber-600' : 'bg-purple-600 hover:bg-purple-700'
             }`}
           >
-            <RefreshCw size={14} className={isApplying ? 'animate-spin' : ''} />
-            <span>{isApplying ? 'সিঙ্ক হচ্ছে...' : confirmApplyAll ? '⚠️ নিশ্চিত করতে পুনরায় চাপুন' : '⚡ সবার জন্য কার্যকর করুন'}</span>
+            <RefreshCw size={13} className={isApplying ? 'animate-spin' : ''} />
+            <span>{isApplying ? 'সিঙ্ক হচ্ছে...' : confirmApplyAll ? 'নিশ্চিত করুন' : 'সবার জন্য চালু'}</span>
           </button>
         </div>
 
@@ -159,6 +154,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
         <AnimatePresence>
           {saveToast && (
             <motion.div
+              key="autofollow-save-toast"
               initial={{ opacity: 0, y: -5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -171,6 +167,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
 
           {errorToast && (
             <motion.div
+              key="autofollow-error-toast"
               initial={{ opacity: 0, y: -5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -183,6 +180,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
 
           {applyResult && (
             <motion.div
+              key="autofollow-apply-result"
               initial={{ opacity: 0, y: -5 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
@@ -296,10 +294,10 @@ export const AdminAutoFollowScreen: React.FC = () => {
 
                 <button
                   onClick={() => toggleFollowLockUser(user.uid, true)}
-                  className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold active:scale-95 flex items-center space-x-1 shadow-xs"
+                  className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0"
                 >
-                  <Plus size={13} />
-                  <span>ফলো লক করুন</span>
+                  <Plus size={12} />
+                  <span>যুক্ত করুন</span>
                 </button>
               </div>
             ))

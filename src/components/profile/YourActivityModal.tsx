@@ -57,7 +57,7 @@ export const YourActivityModal: React.FC<YourActivityModalProps> = ({ isOpen, on
           </div>
 
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            One place to manage all of your activity, from time spent on AiS SYMON to likes, comments, and deleted media.
+            One place to manage all of your activity, from time spent on Social City to likes, comments, and deleted media.
           </p>
 
           {/* Daily Time Spent Card */}

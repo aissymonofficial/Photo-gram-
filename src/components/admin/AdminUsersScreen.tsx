@@ -61,22 +61,22 @@ export const AdminUsersScreen: React.FC = () => {
           />
         </div>
 
-        {/* Filter Pills */}
+        {/* Filter Tabs */}
         <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar pb-1 text-xs">
           {[
-            { id: 'all', label: `All (${users.length})` },
-            { id: 'gold_crown', label: `👑 Gold Crown (${users.filter(u => u.hasGoldCrown).length})` },
-            { id: 'verified', label: `Verified (${users.filter(u => u.isVerified).length})` },
-            { id: 'suspended', label: `Suspended (${users.filter(u => u.accountStatus === 'suspended').length})` },
-            { id: 'banned', label: `Banned (${users.filter(u => u.accountStatus === 'banned').length})` },
-            { id: 'admins', label: `Admins (${users.filter(u => ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || '')).length})` },
+            { id: 'all', label: `সব (${users.length})` },
+            { id: 'gold_crown', label: `VIP (${users.filter(u => u.hasGoldCrown).length})` },
+            { id: 'verified', label: `ভেরিফাইড (${users.filter(u => u.isVerified).length})` },
+            { id: 'suspended', label: `সাসপেন্ড (${users.filter(u => u.accountStatus === 'suspended').length})` },
+            { id: 'banned', label: `ব্যান (${users.filter(u => u.accountStatus === 'banned').length})` },
+            { id: 'admins', label: `এডমিন (${users.filter(u => ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(u.role?.toLowerCase()?.trim() || '')).length})` },
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setFilterType(tab.id as any)}
-              className={`px-3 py-1.5 rounded-full font-bold whitespace-nowrap transition-all text-[11px] ${
+              className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all text-[11px] shrink-0 ${
                 filterType === tab.id
-                  ? 'bg-amber-500 text-black shadow-xs'
+                  ? 'bg-amber-500 text-black'
                   : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800'
               }`}
             >

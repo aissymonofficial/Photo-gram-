@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ShoppingBag, 
   Search, 
@@ -19,15 +19,23 @@ import {
   ExternalLink,
   MessageCircle,
   AlertCircle,
-  Share2
+  Share2,
+  Camera,
+  Crop,
+  Loader2,
+  Upload
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
+import { useUploadProgress } from '../../context/UploadProgressContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { db } from '../../firebase/config';
 import { collection, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { uploadMediaToTelegram, deleteTelegramMedia } from '../../utils/telegramMedia';
+import { CameraCaptureModal } from '../media/CameraCaptureModal';
+import { ImageEditorModal } from '../media/ImageEditorModal';
 
 export interface ShopProduct {
   id: string;
@@ -43,6 +51,10 @@ export interface ShopProduct {
   sellerIsVerified?: boolean;
   sellerHasGoldCrown?: boolean;
   imageUrl: string;
+  telegramFileId?: string;
+  telegramMessageId?: number;
+  telegramChatId?: string;
+  uniqueMediaId?: string;
   category: string;
   inStock: boolean;
   rating: number;
@@ -56,13 +68,13 @@ export interface ShopProduct {
 const DEFAULT_PRODUCTS: ShopProduct[] = [
   {
     id: 'prod_seed_001',
-    title: 'AiS SYMON VIP Gold Crown Oversized Hoodie (Black Edition)',
+    title: 'Social City VIP Gold Crown Oversized Hoodie (Black Edition)',
     price: 1850,
     originalPrice: 2400,
     currency: 'BDT',
     description: 'প্রিমিয়াম ভারী কটন কাপড়ের আরামদায়ক হুডি। গোল্ডেন ক্রাউন এমব্রয়ডারি করা বিশেষ এডিশন। ফ্রি হোম ডেলিভারি।',
     seller: 'aissymon_official',
-    sellerDisplayName: 'AiS SYMON Official',
+    sellerDisplayName: 'Social City Official',
     sellerAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
     sellerIsVerified: true,
     sellerHasGoldCrown: true,
@@ -141,15 +153,6 @@ const DEFAULT_PRODUCTS: ShopProduct[] = [
   }
 ];
 
-const SAMPLE_IMAGE_PRESETS = [
-  { label: 'Hoodie / Fashion', url: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80' },
-  { label: 'Camera / Gear', url: 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80' },
-  { label: 'Presets / Digital', url: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80' },
-  { label: 'T-Shirt / Merch', url: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=600&q=80' },
-  { label: 'Canvas / Art', url: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=600&q=80' },
-  { label: 'Electronics / Watch', url: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80' },
-];
-
 const CATEGORIES = ['All', 'Fashion', 'Presets', 'Camera Gear', 'Electronics', 'Prints', 'Art & Crafts', 'Others'];
 
 interface ShopScreenProps {
@@ -159,6 +162,7 @@ interface ShopScreenProps {
 
 export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMessage }) => {
   const { currentUser } = useAuth();
+  const { startUpload, updateProgress, finishUpload, resetUpload } = useUploadProgress();
   const [products, setProducts] = useState<ShopProduct[]>(() => {
     try {
       const stored = localStorage.getItem('aissymon_user_shop_products');
@@ -192,13 +196,25 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
   const [newOriginalPrice, setNewOriginalPrice] = useState('');
   const [newCurrency, setNewCurrency] = useState<'BDT' | 'USD'>('BDT');
   const [newCategory, setNewCategory] = useState('Fashion');
-  const [newImageUrl, setNewImageUrl] = useState('');
+  const [productFile, setProductFile] = useState<File | null>(null);
+  const [productPreviewUrl, setProductPreviewUrl] = useState('');
+  const [showCameraModal, setShowCameraModal] = useState(false);
+  const [editorFile, setEditorFile] = useState<File | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const productFileInputRef = useRef<HTMLInputElement>(null);
+
   const [newDescription, setNewDescription] = useState('');
   const [newBkash, setNewBkash] = useState('');
   const [newNagad, setNewNagad] = useState('');
   const [newContact, setNewContact] = useState('');
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (productPreviewUrl) URL.revokeObjectURL(productPreviewUrl);
+    };
+  }, [productPreviewUrl]);
 
   // Real-time Firestore sync for shop products
   useEffect(() => {
@@ -237,10 +253,11 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
 
   const filteredProducts = products.filter(p => {
     const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
+    const q = searchQuery.toLowerCase();
     const matchesSearch = 
-      p.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      p.seller.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.description && p.description.toLowerCase().includes(searchQuery.toLowerCase()));
+      (p.title || '').toLowerCase().includes(q) || 
+      (p.seller || '').toLowerCase().includes(q) ||
+      (p.description && p.description.toLowerCase().includes(q));
     return matchesCat && matchesSearch;
   });
 
@@ -264,8 +281,20 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     }, 2000);
   };
 
-  const handleAddProduct = (e: React.FormEvent) => {
+  const handleSelectProductFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setFormError('অনুগ্রহ করে একটি সঠিক ছবি (Image) নির্বাচন করুন');
+      return;
+    }
+    setEditorFile(file);
+  };
+
+  const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPublishing) return;
     setFormError('');
 
     if (!newTitle.trim()) {
@@ -276,8 +305,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       setFormError('সঠিক মূল্য প্রদান করুন (Valid price required)');
       return;
     }
-    if (!newImageUrl.trim()) {
-      setFormError('পণ্যের ছবির লিংক প্রদান করুন বা নিচের স্যাম্পল থেকে বেছে নিন');
+    if (!productFile) {
+      setFormError('গ্যালারি বা ক্যামেরা থেকে পণ্যের একটি ছবি যোগ করুন');
       return;
     }
     if (!newBkash.trim() && !newNagad.trim()) {
@@ -285,53 +314,76 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       return;
     }
 
-    const createdProduct: ShopProduct = {
-      id: `user_prod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      title: newTitle.trim(),
-      price: Number(newPrice),
-      originalPrice: newOriginalPrice ? Number(newOriginalPrice) : undefined,
-      currency: newCurrency,
-      description: newDescription.trim() || 'উচ্চমানের অরিজিনাল পণ্য। সরাসরি বিক্রেতার বিকাশ/নগদে পেমেন্ট করে অর্ডার কনফার্ম করুন।',
-      seller: currentUser?.username || 'user_seller',
-      sellerUid: currentUser?.uid,
-      sellerDisplayName: currentUser?.displayName || currentUser?.username || 'Seller',
-      sellerAvatar: currentUser?.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
-      sellerIsVerified: currentUser?.isVerified || false,
-      sellerHasGoldCrown: currentUser?.hasGoldCrown || false,
-      imageUrl: newImageUrl.trim(),
-      category: newCategory,
-      inStock: true,
-      rating: 5.0,
-      bkashNumber: newBkash.trim(),
-      nagadNumber: newNagad.trim(),
-      contactNumber: newContact.trim(),
-      createdAt: new Date().toISOString(),
-      isUserListing: true,
-    };
+    setIsPublishing(true);
+    startUpload('শপের পণ্যের ছবি আপলোড হচ্ছে...');
 
-    // Save to Firestore if signed in
-    if (currentUser?.uid) {
-      setDoc(doc(db, 'shopProducts', createdProduct.id), createdProduct).catch(err => {
-        console.warn('Could not write product to Firestore:', err);
+    try {
+      const uploaded = await uploadMediaToTelegram(productFile, {
+        category: 'shop_media',
+        username: currentUser?.username,
+        caption: newTitle.trim(),
+        mediaType: 'image',
+        onProgress: (pct, stage) => updateProgress(pct, stage),
       });
+
+      const createdProduct: ShopProduct = {
+        id: `user_prod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        title: newTitle.trim(),
+        price: Number(newPrice),
+        originalPrice: newOriginalPrice ? Number(newOriginalPrice) : undefined,
+        currency: newCurrency,
+        description: newDescription.trim() || 'উচ্চমানের অরিজিনাল পণ্য। সরাসরি বিক্রেতার বিকাশ/নগদে পেমেন্ট করে অর্ডার কনফার্ম করুন।',
+        seller: currentUser?.username || 'user_seller',
+        sellerUid: currentUser?.uid,
+        sellerDisplayName: currentUser?.displayName || currentUser?.username || 'Seller',
+        sellerAvatar: currentUser?.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+        sellerIsVerified: currentUser?.isVerified || false,
+        sellerHasGoldCrown: currentUser?.hasGoldCrown || false,
+        imageUrl: uploaded.url,
+        telegramFileId: uploaded.telegramFileId,
+        telegramMessageId: uploaded.telegramMessageId,
+        telegramChatId: uploaded.telegramChatId,
+        uniqueMediaId: uploaded.uniqueMediaId,
+        category: newCategory,
+        inStock: true,
+        rating: 5.0,
+        bkashNumber: newBkash.trim(),
+        nagadNumber: newNagad.trim(),
+        contactNumber: newContact.trim(),
+        createdAt: new Date().toISOString(),
+        isUserListing: true,
+      };
+
+      if (currentUser?.uid) {
+        await setDoc(doc(db, 'shopProducts', createdProduct.id), createdProduct).catch((err) => {
+          console.warn('Could not write product to Firestore:', err);
+        });
+      }
+
+      finishUpload('✓ পণ্যের ছবি ও তথ্য প্রকাশিত হয়েছে!');
+      setProducts(prev => [createdProduct, ...prev.filter(p => p.id !== createdProduct.id)]);
+      setFormSuccess(true);
+
+      setTimeout(() => {
+        setFormSuccess(false);
+        setIsAddModalOpen(false);
+        setNewTitle('');
+        setNewPrice('');
+        setNewOriginalPrice('');
+        if (productPreviewUrl) URL.revokeObjectURL(productPreviewUrl);
+        setProductFile(null);
+        setProductPreviewUrl('');
+        setNewDescription('');
+        setNewBkash('');
+        setNewNagad('');
+        setNewContact('');
+      }, 1200);
+    } catch (err: any) {
+      resetUpload();
+      setFormError(err?.message || 'ছবি আপলোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+    } finally {
+      setIsPublishing(false);
     }
-
-    setProducts(prev => [createdProduct, ...prev]);
-    setFormSuccess(true);
-
-    setTimeout(() => {
-      setFormSuccess(false);
-      setIsAddModalOpen(false);
-      // Reset form
-      setNewTitle('');
-      setNewPrice('');
-      setNewOriginalPrice('');
-      setNewImageUrl('');
-      setNewDescription('');
-      setNewBkash('');
-      setNewNagad('');
-      setNewContact('');
-    }, 1200);
   };
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -343,10 +395,18 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       return;
     }
     setConfirmDeleteId(null);
+    const target = products.find(p => p.id === productId);
     try {
       await deleteDoc(doc(db, 'shopProducts', productId));
     } catch (err) {
       console.warn('Could not delete product from Firestore:', err);
+    }
+    if (target?.telegramMessageId || target?.uniqueMediaId) {
+      deleteTelegramMedia({
+        telegramMessageId: target.telegramMessageId,
+        uniqueMediaId: target.uniqueMediaId,
+        telegramChatId: target.telegramChatId,
+      }).catch(() => {});
     }
     setProducts(prev => prev.filter(p => p.id !== productId));
     setSelectedProduct(null);
@@ -670,45 +730,68 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                     </select>
                   </div>
 
-                  {/* 4. Product Image URL */}
-                  <div className="space-y-1.5">
+                  {/* 4. Product Image Upload (Gallery & Camera) */}
+                  <div className="space-y-2">
                     <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                      পণ্যের ছবির লিংক (Image URL) *
+                      পণ্যের ছবি (Gallery / Camera) *
                     </label>
-                    <input 
-                      type="url"
-                      value={newImageUrl}
-                      onChange={e => setNewImageUrl(e.target.value)}
-                      placeholder="https://images.unsplash.com/... বা যেকোনো ছবির লিংক"
-                      className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs focus:outline-none focus:border-amber-500"
-                      required
+
+                    <input
+                      ref={productFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleSelectProductFile}
+                      className="hidden"
                     />
 
-                    {/* Quick Preset Sample Images */}
-                    <div className="pt-1">
-                      <span className="text-[10px] font-bold text-neutral-400 block mb-1">
-                        অথবা ডেমো ছবি বেছে নিন (Quick Sample):
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {SAMPLE_IMAGE_PRESETS.map((sample, idx) => (
-                          <button
-                            type="button"
-                            key={idx}
-                            onClick={() => setNewImageUrl(sample.url)}
-                            className="px-2 py-0.8 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-[10px] font-medium transition-colors"
-                          >
-                            {sample.label}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => productFileInputRef.current?.click()}
+                        className="py-2.5 px-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 border border-neutral-200 dark:border-neutral-700 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
+                      >
+                        <Upload size={14} className="text-sky-500" />
+                        <span>গ্যালারি থেকে নিন</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowCameraModal(true)}
+                        className="py-2.5 px-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 border border-neutral-200 dark:border-neutral-700 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
+                      >
+                        <Camera size={14} className="text-amber-500" />
+                        <span>ক্যামেরা দিয়ে তুলুন</span>
+                      </button>
                     </div>
 
-                    {/* Live Preview if provided */}
-                    {newImageUrl && (
-                      <div className="mt-2 w-full h-28 rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 relative">
-                        <img src={newImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                        <span className="absolute bottom-1 right-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold">
-                          Live Image Preview
+                    {productPreviewUrl && (
+                      <div className="mt-2 w-full h-36 rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 bg-neutral-100 dark:bg-neutral-800 relative">
+                        <img src={productPreviewUrl} alt="Product Preview" className="w-full h-full object-cover" />
+                        <div className="absolute top-2 right-2 flex items-center space-x-1.5">
+                          {productFile && (
+                            <button
+                              type="button"
+                              onClick={() => setEditorFile(productFile)}
+                              className="p-1.5 rounded-full bg-black/65 text-white hover:bg-black/85 cursor-pointer"
+                              title="ক্রপ ও এডিট"
+                            >
+                              <Crop size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              URL.revokeObjectURL(productPreviewUrl);
+                              setProductFile(null);
+                              setProductPreviewUrl('');
+                            }}
+                            className="p-1.5 rounded-full bg-rose-600/85 text-white hover:bg-rose-700 cursor-pointer"
+                            title="ছবি সরান"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                        <span className="absolute bottom-1.5 left-2 px-1.5 py-0.5 rounded-md bg-black/60 text-white text-[9px] font-bold">
+                          Product Preview
                         </span>
                       </div>
                     )}
@@ -767,10 +850,20 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                   {/* Submit Button */}
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-black text-xs shadow-md active:scale-95 transition-all flex items-center justify-center space-x-1.5"
+                    disabled={isPublishing}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-black text-xs shadow-md active:scale-95 transition-all flex items-center justify-center space-x-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    <Plus size={16} className="stroke-[3]" />
-                    <span>পণ্যটি শপে আপলোড করুন (Publish Product)</span>
+                    {isPublishing ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>আপলোড হচ্ছে...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={16} className="stroke-[3]" />
+                        <span>পণ্যটি শপে আপলোড করুন (Publish Product)</span>
+                      </>
+                    )}
                   </button>
                 </form>
               )}
@@ -1109,6 +1202,36 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
           </>
         )}
       </AnimatePresence>
+
+      <CameraCaptureModal
+        isOpen={showCameraModal}
+        onClose={() => setShowCameraModal(false)}
+        mode="photo"
+        onCapture={(res) => {
+          setShowCameraModal(false);
+          setEditorFile(res.file);
+        }}
+        onFallbackGallery={(files) => {
+          const f = files?.[0];
+          if (f) {
+            setShowCameraModal(false);
+            setEditorFile(f);
+          }
+        }}
+      />
+
+      <ImageEditorModal
+        isOpen={!!editorFile}
+        file={editorFile}
+        defaultAspectRatio="1:1"
+        onClose={() => setEditorFile(null)}
+        onApply={(edited) => {
+          if (productPreviewUrl) URL.revokeObjectURL(productPreviewUrl);
+          setProductFile(edited.file);
+          setProductPreviewUrl(edited.previewUrl);
+          setEditorFile(null);
+        }}
+      />
     </div>
   );
 };

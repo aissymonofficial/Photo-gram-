@@ -190,7 +190,7 @@
       <path d="M 244 255 C 252 267, 260 267, 268 255" fill="none" stroke="#8D6E63" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
       <path d="M 246 275 C 252 285, 260 285, 266 275" fill="none" stroke="#8D6E63" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
 
-      <!-- Torso Core: AiSGRAM Holographic Star / Lens Jewel -->
+      <!-- Torso Core: Social City Holographic Star / Lens Jewel -->
       <circle cx="256" cy="265" r="9" fill="url(#darkBackdrop)" stroke="url(#holoGoldGrad)" stroke-width="2"/>
       <polygon points="256,259 258,263 262,265 258,267 256,271 254,267 250,265 254,263" fill="#FFF275"/>
 
@@ -229,6 +229,6 @@
     </g>
 
     <!-- Bottom Brand Typography (Small Elegant) -->
-    <text x="256" y="440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="28" letter-spacing="4" fill="url(#brightGold)" text-anchor="middle" filter="url(#eagleShadow)">AiSGRAM</text>
+    <text x="256" y="440" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="24" letter-spacing="2.5" fill="url(#brightGold)" text-anchor="middle" filter="url(#eagleShadow)">Social City</text>
   </g>
 </svg>

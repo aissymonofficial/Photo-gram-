@@ -24,9 +24,16 @@ export const getDeviceAccounts = (): DeviceAccount[] => {
     if (!raw) return [];
     const accounts: DeviceAccount[] = JSON.parse(raw);
     if (!Array.isArray(accounts)) return [];
-    return accounts
+    const deduped = new Map<string, DeviceAccount>();
+    accounts
       .filter(acc => acc && acc.uid && !acc.uid.startsWith('demo_user_') && !acc.uid.includes('demo'))
-      .sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+      .sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0))
+      .forEach(acc => {
+        if (!deduped.has(acc.uid)) {
+          deduped.set(acc.uid, acc);
+        }
+      });
+    return Array.from(deduped.values());
   } catch (e) {
     console.warn('Error reading device accounts:', e);
     return [];

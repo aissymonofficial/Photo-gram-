@@ -40,7 +40,7 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   return (
     <div
       id="platform-owner-badge"
-      title="AiS SYMON Official Platform Owner 👑"
+      title="Social City Official Platform Owner 👑"
       className={`inline-flex items-center select-none relative group cursor-default shrink-0 ${className}`}
     >
       {/* Outer Radiant Gold Luminous Glow Aura */}

@@ -425,22 +425,22 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
         <div className="w-full h-full flex flex-col overflow-hidden bg-neutral-900 text-white z-40">
           
           {/* Top Control Bar with Back & Sticky Save Button */}
-          <div className="w-full bg-neutral-900/95 backdrop-blur-md border-b border-neutral-800 px-3.5 py-3 flex items-center justify-between shrink-0 sticky top-0 z-30">
+          <div className="w-full bg-neutral-900/95 backdrop-blur-md border-b border-neutral-800 px-3 py-2.5 flex items-center justify-between shrink-0 sticky top-0 z-30">
             <button
               onClick={() => setSelectedUser(null)}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-bold active:scale-95 transition-all"
+              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-[11px] font-bold active:scale-95 transition-all"
             >
-              <ArrowLeft size={16} />
-              <span>পিছনে যান</span>
+              <ArrowLeft size={14} />
+              <span>ফিরে যান</span>
             </button>
 
-            <div className="flex items-center space-x-2 min-w-0 px-2">
-              <span className="font-extrabold text-sm truncate text-amber-400">
+            <div className="flex items-center space-x-1.5 min-w-0 px-2">
+              <span className="font-extrabold text-xs truncate text-amber-400">
                 @{selectedUser.username}
               </span>
               {isSelectedAdmin && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-black shrink-0">
-                  👑 ADMIN
+                <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-black text-[9px] font-black shrink-0">
+                  ADMIN
                 </span>
               )}
             </div>
@@ -449,23 +449,23 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             <button
               onClick={handleSaveAll}
               disabled={isSaving}
-              className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black text-xs font-black shadow-lg shadow-amber-500/20 active:scale-95 transition-all disabled:opacity-50 shrink-0"
+              className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[11px] font-extrabold active:scale-95 transition-all disabled:opacity-50 shrink-0"
             >
-              <Save size={15} />
-              <span>{isSaving ? 'সেভ হচ্ছে...' : 'সেভ করুন'}</span>
+              <Save size={13} />
+              <span>{isSaving ? 'সেভ হচ্ছে...' : 'সেভ'}</span>
             </button>
           </div>
 
           {/* Scrollable User Profile Editor Body */}
-          <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-4 pb-28">
+          <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3 pb-24">
             
             {/* 1. User Hero Profile Header Card */}
-            <div className={`p-4 rounded-3xl border relative overflow-hidden ${
+            <div className={`p-3 rounded-2xl border relative overflow-hidden ${
               isSelectedAdmin 
-                ? 'bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent border-amber-500/40 shadow-amber-500/10' 
+                ? 'bg-gradient-to-br from-amber-500/15 via-yellow-500/5 to-transparent border-amber-500/35' 
                 : 'bg-neutral-800/80 border-neutral-700/60'
             }`}>
-              <div className="flex items-center space-x-3.5">
+              <div className="flex items-center space-x-3">
                 <div className="relative shrink-0">
                   <Avatar
                     src={selectedUser.photoURL}
@@ -474,83 +474,76 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                     hasGoldCrown={hasGoldCrown}
                     hologramRingStyle={hasGoldCrown ? selectedRing : undefined}
                   />
-                  {hasGoldCrown && (
-                    <span className="absolute -top-1 -right-1 text-base">👑</span>
-                  )}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center space-x-1.5 flex-wrap">
-                    <span className="font-extrabold text-base text-white truncate">
+                    <span className="font-extrabold text-sm text-white truncate">
                       {selectedUser.displayName || selectedUser.username}
                     </span>
-                    {isVerified && <VerifiedBadge size={16} />}
-                    {hasGoldCrown && <GoldCrownBadge size={16} />}
+                    {isVerified && <VerifiedBadge size={14} />}
+                    {hasGoldCrown && <GoldCrownBadge size={14} />}
                   </div>
 
-                  <span className="text-xs text-neutral-400 block font-medium">
+                  <span className="text-[11px] text-neutral-400 block font-medium">
                     @{selectedUser.username}
                   </span>
 
                   {/* Gmail ID Chip */}
-                  <div className="mt-1.5 flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-black/40 border border-neutral-700 text-neutral-300 text-[11px] font-mono w-fit max-w-full truncate">
-                    <Mail size={12} className="text-sky-400 shrink-0" />
-                    <span className="truncate">{selectedUser.email || 'ইমেইল নেই (No Gmail)'}</span>
+                  <div className="mt-1 flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-black/40 border border-neutral-700 text-neutral-300 text-[10px] font-mono w-fit max-w-full truncate">
+                    <Mail size={11} className="text-sky-400 shrink-0" />
+                    <span className="truncate">{selectedUser.email || 'ইমেইল নেই'}</span>
                   </div>
 
                   {/* Status Pills and Follow Toggle */}
-                  <div className="flex items-center flex-wrap gap-2 mt-2">
+                  <div className="flex items-center flex-wrap gap-1.5 mt-2">
                     {isSelectedAdmin ? (
                       <span className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] font-black">
-                        🛡️ সুরক্ষিত মাস্টার এডমিন
+                        মাস্টার এডমিন
                       </span>
                     ) : (
                       <>
                         <button
                           type="button"
                           onClick={handleFollowToggle}
-                          className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 flex items-center space-x-1.5 shadow-xs ${
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 flex items-center space-x-1 ${
                             isFollowingSelectedUser
                               ? 'bg-neutral-700/90 hover:bg-red-500/20 hover:text-red-300 text-neutral-200 border border-neutral-600'
-                              : 'bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white shadow-sky-500/20'
+                              : 'bg-sky-500 hover:bg-sky-600 text-white'
                           }`}
                         >
                           {isFollowingSelectedUser ? (
                             <>
-                              <UserMinus size={12} className="text-red-400" />
-                              <span>✓ ফলোয়িং (আনফ্রেন্ড করতে ক্লিক)</span>
+                              <UserMinus size={11} className="text-red-400" />
+                              <span>ফলোয়িং</span>
                             </>
                           ) : (
                             <>
-                              <UserPlus size={12} />
-                              <span>+ ফলো করুন</span>
+                              <UserPlus size={11} />
+                              <span>ফলো</span>
                             </>
                           )}
                         </button>
 
                         {accountStatus === 'banned' ? (
-                          <span className="px-2 py-0.5 rounded-md bg-red-500/20 border border-red-500/40 text-red-400 text-[10px] font-black flex items-center space-x-1">
-                            <Ban size={11} />
-                            <span>ব্যানকৃত (Banned)</span>
+                          <span className="px-2 py-0.5 rounded-md bg-red-500/20 border border-red-500/40 text-red-400 text-[10px] font-bold flex items-center space-x-1">
+                            <Ban size={10} />
+                            <span>ব্যান</span>
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-[10px] font-black">
-                            সক্রিয় একাউন্ট (Active)
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-[10px] font-bold">
+                            সক্রিয়
                           </span>
                         )}
                       </>
                     )}
-
-                    <span className="text-[10px] text-neutral-500">
-                      UID: {selectedUser.uid?.substring(0, 10)}...
-                    </span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* 2. Direct Keyboard Input Engagement Controls (Followers, Following, Likes) */}
-            <div className="p-4 rounded-3xl bg-neutral-800/80 border border-neutral-700/60 space-y-4">
+            <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-3">
               <div className="flex items-center justify-between border-b border-neutral-700/60 pb-2.5">
                 <div className="flex items-center space-x-2">
                   <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-400">
@@ -726,77 +719,68 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             </div>
 
             {/* 3. Badges, Verification & VIP Gold Crown Privileges */}
-            <div className="p-4 rounded-3xl bg-neutral-800/80 border border-neutral-700/60 space-y-3.5">
+            <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
               <div className="flex items-center space-x-2 border-b border-neutral-700/60 pb-2">
-                <div className="p-1.5 rounded-xl bg-sky-500/20 text-sky-400">
-                  <CheckCircle2 size={16} />
+                <div className="p-1.5 rounded-lg bg-sky-500/20 text-sky-400">
+                  <CheckCircle2 size={15} />
                 </div>
                 <div>
                   <span className="text-xs font-black text-white uppercase tracking-wider block">
-                    ভেরিফিকেশন ও প্রিমিয়াম স্ট্যাটাস
-                  </span>
-                  <span className="text-[10px] text-neutral-400">
-                    ব্লু টিক, গোল্ডেন ক্রাউন ও ৫টি স্পেশাল রিং কন্ট্রোল
+                    ভেরিফিকেশন ও VIP স্ট্যাটাস
                   </span>
                 </div>
               </div>
 
               {/* Blue Verification Toggle */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-black/40 border border-neutral-700">
-                <div className="flex items-center space-x-2.5">
-                  <VerifiedBadge size={22} />
-                  <div>
-                    <span className="text-xs font-bold text-white block">অফিসিয়াল ব্লু ভেরিফাইড টিক</span>
-                    <span className="text-[10px] text-neutral-400">Instagram-স্টাইল আসল ভেরিফাইড ব্যাজ</span>
-                  </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/40 border border-neutral-700">
+                <div className="flex items-center space-x-2 min-w-0">
+                  <VerifiedBadge size={18} />
+                  <span className="text-xs font-bold text-white truncate">ব্লু ভেরিফাইড টিক</span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setIsVerified(!isVerified)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 ${
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 shrink-0 ${
                     isVerified 
-                      ? 'bg-sky-500 text-white shadow-md shadow-sky-500/30' 
+                      ? 'bg-sky-500 text-white' 
                       : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
                   }`}
                 >
-                  {isVerified ? '✓ ভেরিফাইড (ON)' : 'আন-ভেরিফাইড (OFF)'}
+                  {isVerified ? 'ভেরিফাইড' : 'ভেরিফাই'}
                 </button>
               </div>
 
               {/* 24K Gold Crown VIP Toggle */}
-              <div className="p-3 rounded-2xl bg-black/40 border border-neutral-700 space-y-3">
+              <div className="p-2.5 rounded-xl bg-black/40 border border-neutral-700 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2.5">
-                    <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-400">
-                      <Crown size={20} />
+                  <div className="flex items-center space-x-2 min-w-0">
+                    <div className="p-1 rounded-lg bg-amber-500/20 text-amber-400">
+                      <Crown size={16} />
                     </div>
-                    <div>
-                      <span className="text-xs font-bold text-amber-400 block">24K Gold Crown VIP মেম্বারশিপ</span>
-                      <span className="text-[10px] text-neutral-400">গোল্ডেন ক্রাউন ও হোলোগ্রাফিক অ্যানিমেটেড রিং</span>
-                    </div>
+                    <span className="text-xs font-bold text-amber-400 truncate">Gold Crown VIP</span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setHasGoldCrown(!hasGoldCrown)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 ${
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 shrink-0 ${
                       hasGoldCrown 
-                        ? 'bg-amber-500 text-black font-black shadow-md shadow-amber-500/30' 
+                        ? 'bg-amber-500 text-black font-black' 
                         : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
                     }`}
                   >
-                    {hasGoldCrown ? '👑 প্রিমিয়াম (ON)' : 'সাধারণ (OFF)'}
+                    {hasGoldCrown ? 'চালু' : 'বন্ধ'}
                   </button>
                 </div>
 
                 {/* Hologram Ring Style Selector (If Gold Crown Active) */}
                 {hasGoldCrown && (
-                  <div className="pt-2 border-t border-neutral-700/60 space-y-2">
-                    <span className="text-[11px] font-bold text-neutral-300 block">
-                      হোলোগ্রাফিক রিং স্টাইল নির্বাচন করুন:
+                  <div className="pt-2 border-t border-neutral-700/60 space-y-1.5">
+                    <span className="text-[10px] font-bold text-neutral-400 block">
+                      হোলোগ্রাফিক রিং স্টাইল:
                     </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {HOLOGRAM_RING_STYLES.map(style => {
                         const isSelected = selectedRing === style.id;
                         return (
@@ -804,20 +788,14 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                             key={style.id}
                             type="button"
                             onClick={() => setSelectedRing(style.id)}
-                            className={`p-2 rounded-xl text-left flex items-center justify-between border text-xs transition-all active:scale-98 ${
+                            className={`px-2.5 py-1.5 rounded-lg text-left flex items-center justify-between border text-[11px] transition-all active:scale-98 ${
                               isSelected
                                 ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
                                 : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-700'
                             }`}
                           >
-                            <div className="flex items-center space-x-2">
-                              <span>{style.badgeEmoji}</span>
-                              <div className="min-w-0">
-                                <span className="block truncate font-bold text-[11px]">{style.nameBn}</span>
-                                <span className="block text-[9px] text-neutral-500 truncate">{style.nameEn}</span>
-                              </div>
-                            </div>
-                            {isSelected && <Check size={14} className="text-amber-400 shrink-0" />}
+                            <span className="truncate">{style.badgeEmoji} {style.nameBn}</span>
+                            {isSelected && <Check size={12} className="text-amber-400 shrink-0 ml-1" />}
                           </button>
                         );
                       })}
@@ -827,33 +805,30 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
               </div>
 
               {/* Mandatory Auto-Follow Lock Toggle */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-black/40 border border-neutral-700">
-                <div className="flex items-center space-x-2.5">
-                  <div className="p-1.5 rounded-xl bg-purple-500/20 text-purple-400">
-                    <Lock size={18} />
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/40 border border-neutral-700">
+                <div className="flex items-center space-x-2 min-w-0">
+                  <div className="p-1 rounded-lg bg-purple-500/20 text-purple-400">
+                    <Lock size={15} />
                   </div>
-                  <div>
-                    <span className="text-xs font-bold text-white block">বাধ্যতামূলক অটো ফলো লক</span>
-                    <span className="text-[10px] text-neutral-400">নতুন ইউজার রেজিস্ট্রেশন করলেই এই আইডি ফলো হবে</span>
-                  </div>
+                  <span className="text-xs font-bold text-white truncate">অটো-ফলো লক</span>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setIsFollowLocked(!isFollowLocked)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 ${
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 shrink-0 ${
                     isFollowLocked 
-                      ? 'bg-purple-500 text-white shadow-md shadow-purple-500/30' 
+                      ? 'bg-purple-500 text-white' 
                       : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
                   }`}
                 >
-                  {isFollowLocked ? '🔒 লক সক্রিয়' : 'লক নিষ্ক্রিয়'}
+                  {isFollowLocked ? 'লক চালু' : 'লক বন্ধ'}
                 </button>
               </div>
             </div>
 
             {/* 4. User Posts & Post Likes Management */}
-            <div className="p-4 rounded-3xl bg-neutral-800/80 border border-neutral-700/60 space-y-3">
+            <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
               <div className="flex items-center justify-between border-b border-neutral-700/60 pb-2">
                 <div className="flex items-center space-x-2">
                   <div className="p-1.5 rounded-xl bg-rose-500/20 text-rose-400">
@@ -928,52 +903,47 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             </div>
 
             {/* 5. DANGER ZONE / ACCOUNT MODERATION & DELETION */}
-            <div className="p-4 rounded-3xl bg-neutral-800/80 border border-neutral-700/60 space-y-3">
+            <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
               <div className="flex items-center space-x-2 border-b border-neutral-700/60 pb-2">
-                <div className="p-1.5 rounded-xl bg-red-500/20 text-red-400">
-                  <ShieldAlert size={16} />
+                <div className="p-1.5 rounded-lg bg-red-500/20 text-red-400">
+                  <ShieldAlert size={15} />
                 </div>
-                <div>
-                  <span className="text-xs font-black text-white uppercase tracking-wider block">
-                    একাউন্ট স্ট্যাটাস ও অপসারণ নিয়ন্ত্রণ
-                  </span>
-                  <span className="text-[10px] text-neutral-400">
-                    ব্যান, আনব্যান অথবা একাউন্ট সম্পূর্ণ রিমুভ করুন
-                  </span>
-                </div>
+                <span className="text-xs font-black text-white uppercase tracking-wider">
+                  একাউন্ট স্ট্যাটাস ও অপসারণ
+                </span>
               </div>
 
               {/* STRICT PROTECTION FOR ADMIN ACCOUNT */}
               {isSelectedAdmin ? (
-                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start space-x-3">
-                  <ShieldCheck size={24} className="text-amber-400 shrink-0 mt-0.5" />
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start space-x-2.5">
+                  <ShieldCheck size={20} className="text-amber-400 shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-xs font-black text-amber-300 block">
-                      🛡️ মাস্টার এডমিন একাউন্ট সম্পূর্ণ সুরক্ষিত
+                    <span className="text-xs font-bold text-amber-300 block">
+                      মাস্টার এডমিন একাউন্ট সুরক্ষিত
                     </span>
-                    <span className="text-[11px] text-neutral-300 block mt-1 leading-relaxed">
-                      এডমিন একাউন্ট সিস্টেমের মূল কর্ণধার। নিয়ম অনুযায়ী এডমিন একাউন্ট ব্যান করা বা রিমুভ করার অপশন স্থায়ীভাবে ব্লক করা হয়েছে। তবে আপনি ফলোয়ার ও পোস্টের লাইক সম্পূর্ণ অবাধে পরিবর্তন করতে পারবেন।
+                    <span className="text-[10px] text-neutral-400 block mt-0.5 leading-relaxed">
+                      এডমিন একাউন্ট ব্যান বা রিমুভ করা যাবে না। ফলোয়ার ও লাইক পরিবর্তন করা যাবে।
                     </span>
                   </div>
                 </div>
               ) : (
                 /* REGULAR USER DANGER CONTROLS */
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {/* Ban / Unban Button */}
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-black/40 border border-neutral-700">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/40 border border-neutral-700">
                     <div>
                       <span className="text-xs font-bold text-white block">
-                        {accountStatus === 'banned' ? 'একাউন্ট ব্যান প্রত্যাহার' : 'একাউন্ট সাময়িক/স্থায়ী ব্যান'}
+                        {accountStatus === 'banned' ? 'ব্যান প্রত্যাহার' : 'একাউন্ট ব্যান'}
                       </span>
                       <span className="text-[10px] text-neutral-400">
-                        {accountStatus === 'banned' ? 'ইউজার প্ল্যাটফর্মে লগইন ও পোস্ট করতে পারবে' : 'ইউজারের অ্যাক্সেস ও লগইন সাময়িকভাবে স্থগিত হবে'}
+                        {accountStatus === 'banned' ? 'একাউন্ট পুনরায় সক্রিয় করুন' : 'ইউজার অ্যাক্সেস স্থগিত হবে'}
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={handleToggleBan}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-bold active:scale-95 transition-all flex items-center space-x-1.5 ${
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold active:scale-95 transition-all flex items-center space-x-1 shrink-0 ${
                         accountStatus === 'banned'
                           ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                           : 'bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-700'
@@ -981,52 +951,52 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                     >
                       {accountStatus === 'banned' ? (
                         <>
-                          <Check size={14} />
-                          <span>আনব্যান করুন</span>
+                          <Check size={12} />
+                          <span>আনব্যান</span>
                         </>
                       ) : (
                         <>
-                          <Ban size={14} />
-                          <span>ব্যান করুন</span>
+                          <Ban size={12} />
+                          <span>ব্যান</span>
                         </>
                       )}
                     </button>
                   </div>
 
                   {/* Permanently Remove Account Button */}
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-red-950/20 border border-red-500/30">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-red-950/20 border border-red-500/30">
                     <div>
                       <span className="text-xs font-bold text-red-400 block">
-                        একাউন্ট সম্পূর্ণ রিমুভ করুন (Delete Account)
+                        একাউন্ট ডিলিট
                       </span>
                       <span className="text-[10px] text-neutral-400">
-                        এই ইউজারের সমস্ত ডেটা, ছবি ও পোস্ট চিরতরে মুছে যাবে
+                        সমস্ত ডেটা চিরতরে মুছে যাবে
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold active:scale-95 transition-all flex items-center space-x-1.5 shadow-md shadow-red-600/30 shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold active:scale-95 transition-all flex items-center space-x-1 shrink-0"
                     >
-                      <Trash2 size={14} />
-                      <span>সম্পূর্ণ রিমুভ</span>
+                      <Trash2 size={12} />
+                      <span>রিমুভ</span>
                     </button>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Bottom Save Bar Reminder */}
-            <div className="pt-3 pb-6 flex justify-end">
+            {/* Bottom Save Bar */}
+            <div className="pt-2 pb-4">
               <button
                 type="button"
                 onClick={handleSaveAll}
                 disabled={isSaving}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black font-black text-sm flex items-center justify-center space-x-2 shadow-xl shadow-amber-500/20 active:scale-98 transition-all disabled:opacity-50"
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center space-x-1.5 active:scale-98 transition-all disabled:opacity-50"
               >
-                <Save size={18} />
-                <span>{isSaving ? 'রিয়েল-টাইমে সেভ হচ্ছে...' : 'সব পরিবর্তন রিয়েল-টাইমে সেভ করুন (Save Changes)'}</span>
+                <Save size={15} />
+                <span>{isSaving ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}</span>
               </button>
             </div>
 
@@ -1246,20 +1216,20 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             </div>
 
             {/* Filter Tabs */}
-            <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar pt-0.5">
+            <div className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar pt-0.5">
               {[
-                { id: 'all', label: 'সকল ইউজার (All)' },
-                { id: 'admin', label: '👑 এডমিন (Admin)' },
-                { id: 'gold_crown', label: 'VIP গোল্ড ক্রাউন' },
-                { id: 'verified', label: '✓ ব্লু ভেরিফাইড' },
-                { id: 'banned', label: '🚫 ব্যানকৃত' },
+                { id: 'all', label: 'সব' },
+                { id: 'admin', label: 'এডমিন' },
+                { id: 'gold_crown', label: 'VIP ক্রাউন' },
+                { id: 'verified', label: 'ভেরিফাইড' },
+                { id: 'banned', label: 'ব্যান' },
               ].map(tab => (
                 <button
                   key={tab.id}
                   onClick={() => setFilterTab(tab.id as any)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all shrink-0 ${
                     filterTab === tab.id
-                      ? 'bg-amber-500 text-black shadow-xs'
+                      ? 'bg-amber-500 text-black'
                       : 'bg-neutral-100 dark:bg-neutral-800/80 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
                   }`}
                 >

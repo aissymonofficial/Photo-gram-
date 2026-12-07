@@ -6,11 +6,12 @@ import {
   Menu, 
   MoreHorizontal,
   LogIn,
-  UserPlus
+  UserPlus,
+  Crown
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useAdmin } from '../../context/AdminContext';
 import { UserProfile } from '../../types';
-import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   currentTab: string;
@@ -45,35 +46,54 @@ export const Header: React.FC<HeaderProps> = ({
   unreadNotifications = 0,
   unreadMessages = 0,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isAdmin } = useAuth();
+  const { openAdminPanel, goldCrownRequests, reports } = useAdmin();
+
+  const role = currentUser?.role?.toLowerCase()?.trim() || '';
+  const isAuthorizedAdmin = isAdmin || ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
+  const pendingAdminItems =
+    goldCrownRequests.filter(r => r.status === 'pending').length +
+    reports.filter(r => r.status === 'pending').length;
 
   // Home Header
   if (currentTab === 'home') {
     return (
-      <header id="app-home-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+      <header id="app-home-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950 text-white z-30 select-none">
         {/* Brand Wordmark */}
-        <div id="brand-logo-container" className="flex items-center space-x-1.5 cursor-pointer">
-          <span className="font-extrabold tracking-tight text-xl font-serif italic bg-gradient-to-r from-neutral-900 via-neutral-800 to-amber-600 dark:from-white dark:via-neutral-100 dark:to-amber-400 bg-clip-text text-transparent">
-            AiSGRAM
+        <div id="brand-logo-container" className="flex items-center cursor-pointer">
+          <span className="font-extrabold tracking-tight text-lg bg-gradient-to-r from-white via-neutral-100 to-amber-300 bg-clip-text text-transparent">
+            Social City
           </span>
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block animate-pulse" />
         </div>
 
         {/* Action icons or Guest Buttons */}
         {currentUser ? (
-          <div className="flex items-center space-x-1.5 text-neutral-800 dark:text-neutral-200">
-            {/* Small Elegant PWA Install with Hologram Golden Eagle */}
-            <PWAInstallButton />
-
+          <div className="flex items-center space-x-1.5 text-neutral-100">
+            {isAuthorizedAdmin && (
+              <button
+                id="header-admin-panel-btn"
+                onClick={() => openAdminPanel()}
+                className="relative p-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 active:scale-90 transition-transform cursor-pointer"
+                aria-label="Admin Control Panel"
+                title="Social City Admin Panel"
+              >
+                <Crown size={17} className="text-amber-400 fill-amber-400/20 stroke-[2]" />
+                {pendingAdminItems > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-black text-[8px] font-black flex items-center justify-center border border-neutral-950 tabular-nums">
+                    {pendingAdminItems}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               id="header-notifications-btn"
               onClick={onOpenNotifications}
-              className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="relative p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-transform cursor-pointer"
               aria-label="Activity Notifications"
             >
               <Heart size={19} className="stroke-[1.8]" />
               {unreadNotifications > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-white dark:border-black" />
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 border border-neutral-950" />
               )}
             </button>
 
@@ -81,33 +101,32 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="header-direct-messages-btn"
               onClick={onOpenDirect}
-              className="relative p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="relative p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-transform cursor-pointer"
               aria-label="Direct Messages"
             >
               <Send size={18} className="stroke-[1.8] -rotate-12" />
               {unreadMessages > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center border border-white dark:border-black">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center border border-neutral-950 tabular-nums">
                   {unreadMessages}
                 </span>
               )}
             </button>
           </div>
         ) : (
-          <div className="flex items-center space-x-1">
-            <PWAInstallButton />
+          <div className="flex items-center space-x-1.5">
             <button
               id="header-guest-login-btn"
               onClick={onOpenLogin}
-              className="px-2 py-0.5 text-[11px] font-bold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-850 rounded-lg transition-all flex items-center space-x-1 cursor-pointer"
+              className="px-2.5 py-1 text-[11px] font-bold text-white border border-white/25 hover:bg-white/10 rounded-lg transition-all flex items-center space-x-1 cursor-pointer"
               aria-label="লগইন"
             >
-              <LogIn size={12} className="text-sky-500" />
+              <LogIn size={12} className="text-white" />
               <span>লগইন</span>
             </button>
             <button
               id="header-guest-signup-btn"
               onClick={onOpenSignup}
-              className="px-2 py-0.5 text-[11px] font-bold bg-sky-500 hover:bg-sky-600 active:scale-95 text-white rounded-lg shadow-2xs shadow-sky-500/20 transition-all flex items-center space-x-1 cursor-pointer"
+              className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-neutral-200 active:scale-95 text-neutral-950 rounded-lg transition-all flex items-center space-x-1 cursor-pointer"
               aria-label="রেজিস্ট্রেশন"
             >
               <UserPlus size={12} />
@@ -124,26 +143,26 @@ export const Header: React.FC<HeaderProps> = ({
     const isOwnProfile = Boolean(currentUser && currentUser.uid === profileUser.uid);
 
     return (
-      <header id="app-profile-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+      <header id="app-profile-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950 text-white z-30 select-none">
         <div className="flex items-center space-x-1.5 min-w-0">
           {onBack ? (
             <button
               id="header-profile-back-btn"
               onClick={onBack}
-              className="p-1 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+              className="p-1 -ml-1 rounded-full hover:bg-white/10 active:scale-90 transition-transform"
               aria-label="Back"
             >
-              <ChevronLeft size={22} className="text-neutral-800 dark:text-neutral-200" />
+              <ChevronLeft size={22} className="text-neutral-100" />
             </button>
           ) : null}
 
           {/* Normal Name (Can be whatever user wants, no copy button, no verify logo, no owner badge) */}
-          <span className="font-extrabold text-sm tracking-tight truncate max-w-[200px] text-neutral-900 dark:text-white">
+          <span className="font-extrabold text-sm tracking-tight truncate max-w-[200px] text-white">
             {profileUser.displayName || profileUser.username}
           </span>
         </div>
 
-        <div className="flex items-center space-x-1.5 text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-1.5 text-neutral-100">
           {rightAction ? (
             rightAction
           ) : isOwnProfile ? (
@@ -151,7 +170,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 id="header-three-line-menu-btn"
                 onClick={onOpenSettings}
-                className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+                className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-transform"
                 aria-label="Options Menu"
                 title="Options"
               >
@@ -162,7 +181,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="header-other-user-options-btn"
               onClick={onOpenOtherUserOptions}
-              className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+              className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-transform"
               aria-label="User Options"
               title="Options"
             >
@@ -178,16 +197,16 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Generic Sub-screen header
   return (
-    <header id="app-sub-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30 select-none">
+    <header id="app-sub-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-800/80 bg-neutral-950 text-white z-30 select-none">
       <div className="flex items-center space-x-1.5">
         {onBack ? (
           <button
             id="header-back-btn"
             onClick={onBack}
-            className="p-1 -ml-1 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            className="p-1 -ml-1 rounded-full hover:bg-white/10 active:scale-90 transition-transform"
             aria-label="Back"
           >
-            <ChevronLeft size={22} className="text-neutral-800 dark:text-neutral-200" />
+            <ChevronLeft size={22} className="text-neutral-100" />
           </button>
         ) : (
           <span className="w-5" />
@@ -204,7 +223,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             id="header-menu-btn"
             onClick={onOpenSettings}
-            className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform"
+            className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-transform"
             aria-label="Menu"
           >
             <Menu size={20} className="stroke-[2]" />

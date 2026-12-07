@@ -117,7 +117,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const sampleTags = useMemo(() => {
     const defaultTags = [
-      { tag: 'AiSSYMON', postsCount: 'Featured community' },
+      { tag: 'SocialCity', postsCount: 'Featured community' },
       { tag: 'Photography', postsCount: 'Artistic showcase' },
       { tag: 'StreetStyle', postsCount: 'Urban culture' },
       { tag: 'Cinematic', postsCount: 'Moody frames' },

@@ -45,6 +45,7 @@ import {
   increment 
 } from 'firebase/firestore';
 import { sanitizeFirestoreData } from '../utils/firestoreUtils';
+import { deleteTelegramMedia } from '../utils/telegramMedia';
 
 interface AdminContextType {
   // Navigation & Auth
@@ -320,15 +321,6 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         });
 
-        // Merge with allAccounts so local or newly authenticated users remain available
-        if (allAccounts && allAccounts.length > 0) {
-          allAccounts.forEach(acc => {
-            if (acc && acc.uid && !liveUsersMap.has(acc.uid)) {
-              liveUsersMap.set(acc.uid, acc);
-            }
-          });
-        }
-
         const merged = Array.from(liveUsersMap.values());
         setUsers(merged);
         try {
@@ -402,18 +394,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 4. Live Comments synchronization
       const commentsColRef = collection(db, 'comments');
       const unsubComments = onSnapshot(commentsColRef, (snapshot) => {
-        const liveComments: Comment[] = [];
+        const commentsMap = new Map<string, Comment>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
           if (data && docSnap.id) {
-            liveComments.push({
+            commentsMap.set(docSnap.id, {
               ...data,
               id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
             } as Comment);
           }
         });
-        setComments(liveComments);
+        setComments(Array.from(commentsMap.values()));
       }, (err) => {
         console.warn('Admin comments sync note:', err.message);
       });
@@ -422,17 +414,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 5. Live Reports synchronization
       const reportsColRef = collection(db, 'reports');
       const unsubReports = onSnapshot(reportsColRef, (snapshot) => {
-        const liveReports: ReportItem[] = [];
+        const reportsMap = new Map<string, ReportItem>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveReports.push({
+          if (data && docSnap.id) {
+            reportsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
             });
           }
         });
+        const liveReports = Array.from(reportsMap.values());
         liveReports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setReports(liveReports);
         try {
@@ -446,18 +439,19 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 6. Live Gold Crown Requests synchronization
       const goldCrownColRef = collection(db, 'goldCrownRequests');
       const unsubGoldCrown = onSnapshot(goldCrownColRef, (snapshot) => {
-        const liveRequests: GoldCrownPurchaseRequest[] = [];
+        const requestsMap = new Map<string, GoldCrownPurchaseRequest>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveRequests.push({
+          if (data && docSnap.id) {
+            requestsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
               reviewedAt: data.reviewedAt?.toDate ? data.reviewedAt.toDate() : data.reviewedAt ? new Date(data.reviewedAt) : undefined,
             });
           }
         });
+        const liveRequests = Array.from(requestsMap.values());
         liveRequests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setGoldCrownRequests(liveRequests);
         try {
@@ -471,17 +465,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 7. Live Verification Requests synchronization
       const verifColRef = collection(db, 'verificationRequests');
       const unsubVerif = onSnapshot(verifColRef, (snapshot) => {
-        const liveVerifs: VerificationRequest[] = [];
+        const verifsMap = new Map<string, VerificationRequest>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveVerifs.push({
+          if (data && docSnap.id) {
+            verifsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
             });
           }
         });
+        const liveVerifs = Array.from(verifsMap.values());
         liveVerifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setVerificationRequests(liveVerifs);
         try {
@@ -495,17 +490,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 8. Live Announcements synchronization
       const annColRef = collection(db, 'announcements');
       const unsubAnn = onSnapshot(annColRef, (snapshot) => {
-        const liveAnns: AnnouncementItem[] = [];
+        const annsMap = new Map<string, AnnouncementItem>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveAnns.push({
+          if (data && docSnap.id) {
+            annsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
             });
           }
         });
+        const liveAnns = Array.from(annsMap.values());
         setAnnouncements(liveAnns);
         try {
           localStorage.setItem('aissymon_admin_announcements', JSON.stringify(liveAnns));
@@ -520,10 +516,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const unsubPaySettings = onSnapshot(paySettingDocRef, (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as PaymentGatewaySettings;
-          setPaymentSettings(prev => ({ ...prev, ...data }));
-          try {
-            localStorage.setItem('aissymon_admin_payment_settings', JSON.stringify({ ...paymentSettings, ...data }));
-          } catch (e) {}
+          setPaymentSettings(prev => {
+            const next = { ...prev, ...data };
+            try {
+              localStorage.setItem('aissymon_admin_payment_settings', JSON.stringify(next));
+            } catch (e) {}
+            return next;
+          });
         }
       }, (err) => {
         console.warn('Admin payment settings sync note:', err.message);
@@ -535,10 +534,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const unsubPlatSettings = onSnapshot(platSettingDocRef, (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as PlatformSettings;
-          setPlatformSettings(prev => ({ ...prev, ...data }));
-          try {
-            localStorage.setItem('aissymon_admin_platform_settings', JSON.stringify({ ...platformSettings, ...data }));
-          } catch (e) {}
+          setPlatformSettings(prev => {
+            const next = { ...prev, ...data };
+            try {
+              localStorage.setItem('aissymon_admin_platform_settings', JSON.stringify(next));
+            } catch (e) {}
+            return next;
+          });
         }
       }, (err) => {
         console.warn('Admin platform settings sync note:', err.message);
@@ -550,10 +552,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const unsubAutoFollow = onSnapshot(autoFollowDocRef, (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as AutoFollowConfig;
-          setAutoFollowConfig(prev => ({ ...prev, ...data }));
-          try {
-            localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify({ ...autoFollowConfig, ...data }));
-          } catch (e) {}
+          setAutoFollowConfig(prev => {
+            const next = { ...prev, ...data };
+            try {
+              localStorage.setItem('aissymon_admin_auto_follow', JSON.stringify(next));
+            } catch (e) {}
+            return next;
+          });
         }
       }, (err) => {
         console.warn('Admin auto follow sync note:', err.message);
@@ -563,18 +568,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 12. Live Admin Users synchronization
       const adminUsersColRef = collection(db, 'adminUsers');
       const unsubAdminUsers = onSnapshot(adminUsersColRef, (snapshot) => {
-        const liveAdmins: AdminUser[] = [];
+        const adminsMap = new Map<string, AdminUser>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveAdmins.push({
+          if (data && docSnap.id) {
+            adminsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(data.createdAt || Date.now()),
             });
           }
         });
-        setAdminUsers(liveAdmins);
+        setAdminUsers(Array.from(adminsMap.values()));
       }, (err) => {
         console.warn('Admin users directory sync note:', err.message);
       });
@@ -583,17 +588,18 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // 13. Live Audit Logs synchronization
       const auditColRef = collection(db, 'adminAuditLogs');
       const unsubAudit = onSnapshot(auditColRef, (snapshot) => {
-        const liveLogs: AuditLog[] = [];
+        const logsMap = new Map<string, AuditLog>();
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as any;
-          if (data) {
-            liveLogs.push({
+          if (data && docSnap.id) {
+            logsMap.set(docSnap.id, {
               ...data,
-              id: data.id || docSnap.id,
+              id: docSnap.id,
               timestamp: data.timestamp?.toDate ? data.timestamp.toDate() : new Date(data.timestamp || Date.now()),
             });
           }
         });
+        const liveLogs = Array.from(logsMap.values());
         liveLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
         setAuditLogs(liveLogs);
       }, (err) => {
@@ -610,7 +616,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try { unsub(); } catch (e) {}
       });
     };
-  }, [allAccounts]);
+  }, []);
 
   // Sync users state across context and storage
   useEffect(() => {
@@ -677,7 +683,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       newState,
       timestamp: new Date(),
     };
-    setAuditLogs(prev => [newLog, ...prev]);
+    setAuditLogs(prev => [newLog, ...prev.filter(l => l.id !== newLog.id)]);
 
     // Async write to Firestore collection "adminAuditLogs"
     try {
@@ -962,7 +968,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
 
     const modAction: ModerationAction = {
-      id: `mod_${Date.now()}`,
+      id: `mod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       targetId: targetUid,
       targetType: 'user',
       targetAuthorUsername: targetUser?.username,
@@ -974,7 +980,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       durationDays,
       createdAt: new Date(),
     };
-    setModerationActions(prev => [modAction, ...prev]);
+    setModerationActions(prev => [modAction, ...prev.filter(m => m.id !== modAction.id)]);
 
     recordAuditLog(
       `CHANGE_ACCOUNT_STATUS_${status.toUpperCase()}`,
@@ -1110,7 +1116,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ) => {
     const targetUser = users.find(u => u.uid === targetUid);
     const modAction: ModerationAction = {
-      id: `mod_${Date.now()}`,
+      id: `mod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       targetId: targetUid,
       targetType: 'user',
       targetAuthorUsername: targetUser?.username,
@@ -1121,7 +1127,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       severity,
       createdAt: new Date(),
     };
-    setModerationActions(prev => [modAction, ...prev]);
+    setModerationActions(prev => [modAction, ...prev.filter(m => m.id !== modAction.id)]);
 
     recordAuditLog(
       'WARN_USER',
@@ -1150,7 +1156,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
 
     const countLog: CountAdjustmentLog = {
-      id: `count_${Date.now()}`,
+      id: `count_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       targetUserId: targetUid,
       targetUsername: targetUser.username,
       field,
@@ -1161,7 +1167,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminUsername: currentUser?.username || 'aissymon_official',
       timestamp: new Date(),
     };
-    setCountAdjustmentLogs(prev => [countLog, ...prev]);
+    setCountAdjustmentLogs(prev => [countLog, ...prev.filter(c => c.id !== countLog.id)]);
 
     recordAuditLog(
       'SAFE_COUNT_ADJUSTMENT',
@@ -1257,7 +1263,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           adminUsername: currentUser?.username || 'aissymon_official',
           timestamp: new Date(),
         };
-        setCountAdjustmentLogs(prev => [countLog, ...prev]);
+        setCountAdjustmentLogs(prev => [countLog, ...prev.filter(c => c.id !== countLog.id)]);
       }
     });
 
@@ -1301,7 +1307,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date(),
     };
 
-    setGoldCrownRequests(prev => [newReq, ...prev]);
+    setGoldCrownRequests(prev => [newReq, ...prev.filter(r => r.id !== newReq.id)]);
 
     try {
       const reqRef = doc(db, 'goldCrownRequests', newReq.id);
@@ -1600,9 +1606,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // 4. Content Management Actions
   const addPost = async (newPost: Post) => {
-    setPosts(prev => [newPost, ...prev]);
+    setPosts(prev => [newPost, ...prev.filter(p => p.id !== newPost.id)]);
     try {
-      const updated = [newPost, ...posts];
+      const updated = [newPost, ...posts.filter(p => p.id !== newPost.id)];
       localStorage.setItem('aissymon_admin_posts', JSON.stringify(updated));
       const postRef = doc(db, 'posts', newPost.id);
       await setDoc(postRef, {
@@ -1662,6 +1668,40 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       console.warn('deletePost error:', e);
     }
 
+    if (targetPost) {
+      if (targetPost.telegramMessageId || targetPost.uniqueMediaId) {
+        deleteTelegramMedia({
+          telegramMessageId: targetPost.telegramMessageId,
+          uniqueMediaId: targetPost.uniqueMediaId,
+          telegramChatId: targetPost.telegramChatId,
+        }).catch(() => {});
+      }
+      if (targetPost.coverTelegramMessageId) {
+        deleteTelegramMedia({
+          telegramMessageId: targetPost.coverTelegramMessageId,
+          telegramChatId: targetPost.telegramChatId,
+        }).catch(() => {});
+      }
+      if (targetPost.audioMediaMeta?.telegramMessageId || targetPost.audioMediaMeta?.uniqueMediaId) {
+        deleteTelegramMedia({
+          telegramMessageId: targetPost.audioMediaMeta.telegramMessageId,
+          uniqueMediaId: targetPost.audioMediaMeta.uniqueMediaId,
+          telegramChatId: targetPost.audioMediaMeta.telegramChatId,
+        }).catch(() => {});
+      }
+      if (Array.isArray(targetPost.mediaItems)) {
+        for (const item of targetPost.mediaItems) {
+          if (item.telegramMessageId || item.uniqueMediaId) {
+            deleteTelegramMedia({
+              telegramMessageId: item.telegramMessageId,
+              uniqueMediaId: item.uniqueMediaId,
+              telegramChatId: item.telegramChatId,
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
     recordAuditLog(
       'DELETE_POST',
       'post',
@@ -1717,6 +1757,22 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       console.warn('deleteStory note:', e);
     }
 
+    if (targetStory) {
+      if (targetStory.telegramMessageId || targetStory.uniqueMediaId) {
+        deleteTelegramMedia({
+          telegramMessageId: targetStory.telegramMessageId,
+          uniqueMediaId: targetStory.uniqueMediaId,
+          telegramChatId: targetStory.telegramChatId,
+        }).catch(() => {});
+      }
+      if (targetStory.coverTelegramMessageId) {
+        deleteTelegramMedia({
+          telegramMessageId: targetStory.coverTelegramMessageId,
+          telegramChatId: targetStory.telegramChatId,
+        }).catch(() => {});
+      }
+    }
+
     recordAuditLog(
       'DELETE_STORY',
       'story',
@@ -1760,7 +1816,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date(),
     };
 
-    setReports(prev => [newReport, ...prev]);
+    setReports(prev => [newReport, ...prev.filter(r => r.id !== newReport.id)]);
 
     try {
       const repRef = doc(db, 'reports', newReport.id);
@@ -1845,7 +1901,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date(),
     };
 
-    setVerificationRequests(prev => [newReq, ...prev]);
+    setVerificationRequests(prev => [newReq, ...prev.filter(r => r.id !== newReq.id)]);
 
     try {
       const verifRef = doc(db, 'verificationRequests', newReq.id);
@@ -1931,11 +1987,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const createAnnouncement = async (announcement: Omit<AnnouncementItem, 'id' | 'createdAt' | 'createdBy'>) => {
     const newAnn: AnnouncementItem = {
       ...announcement,
-      id: `ann_${Date.now()}`,
+      id: `ann_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       createdAt: new Date(),
       createdBy: currentUser?.uid || 'admin_aissymon_001',
     };
-    setAnnouncements(prev => [newAnn, ...prev]);
+    setAnnouncements(prev => [newAnn, ...prev.filter(a => a.id !== newAnn.id)]);
 
     try {
       const annRef = doc(db, 'announcements', newAnn.id);
@@ -1998,7 +2054,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!targetUser) return;
 
     const newAdmin: AdminUser = {
-      id: `admin_doc_${Date.now()}`,
+      id: targetUser.uid,
       userId: targetUser.uid,
       username: targetUser.username,
       email: targetUser.email,
@@ -2010,7 +2066,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: new Date(),
       lastActiveAt: new Date(),
     };
-    setAdminUsers(prev => [newAdmin, ...prev]);
+    setAdminUsers(prev => [newAdmin, ...prev.filter(a => a.id !== newAdmin.id && a.userId !== userId)]);
 
     // Update user role
     setUsers(prev =>

@@ -65,8 +65,11 @@ export const PrivacyDetailModal: React.FC<PrivacyDetailModalProps> = ({ isOpen, 
 
   const handleAddCustomWord = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newWord.trim() && !customWords.includes(newWord.trim())) {
-      setCustomWords([...customWords, newWord.trim().toLowerCase()]);
+    const normalized = newWord.trim().toLowerCase();
+    if (normalized && !customWords.some(w => w.toLowerCase() === normalized)) {
+      setCustomWords([...customWords, normalized]);
+      setNewWord('');
+    } else if (normalized) {
       setNewWord('');
     }
   };
@@ -157,7 +160,7 @@ export const PrivacyDetailModal: React.FC<PrivacyDetailModalProps> = ({ isOpen, 
               </form>
 
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {customWords.map(word => (
+                {Array.from(new Set<string>(customWords)).map(word => (
                   <span
                     key={word}
                     className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 rounded-lg text-xs"
@@ -324,7 +327,7 @@ export const PrivacyDetailModal: React.FC<PrivacyDetailModalProps> = ({ isOpen, 
             <div className="space-y-1">
               <h2 className="text-sm font-bold">Show Activity Status</h2>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                Allow accounts you follow and anyone you message to see when you were last active or are currently active on AiS SYMON.
+                Allow accounts you follow and anyone you message to see when you were last active or are currently active on Social City.
               </p>
             </div>
 
@@ -390,7 +393,7 @@ export const PrivacyDetailModal: React.FC<PrivacyDetailModalProps> = ({ isOpen, 
               </div>
             ) : (
               <div className="bg-neutral-50 dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 divide-y divide-neutral-200 dark:divide-neutral-800">
-                {blockedUsers.map(uid => (
+                {Array.from(new Set<string>(blockedUsers)).map(uid => (
                   <div key={uid} className="p-3 flex items-center justify-between">
                     <span className="text-xs font-semibold">{uid}</span>
                     <button

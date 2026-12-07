@@ -6,7 +6,8 @@ import {
   Clock, 
   AlertTriangle, 
   Sparkles,
-  ShieldAlert
+  ShieldAlert,
+  Play
 } from 'lucide-react';
 import { Story } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
@@ -62,17 +63,33 @@ export const AdminStoriesScreen: React.FC = () => {
               </button>
             </div>
 
-            {/* Media Image */}
+            {/* Media Image / Video */}
             <div className="aspect-[9/16] relative rounded-xl overflow-hidden bg-neutral-100 dark:bg-neutral-800">
-              <img
-                src={story.imageUrl}
-                alt={story.caption || 'Story'}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              {story.caption && (
+              {story.mediaType === 'video' && !story.coverImageUrl && story.videoUrl ? (
+                <video
+                  src={story.videoUrl}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={story.coverImageUrl || story.imageUrl}
+                  alt={story.caption || 'Story'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              )}
+              {story.mediaType === 'video' && (
+                <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-full bg-black/65 text-white text-[9px] font-bold flex items-center space-x-1">
+                  <Play size={10} className="fill-white" />
+                  <span>Video</span>
+                </span>
+              )}
+              {(story.textOverlay || story.caption) && (
                 <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/80 to-transparent text-white text-[10px] line-clamp-2">
-                  {story.caption}
+                  {story.textOverlay || story.caption}
                 </div>
               )}
             </div>

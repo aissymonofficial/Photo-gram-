@@ -172,6 +172,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
       <AnimatePresence>
         {successToast && (
           <motion.div
+            key="booster-success-toast"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -183,6 +184,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
         )}
         {errorToast && (
           <motion.div
+            key="booster-error-toast"
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}

@@ -20,10 +20,18 @@ import { GoldCrownBadge } from '../common/GoldCrownBadge';
 interface AccountCenterModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenTwoFactor?: () => void;
+  onOpenPayments?: () => void;
 }
 
-export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, onClose }) => {
+export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({
+  isOpen,
+  onClose,
+  onOpenTwoFactor,
+  onOpenPayments,
+}) => {
   const { currentUser } = useAuth();
+  const [expandedRow, setExpandedRow] = React.useState<'details' | 'devices' | null>(null);
 
   if (!isOpen || !currentUser) return null;
 
@@ -48,7 +56,7 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
           {/* Header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-1.5">
-              <span className="font-extrabold text-xs tracking-wider uppercase text-sky-500">AiS SYMON</span>
+              <span className="font-extrabold text-xs tracking-wider uppercase text-sky-500">Social City</span>
               <span className="text-xs text-neutral-400">• Accounts Center</span>
             </div>
             <button
@@ -62,7 +70,7 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
           <div className="space-y-1">
             <h2 className="font-bold text-lg">Accounts Center</h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Manage your connected experiences, account security, personal info, and ad settings across AiS SYMON platforms.
+              Manage your connected experiences, account security, personal info, and ad settings across Social City.
             </p>
           </div>
 
@@ -81,7 +89,7 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
                   {currentUser.isVerified && <VerifiedBadge size={12} />}
                   {currentUser.hasGoldCrown && <GoldCrownBadge size={13} />}
                 </div>
-                <span className="text-[10px] text-neutral-400">Primary AiS SYMON Profile</span>
+                <span className="text-[10px] text-neutral-400">Primary Social City Profile</span>
               </div>
             </div>
             <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full flex items-center space-x-1">
@@ -96,7 +104,11 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
               Account Settings
             </label>
             <div className="bg-neutral-50 dark:bg-neutral-800/60 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden">
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => onOpenTwoFactor?.()}
+                className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+              >
                 <div className="flex items-center space-x-3">
                   <Key size={18} className="text-neutral-600 dark:text-neutral-300" />
                   <div className="flex flex-col">
@@ -105,9 +117,13 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
                   </div>
                 </div>
                 <ChevronRight size={16} className="text-neutral-400" />
-              </div>
+              </button>
 
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setExpandedRow(expandedRow === 'details' ? null : 'details')}
+                className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+              >
                 <div className="flex items-center space-x-3">
                   <User size={18} className="text-neutral-600 dark:text-neutral-300" />
                   <div className="flex flex-col">
@@ -115,10 +131,21 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
                     <span className="text-[10px] text-neutral-400">{currentUser.email || 'Contact info, Birthday'}</span>
                   </div>
                 </div>
-                <ChevronRight size={16} className="text-neutral-400" />
-              </div>
+                <ChevronRight size={16} className={`text-neutral-400 transition-transform ${expandedRow === 'details' ? 'rotate-90' : ''}`} />
+              </button>
+              {expandedRow === 'details' && (
+                <div className="px-3 py-2.5 bg-white/70 dark:bg-neutral-900/60 text-[11px] text-neutral-600 dark:text-neutral-300 space-y-1">
+                  <p><span className="font-semibold">Email:</span> {currentUser.email || 'Not set'}</p>
+                  <p><span className="font-semibold">Handle:</span> @{currentUser.username}</p>
+                  <p><span className="font-semibold">Privacy:</span> {currentUser.isPrivate ? 'Private Account' : 'Public Account'}</p>
+                </div>
+              )}
 
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => onOpenPayments?.()}
+                className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+              >
                 <div className="flex items-center space-x-3">
                   <CreditCard size={18} className="text-neutral-600 dark:text-neutral-300" />
                   <div className="flex flex-col">
@@ -127,18 +154,27 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({ isOpen, 
                   </div>
                 </div>
                 <ChevronRight size={16} className="text-neutral-400" />
-              </div>
+              </button>
 
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setExpandedRow(expandedRow === 'devices' ? null : 'devices')}
+                className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+              >
                 <div className="flex items-center space-x-3">
                   <Smartphone size={18} className="text-neutral-600 dark:text-neutral-300" />
                   <div className="flex flex-col">
-                    <span className="text-xs font-semibold">Connected Android Devices</span>
-                    <span className="text-[10px] text-neutral-400">Pixel, Galaxy, OnePlus sessions</span>
+                    <span className="text-xs font-semibold">Active Session & Devices</span>
+                    <span className="text-[10px] text-neutral-400">Current browser session verified</span>
                   </div>
                 </div>
-                <ChevronRight size={16} className="text-neutral-400" />
-              </div>
+                <ChevronRight size={16} className={`text-neutral-400 transition-transform ${expandedRow === 'devices' ? 'rotate-90' : ''}`} />
+              </button>
+              {expandedRow === 'devices' && (
+                <div className="px-3 py-2.5 bg-white/70 dark:bg-neutral-900/60 text-[11px] text-neutral-600 dark:text-neutral-300">
+                  Signed in on this device via Social City Firebase Auth ({currentUser.uid.slice(0, 8)}…).
+                </div>
+              )}
             </div>
           </div>
 
