@@ -42,6 +42,7 @@ import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { MentionAutocompleteInput } from '../common/MentionAutocompleteInput';
 import { EmojiPickerSheet, recordRecentEmoji } from '../common/EmojiPickerSheet';
 import { ReportModal } from '../common/ReportModal';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import {
@@ -168,6 +169,8 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState<string>('');
   const [reportingComment, setReportingComment] = useState<Comment | null>(null);
+  const [pendingDeleteComment, setPendingDeleteComment] = useState<Comment | null>(null);
+  const [deletingComment, setDeletingComment] = useState(false);
   const [isSheetExpanded, setIsSheetExpanded] = useState<boolean>(false);
   const [isExpressionExpanded, setIsExpressionExpanded] = useState<boolean>(false);
   const [visibleLimit, setVisibleLimit] = useState<number>(25);
@@ -1094,6 +1097,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
 
   const handleDeleteComment = async (comment: Comment) => {
     if (!currentUser || !livePost?.id) return;
+    setDeletingComment(true);
     const childReplies = repliesByParent[comment.id] || [];
     const totalRemoved = 1 + childReplies.length;
     const idsToRemove = new Set([comment.id, ...childReplies.map((r) => r.id)]);
@@ -1472,7 +1476,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                         type="button"
                         onClick={() => {
                           setOpenMenuCommentId(null);
-                          handleDeleteComment(c);
+                          setPendingDeleteComment(c);
                         }}
                         className="w-full px-3 py-2 text-left flex items-center gap-2 text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                       >
@@ -2938,6 +2942,28 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
             targetContentSummary={reportingComment.text?.slice(0, 80)}
           />
         )}
+        <ConfirmDialog
+          isOpen={Boolean(pendingDeleteComment)}
+          title="কমেন্টটি ডিলিট করতে চান?"
+          description={
+            pendingDeleteComment && (repliesByParent[pendingDeleteComment.id]?.length || 0) > 0
+              ? `এই কমেন্ট এবং এর ${repliesByParent[pendingDeleteComment.id].length}টি রিপ্লাই স্থায়ীভাবে মুছে যাবে।`
+              : 'এই কমেন্টটি স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?'
+          }
+          confirmText="হ্যাঁ, ডিলিট করুন"
+          cancelText="বাতিল"
+          loading={deletingComment}
+          onConfirm={async () => {
+            if (!pendingDeleteComment) return;
+            try {
+              await handleDeleteComment(pendingDeleteComment);
+            } finally {
+              setDeletingComment(false);
+              setPendingDeleteComment(null);
+            }
+          }}
+          onCancel={() => setPendingDeleteComment(null)}
+        />
       </div>
     </AnimatePresence>
   );

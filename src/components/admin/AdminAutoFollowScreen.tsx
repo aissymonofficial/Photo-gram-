@@ -23,6 +23,7 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { motion, AnimatePresence } from 'motion/react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminAutoFollowScreen: React.FC = () => {
   const { 
@@ -41,6 +42,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [pendingUnlockUser, setPendingUnlockUser] = useState<{ uid: string; username: string } | null>(null);
 
   const lockedUids = autoFollowConfig.followLockedUserIds || autoFollowConfig.adminUserIds || ['admin_aissymon_001'];
   
@@ -237,7 +239,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
               {/* Unlock / Remove button if more than 1 locked user */}
               {lockedUsers.length > 1 && (
                 <button
-                  onClick={() => toggleFollowLockUser(user.uid, false)}
+                  onClick={() => setPendingUnlockUser({ uid: user.uid, username: user.username })}
                   className="p-2 rounded-xl text-neutral-400 hover:text-red-500 bg-neutral-100 dark:bg-neutral-800 active:scale-95 transition-colors"
                   title="লক প্রত্যাহার করুন"
                 >
@@ -336,6 +338,21 @@ export const AdminAutoFollowScreen: React.FC = () => {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(pendingUnlockUser)}
+        title="ফলো লক প্রত্যাহার করতে চান?"
+        description={`@${pendingUnlockUser?.username || ''}-কে Mandatory Follow Lock তালিকা থেকে সরিয়ে দেওয়া হবে।`}
+        confirmText="হ্যাঁ, সরিয়ে দিন"
+        cancelText="বাতিল"
+        loading={false}
+        onConfirm={async () => {
+          if (pendingUnlockUser) {
+            await toggleFollowLockUser(pendingUnlockUser.uid, false);
+          }
+          setPendingUnlockUser(null);
+        }}
+        onCancel={() => setPendingUnlockUser(null)}
+      />
     </div>
   );
 };

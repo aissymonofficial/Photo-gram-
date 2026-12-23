@@ -10,6 +10,7 @@ import { parseFirestoreDate } from '../../utils/firestoreUtils';
 import { useBackHandler } from '../../utils/backStack';
 import { db } from '../../firebase/config';
 import { collection, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface ProfileVisitorsModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export const ProfileVisitorsModal: React.FC<ProfileVisitorsModalProps> = ({
     updateUserProfile,
   } = useAuth();
   const [clearing, setClearing] = React.useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = React.useState(false);
   const [clearError, setClearError] = React.useState<string | null>(null);
   const [, setTimeTick] = React.useState(0);
 
@@ -104,6 +106,7 @@ export const ProfileVisitorsModal: React.FC<ProfileVisitorsModalProps> = ({
       setTimeout(() => setClearError(null), 3500);
     } finally {
       setClearing(false);
+      setConfirmClearOpen(false);
     }
   };
 
@@ -145,7 +148,7 @@ export const ProfileVisitorsModal: React.FC<ProfileVisitorsModalProps> = ({
                 {isHistoryEnabled && validVisitorList.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => void handleClearVisitors()}
+                    onClick={() => setConfirmClearOpen(true)}
                     disabled={clearing}
                     className="min-w-[36px] min-h-[36px] px-2.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50"
                     title="Clear visitor list"
@@ -320,6 +323,16 @@ export const ProfileVisitorsModal: React.FC<ProfileVisitorsModalProps> = ({
           </div>
         </motion.div>
       </div>
+      <ConfirmDialog
+        isOpen={confirmClearOpen}
+        title="প্রোফাইল ভিজিটর তালিকা মুছে ফেলতে চান?"
+        description="এটি আপনার সব সাম্প্রতিক প্রোফাইল ভিজিটরের তালিকা মুছে ফেলবে। পরে আর ফিরিয়ে আনা যাবে না।"
+        confirmText="হ্যাঁ, মুছে ফেলুন"
+        cancelText="বাতিল"
+        loading={clearing}
+        onConfirm={handleClearVisitors}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </AnimatePresence>
   );
 };

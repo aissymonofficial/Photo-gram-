@@ -31,6 +31,7 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { EmojiPickerSheet } from '../common/EmojiPickerSheet';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import {
   STICKER_CATEGORIES,
   STICKER_ITEMS,
@@ -156,6 +157,8 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
   // Interactive upgrades: typing, reply-to-message, reaction bar, emoji picker
   const [isPartnerTyping, setIsPartnerTyping] = useState<boolean>(false);
   const [replyTarget, setReplyTarget] = useState<ChatMessage | null>(null);
+  const [pendingUnsendMsg, setPendingUnsendMsg] = useState<ChatMessage | null>(null);
+  const [unsendingMsg, setUnsendingMsg] = useState(false);
   const [reactionMenuMsgId, setReactionMenuMsgId] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState<boolean>(false);
   const [chatExprTab, setChatExprTab] = useState<'emoji' | 'stickers' | 'gif'>('emoji');
@@ -1408,7 +1411,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
                     {isMe && (
                       <button
                         type="button"
-                        onClick={() => handleUnsendMessage(msg)}
+                        onClick={() => setPendingUnsendMsg(msg)}
                         className="p-1 rounded-full text-neutral-400 hover:text-rose-500 cursor-pointer"
                         title="Unsend"
                       >
@@ -2071,6 +2074,25 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
             );
             setEditingItemId(null);
           }}
+        />
+        <ConfirmDialog
+          isOpen={Boolean(pendingUnsendMsg)}
+          title="মেসেজটি ডিলিট (Unsend) করতে চান?"
+          description="এটি চ্যাট থেকে সবার জন্য স্থায়ীভাবে মুছে যাবে।"
+          confirmText="হ্যাঁ, ডিলিট করুন"
+          cancelText="বাতিল"
+          loading={unsendingMsg}
+          onConfirm={async () => {
+            if (!pendingUnsendMsg) return;
+            setUnsendingMsg(true);
+            try {
+              await handleUnsendMessage(pendingUnsendMsg);
+            } finally {
+              setUnsendingMsg(false);
+              setPendingUnsendMsg(null);
+            }
+          }}
+          onCancel={() => setPendingUnsendMsg(null)}
         />
       </div>
     </div>

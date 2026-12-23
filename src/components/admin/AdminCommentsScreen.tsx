@@ -11,11 +11,14 @@ import { Comment } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
 import { formatPostLikes } from '../../utils/metricUtils';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminCommentsScreen: React.FC = () => {
   const { comments, deleteComment, warnUser } = useAdmin();
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingDeleteComment, setPendingDeleteComment] = useState<Comment | null>(null);
+  const [deletingComment, setDeletingComment] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -29,8 +32,14 @@ export const AdminCommentsScreen: React.FC = () => {
   );
 
   const handleDelete = async (commentId: string) => {
-    await deleteComment(commentId, 'Administrative removal of comment');
-    showToast('🗑️ মন্তব্যটি সফলভাবে রিমুভ করা হয়েছে');
+    setDeletingComment(true);
+    try {
+      await deleteComment(commentId, 'Administrative removal of comment');
+      showToast('🗑️ মন্তব্যটি সফলভাবে রিমুভ করা হয়েছে');
+    } finally {
+      setDeletingComment(false);
+      setPendingDeleteComment(null);
+    }
   };
 
   const handleWarnAuthor = async (authorId: string, authorUsername: string) => {
@@ -94,8 +103,8 @@ export const AdminCommentsScreen: React.FC = () => {
                   <AlertTriangle size={13} />
                 </button>
                 <button
-                  onClick={() => handleDelete(comment.id)}
-                  className="p-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-500 border border-red-200 dark:border-red-800 active:scale-95"
+                  onClick={() => setPendingDeleteComment(comment)}
+                  className="p-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-500 border border-red-200 dark:border-red-800 active:scale-95 cursor-pointer"
                   title="Delete Comment"
                 >
                   <Trash2 size={13} />
@@ -125,6 +134,18 @@ export const AdminCommentsScreen: React.FC = () => {
           </div>
         ))}
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteComment)}
+        title="মন্তব্যটি ডিলিট করতে চান?"
+        description={`@${pendingDeleteComment?.authorUsername || ''}-এর এই মন্তব্যটি স্থায়ীভাবে মুছে যাবে।`}
+        confirmText="হ্যাঁ, ডিলিট করুন"
+        cancelText="বাতিল"
+        loading={deletingComment}
+        onConfirm={() => {
+          if (pendingDeleteComment) return handleDelete(pendingDeleteComment.id);
+        }}
+        onCancel={() => setPendingDeleteComment(null)}
+      />
     </div>
   );
 };

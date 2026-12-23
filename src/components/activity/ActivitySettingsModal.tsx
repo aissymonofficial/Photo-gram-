@@ -26,6 +26,7 @@ import { useAuth } from '../../context/AuthContext';
 import { safeLocalStorageSet } from '../../utils/safeStorage';
 import { db } from '../../firebase/config';
 import { collection, query, where, getDocs, writeBatch, doc } from 'firebase/firestore';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface ActivitySettingsModalProps {
   isOpen: boolean;
@@ -128,14 +129,9 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
   const handleClearAllHistory = async () => {
     if (!currentUser?.uid) {
       showMessage('Please sign in first', true);
+      setConfirmClearHistory(false);
       return;
     }
-    if (!confirmClearHistory) {
-      setConfirmClearHistory(true);
-      setTimeout(() => setConfirmClearHistory(false), 4000);
-      return;
-    }
-    setConfirmClearHistory(false);
     setIsClearing(true);
     try {
       const q = query(collection(db, 'notifications'), where('recipientId', '==', currentUser.uid));
@@ -153,6 +149,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
       showMessage('Could not clear activity feed. Please try again.', true);
     } finally {
       setIsClearing(false);
+      setConfirmClearHistory(false);
     }
   };
 
@@ -281,21 +278,21 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 </button>
 
                 <button
-                  onClick={handleClearAllHistory}
+                  onClick={() => {
+                    if (!currentUser?.uid) {
+                      showMessage('Please sign in first', true);
+                      return;
+                    }
+                    setConfirmClearHistory(true);
+                  }}
                   disabled={isClearing}
-                  className={`w-full p-3 flex items-center justify-between text-xs font-semibold transition-colors ${
-                    confirmClearHistory
-                      ? 'bg-rose-500 text-white'
-                      : 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 active:bg-rose-100 dark:active:bg-rose-950/40'
-                  }`}
+                  className="w-full p-3 flex items-center justify-between text-xs font-semibold transition-colors text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20 active:bg-rose-100 dark:active:bg-rose-950/40"
                 >
                   <div className="flex items-center space-x-2.5">
                     <Trash2 size={16} />
-                    <span>{confirmClearHistory ? 'Are you sure? Tap to confirm' : 'Clear activity history'}</span>
+                    <span>Clear activity history</span>
                   </div>
-                  <span className={`text-[10px] font-normal ${confirmClearHistory ? 'text-white' : 'text-rose-400'}`}>
-                    {confirmClearHistory ? 'Confirm' : 'Delete'}
-                  </span>
+                  <span className="text-[10px] font-normal text-rose-400">Delete</span>
                 </button>
               </div>
             </div>
@@ -574,6 +571,16 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
           </div>
         </motion.div>
       </div>
+      <ConfirmDialog
+        isOpen={confirmClearHistory}
+        title="সব অ্যাক্টিভিটি হিস্টোরি মুছে ফেলতে চান?"
+        description="আপনার সব নোটিফিকেশন ও অ্যাক্টিভিটি হিস্টোরি স্থায়ীভাবে মুছে যাবে। পরে আর ফিরিয়ে আনা যাবে না।"
+        confirmText="হ্যাঁ, মুছে ফেলুন"
+        cancelText="বাতিল"
+        loading={isClearing}
+        onConfirm={handleClearAllHistory}
+        onCancel={() => setConfirmClearHistory(false)}
+      />
     </AnimatePresence>
   );
 };

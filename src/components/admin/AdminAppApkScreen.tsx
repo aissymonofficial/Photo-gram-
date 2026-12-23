@@ -21,6 +21,7 @@ import {
   formatApkSize,
   uploadAppApkToTelegram,
 } from '../../utils/appDownload';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminAppApkScreen: React.FC = () => {
   const { currentUser } = useAuth();
@@ -28,6 +29,7 @@ export const AdminAppApkScreen: React.FC = () => {
 
   const [serverInfo, setServerInfo] = useState<ServerAppInfoResponse | null>(null);
   const [activeApk, setActiveApk] = useState<ActiveApkInfo | null>(null);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -132,6 +134,7 @@ export const AdminAppApkScreen: React.FC = () => {
       setErrorMsg(err?.message || 'APK সরানো যায়নি।');
     } finally {
       setDeleting(false);
+      setConfirmRemoveOpen(false);
     }
   };
 
@@ -271,7 +274,7 @@ export const AdminAppApkScreen: React.FC = () => {
               </a>
               <button
                 type="button"
-                onClick={handleRemoveActiveApk}
+                onClick={() => setConfirmRemoveOpen(true)}
                 disabled={deleting || uploading}
                 className="py-2 px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center space-x-1.5 hover:bg-rose-500/20 transition-colors cursor-pointer disabled:opacity-50"
               >
@@ -417,6 +420,16 @@ export const AdminAppApkScreen: React.FC = () => {
           )}
         </button>
       </form>
+      <ConfirmDialog
+        isOpen={confirmRemoveOpen}
+        title="বর্তমান APK ফাইলটি মুছে ফেলতে চান?"
+        description="এটি মুছে ফেললে ওয়েবসাইটের Download App বাটন থেকে এই APK ডাউনলোড বন্ধ হয়ে যাবে।"
+        confirmText="হ্যাঁ, মুছে ফেলুন"
+        cancelText="বাতিল"
+        loading={deleting}
+        onConfirm={handleRemoveActiveApk}
+        onCancel={() => setConfirmRemoveOpen(false)}
+      />
     </div>
   );
 };

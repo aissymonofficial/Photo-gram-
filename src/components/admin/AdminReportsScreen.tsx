@@ -19,6 +19,7 @@ import {
 import { ReportItem } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminReportsScreen: React.FC = () => {
   const { reports, resolveReport, dismissReport, deletePost, deleteComment, updateUserStatus, warnUser, users, posts, comments } = useAdmin();
@@ -26,6 +27,8 @@ export const AdminReportsScreen: React.FC = () => {
   const [activeStatus, setActiveStatus] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('pending');
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [actionNote, setActionNote] = useState('');
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<'remove_content' | 'ban_user' | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const filteredReports = reports.filter(r => {
     if (activeType !== 'all' && r.targetType !== activeType) return false;
@@ -240,15 +243,15 @@ export const AdminReportsScreen: React.FC = () => {
                 সমাধান
               </button>
               <button
-                onClick={() => handleAction('remove_content')}
-                className="py-2 px-3 rounded-xl bg-amber-500 text-black text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
+                onClick={() => setPendingConfirmAction('remove_content')}
+                className="py-2 px-3 rounded-xl bg-amber-500 text-black text-xs font-bold active:scale-95 flex items-center justify-center space-x-1 cursor-pointer"
               >
                 <Trash2 size={13} />
                 <span>কনটেন্ট মুছুন</span>
               </button>
               <button
-                onClick={() => handleAction('ban_user')}
-                className="py-2 px-3 rounded-xl bg-red-500 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1"
+                onClick={() => setPendingConfirmAction('ban_user')}
+                className="py-2 px-3 rounded-xl bg-red-500 text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1 cursor-pointer"
               >
                 <Ban size={13} />
                 <span>ব্যান করুন</span>
@@ -257,6 +260,33 @@ export const AdminReportsScreen: React.FC = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirmAction)}
+        title={
+          pendingConfirmAction === 'ban_user'
+            ? 'ইউজারটিকে ব্যান করতে চান?'
+            : 'রিপোর্টকৃত কনটেন্ট মুছে ফেলতে চান?'
+        }
+        description={
+          pendingConfirmAction === 'ban_user'
+            ? 'নিশ্চিত করলে এই ইউজারের অ্যাকাউন্ট ব্যান করে দেওয়া হবে।'
+            : 'নিশ্চিত করলে এই রিপোর্টকৃত পোস্ট বা কমেন্টটি স্থায়ীভাবে মুছে যাবে।'
+        }
+        confirmText={pendingConfirmAction === 'ban_user' ? 'হ্যাঁ, ব্যান করুন' : 'হ্যাঁ, মুছে ফেলুন'}
+        cancelText="বাতিল"
+        loading={confirmBusy}
+        onConfirm={async () => {
+          if (!pendingConfirmAction) return;
+          setConfirmBusy(true);
+          try {
+            await handleAction(pendingConfirmAction);
+          } finally {
+            setConfirmBusy(false);
+            setPendingConfirmAction(null);
+          }
+        }}
+        onCancel={() => setPendingConfirmAction(null)}
+      />
     </div>
   );
 };

@@ -334,10 +334,12 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
                 </div>
                 <div className="space-y-1">
                   <h4 className="text-sm font-bold text-neutral-950 dark:text-white">
-                    এই ভিডিওটি ডিলিট করতে চান?
+                    {isVideoOrReel ? 'এই ভিডিওটি ডিলিট করতে চান?' : 'এই পোস্টটি ডিলিট করতে চান?'}
                   </h4>
                   <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
-                    ডিলিট করলে ভিডিওটি আপনার প্রোফাইল, Private Videos, Home Feed, Reels ও Search থেকে সরে যাবে। মূল ভিডিও ফাইলটি নিরাপদভাবে সুরক্ষিত Telegram আর্কাইভ স্টোরেজে সংরক্ষিত থাকবে এবং শুধু অনুমোদিত অ্যাডমিন তা পর্যালোচনা করতে পারবেন।
+                    {isVideoOrReel
+                      ? 'ডিলিট করলে ভিডিওটি আপনার প্রোফাইল, Private Videos, Home Feed, Reels ও Search থেকে সরে যাবে। মূল ভিডিও ফাইলটি নিরাপদভাবে সুরক্ষিত Telegram আর্কাইভ স্টোরেজে সংরক্ষিত থাকবে এবং শুধু অনুমোদিত অ্যাডমিন তা পর্যালোচনা করতে পারবেন।'
+                      : 'ডিলিট করলে এই পোস্টটি আপনার প্রোফাইল ও ফিড থেকে স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিতভাবে ডিলিট করতে চান?'}
                   </p>
                 </div>
               </div>
@@ -649,11 +651,7 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (isVideoOrReel) {
-                      setConfirmingDelete(true);
-                    } else {
-                      void handleDeletePost();
-                    }
+                    setConfirmingDelete(true);
                   }}
                   disabled={isDeleting}
                   className="w-full min-h-[44px] px-4 py-3 flex items-center justify-between text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors cursor-pointer"

@@ -33,6 +33,7 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { db } from '../../firebase/config';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { DEFAULT_AVATAR_URL } from '../../utils/defaultAvatars';
 import { uploadMediaToTelegram, deleteTelegramMedia } from '../../utils/telegramMedia';
 import { CameraCaptureModal } from '../media/CameraCaptureModal';
@@ -445,21 +446,19 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     }
   };
 
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDeleteProduct, setPendingDeleteProduct] = useState<{ id: string; title: string } | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
 
   const handleDeleteProduct = async (productId: string) => {
-    if (confirmDeleteId !== productId) {
-      setConfirmDeleteId(productId);
-      setTimeout(() => setConfirmDeleteId(null), 4000);
-      return;
-    }
-    setConfirmDeleteId(null);
+    setDeletingProduct(true);
     const target = products.find(p => p.id === productId);
     try {
       await deleteDoc(doc(db, 'shopProducts', productId));
     } catch (err: any) {
       console.warn('Could not delete product from Firestore:', err);
       setOrderError(err?.message || 'পণ্যটি মুছে ফেলা যায়নি।');
+      setDeletingProduct(false);
+      setPendingDeleteProduct(null);
       return;
     }
     if (target?.telegramMessageId || target?.uniqueMediaId) {
@@ -471,6 +470,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     }
     setProducts(prev => prev.filter(p => p.id !== productId));
     setSelectedProduct(null);
+    setDeletingProduct(false);
+    setPendingDeleteProduct(null);
   };
 
   const totalPrice = cartItems.reduce((sum, item) => sum + item.price, 0);
@@ -1165,18 +1166,16 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                 {/* If own product, allow delete */}
                 {currentUser && (currentUser.uid === selectedProduct.sellerUid || currentUser.username === selectedProduct.seller) && (
                   <button
-                    onClick={() => handleDeleteProduct(selectedProduct.id)}
-                    className={`p-3 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition-all ${
-                      confirmDeleteId === selectedProduct.id
-                        ? 'bg-rose-600 text-white shadow-md animate-pulse'
-                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400'
-                    }`}
-                    title={confirmDeleteId === selectedProduct.id ? 'মুছে ফেলতে পুনরায় ট্যাপ করুন' : 'Delete Product'}
+                    onClick={() =>
+                      setPendingDeleteProduct({
+                        id: selectedProduct.id,
+                        title: selectedProduct.title || 'এই পণ্যটি',
+                      })
+                    }
+                    className="p-3 rounded-xl font-bold text-xs flex items-center space-x-1.5 transition-all bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer"
+                    title="Delete Product"
                   >
                     <Trash2 size={16} />
-                    {confirmDeleteId === selectedProduct.id && (
-                      <span className="text-[10px]">নিশ্চিত?</span>
-                    )}
                   </button>
                 )}
               </div>
@@ -1451,6 +1450,18 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
           setProductPreviewUrl(edited.previewUrl);
           setEditorFile(null);
         }}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteProduct)}
+        title="পণ্যটি ডিলিট করতে চান?"
+        description={`"${pendingDeleteProduct?.title || ''}" শপ থেকে স্থায়ীভাবে মুছে যাবে।`}
+        confirmText="হ্যাঁ, ডিলিট করুন"
+        cancelText="বাতিল"
+        loading={deletingProduct}
+        onConfirm={() => {
+          if (pendingDeleteProduct) return handleDeleteProduct(pendingDeleteProduct.id);
+        }}
+        onCancel={() => setPendingDeleteProduct(null)}
       />
     </div>
   );

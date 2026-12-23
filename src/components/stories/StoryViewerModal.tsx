@@ -23,6 +23,7 @@ import { safeLocalStorageSet, compactStoriesForCache } from '../../utils/safeSto
 import { copyToClipboardSafe } from '../../utils/clipboardUtils';
 import { FILTER_CANVAS_CSS } from '../../utils/filterPresets';
 import { useBackHandler } from '../../utils/backStack';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { MediaOverlaysLayer } from '../create/MediaOverlaysLayer';
 
 const STORY_QUICK_EMOJIS = ['😂', '😮', '😍', '😢', '👏', '🔥'];
@@ -60,6 +61,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [burstEmoji, setBurstEmoji] = useState<string | null>(null);
   const [currentStorySec, setCurrentStorySec] = useState<number>(0);
   const [isDeletingStory, setIsDeletingStory] = useState<boolean>(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const hasAutoRetriedRef = useRef<boolean>(false);
@@ -214,7 +216,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   useEffect(() => {
     const a = audioRef.current;
     if (!a || !hasAudioTrack || !isOpen) return;
-    if (isPaused || showViewers || showEmojiPicker) {
+    if (isPaused || showViewers || showEmojiPicker || confirmDeleteOpen) {
       a.pause();
     } else {
       a.muted = isMuted;
@@ -227,7 +229,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         }
       });
     }
-  }, [isPaused, showViewers, showEmojiPicker, hasAudioTrack, isOpen, currentStory?.id, currentStory?.videoSpeed, isMuted]);
+  }, [isPaused, showViewers, showEmojiPicker, confirmDeleteOpen, hasAudioTrack, isOpen, currentStory?.id, currentStory?.videoSpeed, isMuted]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -235,7 +237,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       clearBufferingIndicator();
       return;
     }
-    if (isPaused || showViewers || showEmojiPicker) {
+    if (isPaused || showViewers || showEmojiPicker || confirmDeleteOpen) {
       v.pause();
       clearBufferingIndicator();
     } else {
@@ -266,7 +268,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         });
       }
     }
-  }, [isPaused, showViewers, showEmojiPicker, isVideoStory, isOpen, currentStory?.id, currentStory?.videoSpeed, retryKey, clearBufferingIndicator, scheduleBufferingIndicator]);
+  }, [isPaused, showViewers, showEmojiPicker, confirmDeleteOpen, isVideoStory, isOpen, currentStory?.id, currentStory?.videoSpeed, retryKey, clearBufferingIndicator, scheduleBufferingIndicator]);
 
   useEffect(() => {
     if (!isOpen || !isVideoStory || !isBuffering || isPaused || showViewers || videoError) return;
@@ -297,7 +299,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
   // Auto-progress timer for photo stories (video stories sync via onTimeUpdate with fallback)
   useEffect(() => {
-    if (!isOpen || isPaused || showViewers || showEmojiPicker || !stories?.length || isVideoStory) return;
+    if (!isOpen || isPaused || showViewers || showEmojiPicker || confirmDeleteOpen || !stories?.length || isVideoStory) return;
 
     const stepTime = 50;
     const stepIncrement = (stepTime / durationMs) * 100;
@@ -310,7 +312,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     }, stepTime);
 
     return () => clearInterval(interval);
-  }, [isOpen, currentIndex, isPaused, showViewers, stories?.length, isVideoStory, durationMs]);
+  }, [isOpen, currentIndex, isPaused, showViewers, confirmDeleteOpen, stories?.length, isVideoStory, durationMs]);
 
   useEffect(() => {
     if (progress >= 100) {
@@ -628,6 +630,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       showToast('স্টোরি ডিলিট করা যায়নি। পুনরায় চেষ্টা করুন।');
     } finally {
       setIsDeletingStory(false);
+      setConfirmDeleteOpen(false);
     }
   };
 
@@ -709,7 +712,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               )}
               {isOwnStory && (
                 <button
-                  onClick={handleDeleteMyStory}
+                  onClick={() => setConfirmDeleteOpen(true)}
                   disabled={isDeletingStory}
                   className="p-1 rounded-full text-white/80 hover:text-rose-400 active:scale-90 transition-colors disabled:opacity-50"
                   title="Delete story"
@@ -1085,6 +1088,16 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           )}
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={confirmDeleteOpen}
+        title="এই স্টোরিটি ডিলিট করতে চান?"
+        description="ডিলিট করলে এই স্টোরিটি স্থায়ীভাবে মুছে যাবে এবং ভিউয়ারদের কাছ থেকে সরে যাবে।"
+        confirmText="হ্যাঁ, ডিলিট করুন"
+        cancelText="বাতিল"
+        loading={isDeletingStory}
+        onConfirm={handleDeleteMyStory}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </AnimatePresence>
   );
 };

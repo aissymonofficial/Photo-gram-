@@ -26,6 +26,7 @@ import {
   mergeBoostPricingSettings,
   roundMoney,
 } from '../../utils/boostPricing';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminBoostPricingScreen: React.FC = () => {
   const { boostPricingSettings, updateBoostPricingSettings } = useAdmin();
@@ -39,6 +40,7 @@ export const AdminBoostPricingScreen: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingDeletePkg, setPendingDeletePkg] = useState<{ id: string; label: string; quantity: number } | null>(null);
 
   useEffect(() => {
     const merged = mergeBoostPricingSettings(boostPricingSettings);
@@ -529,7 +531,13 @@ export const AdminBoostPricingScreen: React.FC = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => deletePackage(pkg.id)}
+                              onClick={() =>
+                                setPendingDeletePkg({
+                                  id: pkg.id,
+                                  label: pkg.label || `${pkg.quantity}`,
+                                  quantity: pkg.quantity,
+                                })
+                              }
                               className="p-1.5 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 cursor-pointer"
                               aria-label="Delete package"
                             >
@@ -555,6 +563,19 @@ export const AdminBoostPricingScreen: React.FC = () => {
           <span>{saving ? 'সেভ হচ্ছে...' : 'Boost প্রাইসিং ও প্যাকেজ সেভ করুন'}</span>
         </button>
       </form>
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeletePkg)}
+        title="এই প্যাকেজটি ডিলিট করতে চান?"
+        description={`${pendingDeletePkg?.label || ''} (${(pendingDeletePkg?.quantity || 0).toLocaleString()}) প্যাকেজটি তালিকা থেকে মুছে যাবে। পরিবর্তন স্থায়ী করতে পরে Save চাপুন।`}
+        confirmText="হ্যাঁ, ডিলিট করুন"
+        cancelText="বাতিল"
+        loading={false}
+        onConfirm={() => {
+          if (pendingDeletePkg) deletePackage(pendingDeletePkg.id);
+          setPendingDeletePkg(null);
+        }}
+        onCancel={() => setPendingDeletePkg(null)}
+      />
     </div>
   );
 };

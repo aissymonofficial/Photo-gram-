@@ -10,6 +10,7 @@ import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { formatUserMetric } from '../../utils/metricUtils';
 import { useBackHandler } from '../../utils/backStack';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface FollowersListModalProps {
   user: UserProfile;
@@ -28,6 +29,8 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
 }) => {
   const { currentUser, firebaseUser, followingIds, toggleFollow, removeFollower, isMandatoryAdminFollow, allAccounts, usersSynced } = useAuth();
   const [activeTab, setActiveTab] = useState<'followers' | 'following'>(initialTab);
+  const [pendingRemoveFollower, setPendingRemoveFollower] = useState<UserProfile | null>(null);
+  const [removingFollower, setRemovingFollower] = useState(false);
   const [search, setSearch] = useState('');
   const [followerUids, setFollowerUids] = useState<string[]>([]);
   const [followingUids, setFollowingUids] = useState<string[]>([]);
@@ -75,12 +78,16 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
   // Handle owner removing a follower with rollback if backend fails
   const handleRemoveFollower = async (targetUid: string) => {
     const prevUids = followerUids;
+    setRemovingFollower(true);
     setFollowerUids(prev => prev.filter(id => id !== targetUid));
     try {
       await removeFollower(targetUid);
     } catch (e) {
       console.warn('Remove follower error, rolling back:', e);
       setFollowerUids(prevUids);
+    } finally {
+      setRemovingFollower(false);
+      setPendingRemoveFollower(null);
     }
   };
 
@@ -365,7 +372,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                             </button>
                           )}
                           <button
-                            onClick={() => handleRemoveFollower(target.uid)}
+                            onClick={() => setPendingRemoveFollower(target)}
                             title="Remove follower"
                             className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 active:scale-95 flex items-center space-x-1"
                           >
@@ -422,6 +429,18 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
           </>
         )}
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(pendingRemoveFollower)}
+        title="ফলোয়ার রিমুভ করতে চান?"
+        description={`@${pendingRemoveFollower?.username || ''} আপনার ফলোয়ার তালিকা থেকে বাদ যাবে।`}
+        confirmText="হ্যাঁ, রিমুভ করুন"
+        cancelText="বাতিল"
+        loading={removingFollower}
+        onConfirm={() => {
+          if (pendingRemoveFollower) return handleRemoveFollower(pendingRemoveFollower.uid);
+        }}
+        onCancel={() => setPendingRemoveFollower(null)}
+      />
     </AnimatePresence>
   );
 };
