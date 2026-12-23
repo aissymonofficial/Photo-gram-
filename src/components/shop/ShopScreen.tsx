@@ -702,7 +702,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="w-full max-w-[480px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
+              className="w-full h-[100dvh] sm:h-auto sm:max-w-[480px] sm:max-h-[90vh] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-none sm:rounded-[28px] border-0 sm:border sm:border-neutral-200 dark:sm:border-neutral-800 p-4.5 pt-safe pb-8 overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
@@ -966,7 +966,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="w-full max-w-[460px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
+              className="w-full h-[100dvh] sm:h-auto sm:max-w-[460px] sm:max-h-[90vh] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-none sm:rounded-[28px] border-0 sm:border sm:border-neutral-200 dark:sm:border-neutral-800 p-4.5 pt-safe pb-8 overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
             >
               {/* Top Modal Nav */}
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">

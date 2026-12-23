@@ -964,6 +964,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
 
   const handleUnsendMessage = async (msg: ChatMessage) => {
     if (!currentUser?.uid || msg.senderId !== currentUser.uid || !convKey) return;
+    const prevMessages = messages;
     const isLatest = messages[messages.length - 1]?.id === msg.id;
     const remaining = messages.filter((m) => m.id !== msg.id);
     setMessages(remaining);
@@ -991,7 +992,10 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
           { merge: true }
         ).catch(() => {});
       }
-    } catch {}
+    } catch (err) {
+      console.warn('Unsend message failed:', err);
+      setMessages(prevMessages);
+    }
   };
 
   const editingTarget = editingItemId

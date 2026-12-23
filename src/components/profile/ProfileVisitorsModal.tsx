@@ -122,11 +122,10 @@ export const ProfileVisitorsModal: React.FC<ProfileVisitorsModalProps> = ({
           exit={{ y: '100%', opacity: 0.9 }}
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
           onClick={(e) => e.stopPropagation()}
-          className="w-full md:max-w-md bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white rounded-t-3xl md:rounded-3xl border-t md:border border-neutral-200 dark:border-neutral-800 max-h-[82dvh] flex flex-col shadow-2xl overflow-hidden"
+          className="w-full h-[100dvh] md:h-[82dvh] md:max-w-md bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white rounded-none md:rounded-3xl border-0 md:border md:border-neutral-200 dark:md:border-neutral-800 flex flex-col shadow-2xl overflow-hidden"
         >
-          {/* Drag Handle & Header */}
-          <div className="pt-2.5 px-4 pb-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-            <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto mb-2.5" />
+          {/* Header */}
+          <div className="pt-3 pt-safe px-4 pb-3 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-900 flex items-center justify-center">

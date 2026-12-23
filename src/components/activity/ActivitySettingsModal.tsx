@@ -173,7 +173,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
           animate={{ x: 0 }}
           exit={{ x: '100%' }}
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-          className="relative w-full max-w-[340px] sm:max-w-[360px] h-full bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col z-10 shadow-2xl border-l border-neutral-200 dark:border-neutral-800"
+          className="relative w-full sm:max-w-[380px] h-full bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 flex flex-col z-10 shadow-2xl sm:border-l border-neutral-200 dark:border-neutral-800"
         >
           {/* Header */}
           <div className="h-14 px-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between shrink-0 bg-white/90 dark:bg-neutral-950/90 backdrop-blur-md">

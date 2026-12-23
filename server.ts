@@ -5891,7 +5891,7 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
     rebuildRestrictedMediaIndices();
 
     // Write admin-protected archive entry to Firestore
-    await firestoreRestSet(
+    const archiveWriteRes = await firestoreRestSet(
       'deletedVideoArchives',
       postId,
       {
@@ -5910,10 +5910,26 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       },
       actor.bearerToken
     );
+    if (!archiveWriteRes.ok) {
+      console.warn('[videos/delete] deletedVideoArchives Firestore write status:', archiveWriteRes.status, postId);
+    }
 
-    // Remove from normal user-facing public/private listings
-    await firestoreRestDelete('posts', postId, actor.bearerToken);
-    await firestoreRestDelete('privateVideos', postId, actor.bearerToken);
+    // Remove from normal user-facing public/private listings and verify actual deletion
+    const publicDeleted = await firestoreRestDelete('posts', postId, actor.bearerToken);
+    const privateDeleted = await firestoreRestDelete('privateVideos', postId, actor.bearerToken);
+    if (!publicDeleted || !privateDeleted) {
+      deletedArchiveMap.delete(postId);
+      if (prevPrivacy === 'private' && privateDocLocal) {
+        privateVideosMap.set(postId, privateDocLocal);
+      }
+      persistDeletedArchiveToDisk();
+      persistPrivateVideosToDisk();
+      rebuildRestrictedMediaIndices();
+      res.status(500).json({
+        error: 'ভিডিওটি ডেটাবেস থেকে মুছে ফেলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      });
+      return;
+    }
 
     // Decrement owner's post counter safely once
     if (req.body?.skipAuthorCountDecrement !== true) {
@@ -5940,6 +5956,7 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       videoId: postId,
       deletionStatus: 'deleted',
       storageRetentionStatus: 'retained',
+      archiveSyncStatus: archiveWriteRes.ok ? 'synced' : 'local_fallback',
       telegramMessageId: tgMessageId,
       telegramCaptionStatus: captionResult.status,
       telegramCaptionError: captionResult.error,

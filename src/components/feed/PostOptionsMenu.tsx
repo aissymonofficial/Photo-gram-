@@ -258,12 +258,22 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
     }
   };
 
+  const getTargetPostRef = () =>
+    doc(db, isVideoOrReel && isPrivate ? 'privateVideos' : 'posts', post.id);
+
   const handleToggleComments = async () => {
     setActionError(null);
     try {
-      await updateDoc(doc(db, 'posts', post.id), {
+      await updateDoc(getTargetPostRef(), {
         hideComments: !post.hideComments,
       });
+      if (isVideoOrReel && isPrivate) {
+        window.dispatchEvent(
+          new CustomEvent('sc_video_privacy_changed', {
+            detail: { postId: post.id, privacyStatus: 'private', post: { ...post, hideComments: !post.hideComments } },
+          })
+        );
+      }
       onClose();
     } catch (e: any) {
       setActionError(e?.message || 'কমেন্ট সেটিংস পরিবর্তন করা যায়নি।');
@@ -273,9 +283,16 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
   const handleToggleLikesVisibility = async () => {
     setActionError(null);
     try {
-      await updateDoc(doc(db, 'posts', post.id), {
+      await updateDoc(getTargetPostRef(), {
         hideLikesCount: !post.hideLikesCount,
       });
+      if (isVideoOrReel && isPrivate) {
+        window.dispatchEvent(
+          new CustomEvent('sc_video_privacy_changed', {
+            detail: { postId: post.id, privacyStatus: 'private', post: { ...post, hideLikesCount: !post.hideLikesCount } },
+          })
+        );
+      }
       onClose();
     } catch (e: any) {
       setActionError(e?.message || 'লাইক সেটিংস পরিবর্তন করা যায়নি।');
@@ -285,7 +302,7 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
   const handleToggleArchive = async () => {
     setActionError(null);
     try {
-      await updateDoc(doc(db, 'posts', post.id), {
+      await updateDoc(getTargetPostRef(), {
         isArchived: !post.isArchived,
       });
       onClose();
@@ -296,7 +313,7 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-xs select-none">
+      <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/65 backdrop-blur-xs select-none">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -326,11 +343,11 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
             </div>
           )}
 
-          {confirmingDelete && isVideoOrReel ? (
+          {confirmingDelete ? (
             <div className="rounded-2xl border border-rose-500/30 bg-rose-50/70 dark:bg-rose-950/25 p-4 space-y-3">
               <div className="flex items-start space-x-2.5">
                 <div className="w-9 h-9 rounded-full bg-rose-500/15 flex items-center justify-center shrink-0 text-rose-600 dark:text-rose-400">
-                  <ShieldCheck size={18} />
+                  {isVideoOrReel ? <ShieldCheck size={18} /> : <Trash2 size={18} />}
                 </div>
                 <div className="space-y-1">
                   <h4 className="text-sm font-bold text-neutral-950 dark:text-white">

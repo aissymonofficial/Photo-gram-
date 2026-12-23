@@ -7,7 +7,8 @@ import {
   AlertTriangle, 
   Sparkles,
   ShieldAlert,
-  Play
+  Play,
+  Loader2
 } from 'lucide-react';
 import { Story } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
@@ -18,13 +19,23 @@ export const AdminStoriesScreen: React.FC = () => {
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleDelete = async () => {
-    if (!selectedStory || !deleteReason.trim()) return;
-    await deleteStory(selectedStory.id, deleteReason.trim());
-    setShowDeleteModal(false);
-    setSelectedStory(null);
-    setDeleteReason('');
+    if (!selectedStory || !deleteReason.trim() || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteStory(selectedStory.id, deleteReason.trim());
+      setShowDeleteModal(false);
+      setSelectedStory(null);
+      setDeleteReason('');
+    } catch (err: any) {
+      setDeleteError(err?.message || 'স্টোরিটি ডিলিট করা যায়নি। পুনরায় চেষ্টা করুন।');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -146,19 +157,32 @@ export const AdminStoriesScreen: React.FC = () => {
               />
             </div>
 
+            {deleteError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold">
+                {deleteError}
+              </div>
+            )}
+
             <div className="flex items-center space-x-2 pt-2">
               <button
-                onClick={() => setShowDeleteModal(false)}
-                className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-semibold"
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeleteError(null);
+                }}
+                className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleDelete}
-                disabled={!deleteReason.trim()}
-                className="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md disabled:opacity-40"
+                disabled={!deleteReason.trim() || isDeleting}
+                className="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Delete Story
+                {isDeleting && <Loader2 size={13} className="animate-spin" />}
+                <span>{isDeleting ? 'Deleting...' : 'Delete Story'}</span>
               </button>
             </div>
           </div>

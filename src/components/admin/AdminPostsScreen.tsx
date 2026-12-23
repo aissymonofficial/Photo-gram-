@@ -16,7 +16,8 @@ import {
   Repeat2,
   Send,
   Bookmark,
-  Zap
+  Zap,
+  Loader2
 } from 'lucide-react';
 import { Post } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
@@ -32,6 +33,8 @@ export const AdminPostsScreen: React.FC = () => {
   const [boostPost, setBoostPost] = useState<Post | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const filteredPosts = posts.filter((p) => {
     const isReelItem = Boolean(p.isReel || p.mediaType === 'video' || p.videoUrl);
@@ -47,11 +50,19 @@ export const AdminPostsScreen: React.FC = () => {
   });
 
   const handleDelete = async () => {
-    if (!selectedPost || !deleteReason.trim()) return;
-    await deletePost(selectedPost.id, deleteReason.trim());
-    setShowDeleteModal(false);
-    setSelectedPost(null);
-    setDeleteReason('');
+    if (!selectedPost || !deleteReason.trim() || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await deletePost(selectedPost.id, deleteReason.trim());
+      setShowDeleteModal(false);
+      setSelectedPost(null);
+      setDeleteReason('');
+    } catch (err: any) {
+      setDeleteError(err?.message || 'পোস্টটি ডিলিট করা যায়নি। পুনরায় চেষ্টা করুন।');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -263,19 +274,32 @@ export const AdminPostsScreen: React.FC = () => {
               />
             </div>
 
+            {deleteError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold">
+                {deleteError}
+              </div>
+            )}
+
             <div className="flex items-center space-x-2 pt-2">
               <button
-                onClick={() => setShowDeleteModal(false)}
-                className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-semibold"
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeleteError(null);
+                }}
+                className="flex-1 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleDelete}
-                disabled={!deleteReason.trim()}
-                className="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md disabled:opacity-40"
+                disabled={!deleteReason.trim() || isDeleting}
+                className="flex-1 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md disabled:opacity-40 flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Confirm Delete
+                {isDeleting && <Loader2 size={13} className="animate-spin" />}
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
               </button>
             </div>
           </div>

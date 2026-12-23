@@ -525,10 +525,10 @@ export const BoostOrderModal: React.FC<BoostOrderModalProps> = ({
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-          className="relative z-10 w-full md:max-w-lg max-h-[92dvh] bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white rounded-t-3xl md:rounded-3xl border-t md:border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
+          className="relative z-10 w-full h-[100dvh] md:h-auto md:max-w-lg md:max-h-[90dvh] bg-white dark:bg-neutral-950 text-neutral-950 dark:text-white rounded-none md:rounded-3xl border-0 md:border md:border-neutral-200 dark:md:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-4 pt-3 pb-2.5 border-b border-neutral-200 dark:border-neutral-800 shrink-0 space-y-2.5">
+          <div className="px-4 pt-3 pb-2.5 pt-safe border-b border-neutral-200 dark:border-neutral-800 shrink-0 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 min-w-0">
                 {step === 'payment' && !isSubmitting && (
