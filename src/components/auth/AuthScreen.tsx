@@ -20,15 +20,9 @@ import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../uti
 import { CameraCaptureModal } from '../media/CameraCaptureModal';
 import { ImageEditorModal } from '../media/ImageEditorModal';
 import { uploadMediaToTelegram } from '../../utils/telegramMedia';
+import { DEFAULT_AVATAR_PRESETS } from '../../utils/defaultAvatars';
 
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80',
-];
+const AVATAR_PRESETS = DEFAULT_AVATAR_PRESETS;
 
 export const AuthScreen: React.FC = () => {
   const { 
@@ -269,7 +263,7 @@ export const AuthScreen: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full h-full flex flex-col justify-between overflow-y-auto no-scrollbar bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 p-5 select-none">
+    <div className="w-full h-full flex flex-col justify-between overflow-y-auto no-scrollbar bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 p-5 select-none">
       {/* Top Branding */}
       <div className="flex flex-col items-center justify-center pt-6 pb-3 space-y-2 text-center">
         <div className="w-13 h-13 rounded-2xl bg-neutral-950 dark:bg-white shadow-md flex items-center justify-center">

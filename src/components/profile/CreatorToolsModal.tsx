@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  X, 
-  Crown, 
+import {
+  ArrowLeft,
+  Crown,
   Sparkles, 
   BarChart3, 
   DollarSign, 
   ShieldCheck, 
   CheckCircle2, 
   ChevronRight,
+  ChevronDown,
   TrendingUp,
   Award,
   Copy,
@@ -22,10 +23,14 @@ import {
   Phone,
   RefreshCw
 } from 'lucide-react';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '../../firebase/config';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { VerifiedBadge } from '../common/VerifiedBadge';
+import { copyToClipboardSafe } from '../../utils/clipboardUtils';
+import { Post } from '../../types';
 
 interface CreatorToolsModalProps {
   isOpen: boolean;
@@ -48,6 +53,26 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
   const [submitSuccessMessage, setSubmitSuccessMessage] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
+  const [expandedTool, setExpandedTool] = useState<'insights' | 'subscriptions' | null>(null);
+  const [creatorStats, setCreatorStats] = useState({ posts: 0, likes: 0, comments: 0, shares: 0 });
+
+  useEffect(() => {
+    if (!isOpen || !currentUser?.uid) return;
+    getDocs(query(collection(db, 'posts'), where('authorId', '==', currentUser.uid)))
+      .then((snap) => {
+        let likes = 0;
+        let comments = 0;
+        let shares = 0;
+        snap.docs.forEach((d) => {
+          const data = d.data() as Post;
+          likes += data.likesCount || 0;
+          comments += data.commentsCount || 0;
+          shares += data.sharesCount || 0;
+        });
+        setCreatorStats({ posts: snap.size, likes, comments, shares });
+      })
+      .catch(() => {});
+  }, [isOpen, currentUser?.uid]);
 
   if (!isOpen || !currentUser) return null;
 
@@ -88,10 +113,12 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
 
   const currentPkg = packages.find(p => p.id === selectedPackage) || packages[0];
 
-  const copyToClipboard = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
+  const copyToClipboard = async (text: string, key: string) => {
+    const ok = await copyToClipboardSafe(text);
+    if (ok) {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -128,37 +155,25 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs select-none p-3">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0"
-        />
-
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0, y: 15 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.95, opacity: 0, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-4 max-h-[92vh] overflow-y-auto no-scrollbar text-neutral-900 dark:text-neutral-100"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className="p-1.5 rounded-xl bg-gradient-to-tr from-amber-500 to-yellow-400 text-black shadow-xs">
-                <Crown size={18} className="stroke-[2.5]" />
-              </div>
-              <h2 className="font-extrabold text-sm sm:text-base">Creator Tools & Gold Crown VIP</h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-            >
-              <X size={18} />
-            </button>
+      <div className="fixed inset-0 z-[60] w-full h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white flex flex-col overflow-hidden select-none">
+        {/* Full-Screen Top Header */}
+        <div className="h-12 px-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center space-x-2.5 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+            aria-label="Back"
+          >
+            <ArrowLeft size={21} />
+          </button>
+          <div className="p-1 rounded-lg bg-gradient-to-tr from-amber-500 to-yellow-400 text-black shadow-xs">
+            <Crown size={15} className="stroke-[2.5]" />
           </div>
+          <span className="font-bold text-sm tracking-tight">Creator Tools & Gold Crown VIP</span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="w-full max-w-2xl mx-auto p-4 pb-20 space-y-4">
 
           {/* User Already Has Active Gold Crown */}
           {currentUser.hasGoldCrown ? (
@@ -192,7 +207,7 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
                   <span>এক্সপ্লোর ও ফিডে বিশেষ প্রায়োরিটি ডেলিভারি</span>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <Award size={14} className="text-sky-500 shrink-0" />
+                  <Award size={14} className="text-neutral-800 dark:text-neutral-200 shrink-0" />
                   <span>অফিসিয়াল গোল্ডেন ভেরিফায়েড ক্রিয়েটর ব্যাজ</span>
                 </div>
               </div>
@@ -430,12 +445,12 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
                       onClick={() => setSelectedMethod('rocket')}
                       className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
                         selectedMethod === 'rocket'
-                          ? 'border-purple-500 bg-purple-500/10 ring-1 ring-purple-500/30'
+                          ? 'border-neutral-950 dark:border-white bg-neutral-100 dark:bg-neutral-800/80 ring-1 ring-neutral-950/20 dark:ring-white/20'
                           : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900'
                       }`}
                     >
                       <div className="flex items-center space-x-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-purple-600 flex items-center justify-center text-white font-black text-xs shadow-xs">
+                        <div className="w-8 h-8 rounded-xl bg-neutral-900 dark:bg-white flex items-center justify-center text-white dark:text-black font-black text-xs shadow-xs">
                           রকেট
                         </div>
                         <div>
@@ -457,7 +472,7 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
                           e.stopPropagation();
                           copyToClipboard(paymentSettings.rocketNumber, 'rocket');
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800 text-[11px] font-bold flex items-center space-x-1 active:scale-95"
+                        className="px-2.5 py-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white border border-neutral-200 dark:border-neutral-700 text-[11px] font-bold flex items-center space-x-1 active:scale-95"
                       >
                         {copiedKey === 'rocket' ? (
                           <>
@@ -560,40 +575,80 @@ export const CreatorToolsModal: React.FC<CreatorToolsModalProps> = ({ isOpen, on
           {/* Professional Tools Section */}
           <div className="space-y-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
             <label className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider">
-              Creator Insights & Monetization
+              Creator Insights &amp; Monetization
             </label>
             <div className="bg-neutral-50 dark:bg-neutral-800/60 rounded-2xl border border-neutral-200/70 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden">
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
-                <div className="flex items-center space-x-3">
-                  <BarChart3 size={18} className="text-sky-500" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold">Creator Account Insights</span>
-                    <span className="text-[10px] text-neutral-400">+148.2% engagement reach this month</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedTool(prev => (prev === 'insights' ? null : 'insights'))}
+                  className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+                >
+                  <div className="flex items-center space-x-3">
+                    <BarChart3 size={18} className="text-neutral-800 dark:text-neutral-200" />
+                    <div className="flex flex-col">
+                      <span className="text-xs font-semibold">Creator Account Insights</span>
+                      <span className="text-[10px] text-neutral-400">
+                        {creatorStats.posts} posts • {creatorStats.likes} likes • {currentUser.followersCount || 0} followers
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight size={16} className="text-neutral-400" />
+                  {expandedTool === 'insights' ? <ChevronDown size={16} className="text-neutral-400" /> : <ChevronRight size={16} className="text-neutral-400" />}
+                </button>
+                {expandedTool === 'insights' && (
+                  <div className="px-4 pb-3 pt-1 grid grid-cols-3 gap-2 text-center border-t border-neutral-200/50 dark:border-neutral-800">
+                    <div className="p-2 rounded-xl bg-white dark:bg-neutral-900">
+                      <span className="text-xs font-extrabold block">{creatorStats.likes}</span>
+                      <span className="text-[10px] text-neutral-400">Likes</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white dark:bg-neutral-900">
+                      <span className="text-xs font-extrabold block">{creatorStats.comments}</span>
+                      <span className="text-[10px] text-neutral-400">Comments</span>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white dark:bg-neutral-900">
+                      <span className="text-xs font-extrabold block">{creatorStats.shares}</span>
+                      <span className="text-[10px] text-neutral-400">Shares</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div className="p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer">
-                <div className="flex items-center space-x-3">
-                  <DollarSign size={18} className="text-emerald-500" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold">Creator Subscriptions</span>
-                    <span className="text-[10px] text-neutral-400">Available with Gold Crown VIP tier</span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedTool(prev => (prev === 'subscriptions' ? null : 'subscriptions'))}
+                  className="w-full p-3 flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer text-left"
+                >
+                  <div className="flex items-center space-x-3">
+                    <DollarSign size={18} className="text-emerald-500" />
+                    <div className="flex flex-col">
+                      <span className="text-xs font-semibold">Creator Subscriptions</span>
+                      <span className="text-[10px] text-neutral-400">
+                        {currentUser.hasGoldCrown ? 'Active Gold Crown VIP Creator Tier' : 'Available with Gold Crown VIP tier'}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight size={16} className="text-neutral-400" />
+                  {expandedTool === 'subscriptions' ? <ChevronDown size={16} className="text-neutral-400" /> : <ChevronRight size={16} className="text-neutral-400" />}
+                </button>
+                {expandedTool === 'subscriptions' && (
+                  <div className="px-4 pb-3 pt-1 text-[11px] text-neutral-600 dark:text-neutral-300 border-t border-neutral-200/50 dark:border-neutral-800">
+                    {currentUser.hasGoldCrown
+                      ? 'Your VIP badge, golden ring, and priority shop/explore visibility are enabled on your profile.'
+                      : 'Select any Gold Crown VIP plan above to unlock creator monetization tools and priority discovery.'}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="w-full py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-xs font-bold transition-colors"
+            className="w-full py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-xs font-bold transition-colors cursor-pointer"
           >
             বন্ধ করুন (Close)
           </button>
-        </motion.div>
+          </div>
+        </div>
       </div>
     </AnimatePresence>
   );

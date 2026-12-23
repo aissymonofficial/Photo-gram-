@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Public user profile and account status",
+      "description": "User profile, badges, privacy preferences, and moderation status",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
@@ -14,19 +14,22 @@
         "website": { "type": "string", "maxLength": 200 },
         "isVerified": { "type": "boolean" },
         "hasGoldCrown": { "type": "boolean" },
+        "hologramRingStyle": { "type": "string" },
         "role": { "type": "string", "enum": ["user", "admin"] },
         "isMandatoryFollow": { "type": "boolean" },
-        "accountStatus": { "type": "string", "enum": ["active", "deactivated", "restricted", "banned"] },
+        "accountStatus": { "type": "string", "enum": ["active", "deactivated", "restricted", "suspended", "banned"] },
         "isPrivate": { "type": "boolean" },
         "followersCount": { "type": "number" },
         "followingCount": { "type": "number" },
-        "postsCount": { "type": "number" }
+        "postsCount": { "type": "number" },
+        "totalLikesCount": { "type": "number" },
+        "preferences": { "type": "object" }
       },
       "required": ["uid", "username", "displayName", "email", "isVerified", "hasGoldCrown", "accountStatus"]
     },
     "Post": {
       "title": "Post",
-      "description": "Image-first social post with caption and metadata",
+      "description": "Photo, carousel, video, or reel post with caption and metrics",
       "type": "object",
       "properties": {
         "authorId": { "type": "string", "maxLength": 128 },
@@ -34,33 +37,39 @@
         "authorDisplayName": { "type": "string", "maxLength": 60 },
         "authorPhotoURL": { "type": "string", "maxLength": 1000 },
         "imageUrl": { "type": "string", "maxLength": 2000 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
         "caption": { "type": "string", "maxLength": 2200 },
         "likesCount": { "type": "number" },
-        "commentsCount": { "type": "number" }
+        "commentsCount": { "type": "number" },
+        "viewsCount": { "type": "number" }
       },
-      "required": ["authorId", "imageUrl", "authorUsername"]
+      "required": ["authorId", "authorUsername"]
     },
     "Comment": {
       "title": "Comment",
-      "description": "Comment on a post",
+      "description": "Post/Reel comment with text, voice note, media sticker, or poll",
       "type": "object",
       "properties": {
         "postId": { "type": "string", "maxLength": 128 },
         "authorId": { "type": "string", "maxLength": 128 },
         "authorUsername": { "type": "string", "maxLength": 30 },
-        "text": { "type": "string", "maxLength": 1000 }
+        "text": { "type": "string", "maxLength": 1000 },
+        "likesCount": { "type": "number" },
+        "repliesCount": { "type": "number" }
       },
-      "required": ["postId", "authorId", "text"]
+      "required": ["postId", "authorId"]
     },
     "Story": {
       "title": "Story",
-      "description": "24-hour disappearing photo story",
+      "description": "24-hour disappearing photo or video story",
       "type": "object",
       "properties": {
         "authorId": { "type": "string", "maxLength": 128 },
-        "imageUrl": { "type": "string", "maxLength": 2000 }
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "videoUrl": { "type": "string", "maxLength": 2000 },
+        "viewsCount": { "type": "number" }
       },
-      "required": ["authorId", "imageUrl"]
+      "required": ["authorId"]
     },
     "Follow": {
       "title": "Follow",
@@ -73,6 +82,17 @@
       },
       "required": ["followerId", "followingId"]
     },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private chat thread restricted to participants",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "lastMessage": { "type": "string" },
+        "unreadBy": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["participants"]
+    },
     "Message": {
       "title": "Message",
       "description": "Chat message inside a conversation",
@@ -81,36 +101,247 @@
         "conversationId": { "type": "string", "maxLength": 128 },
         "senderId": { "type": "string", "maxLength": 128 },
         "text": { "type": "string", "maxLength": 3000 },
-        "imageUrl": { "type": "string", "maxLength": 2000 },
-        "messageType": { "type": "string", "enum": ["text", "image", "call_log"] }
+        "mediaUrl": { "type": "string", "maxLength": 2000 },
+        "messageType": { "type": "string", "enum": ["text", "image", "video", "audio", "post", "call_log"] }
       },
       "required": ["conversationId", "senderId", "messageType"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Ephemeral WebRTC signaling call state between caller and receiver",
+      "type": "object",
+      "properties": {
+        "callerId": { "type": "string", "maxLength": 128 },
+        "receiverId": { "type": "string", "maxLength": 128 },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "connected", "ended", "rejected", "missed"] }
+      },
+      "required": ["callerId", "receiverId", "status"]
+    },
+    "ShopProduct": {
+      "title": "ShopProduct",
+      "description": "Creator marketplace product listing",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "enum": ["BDT", "USD"] }
+      },
+      "required": ["sellerUid", "title", "price"]
+    },
+    "ShopOrder": {
+      "title": "ShopOrder",
+      "description": "Verified shop order submitted by buyer",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "maxLength": 128 },
+        "sellerUid": { "type": "string", "maxLength": 128 },
+        "sellerIds": { "type": "array", "items": { "type": "string" } },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "trxId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled"] }
+      },
+      "required": ["buyerUid", "sellerUid", "totalAmount", "status"]
+    },
+    "ReportItem": {
+      "title": "ReportItem",
+      "description": "Moderation report submitted by user",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] }
+      },
+      "required": ["reporterId", "targetId", "status"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Creator blue badge verification request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["userId", "status"]
+    },
+    "GoldCrownRequest": {
+      "title": "GoldCrownRequest",
+      "description": "VIP Gold Crown upgrade payment request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["userId", "status"]
+    },
+    "AdminSecurity": {
+      "title": "AdminSecurity",
+      "description": "Per-admin salted SHA-256 console security PIN record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "pinSalt": { "type": "string", "maxLength": 64 },
+        "pinHash": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "pinSalt", "pinHash"]
+    },
+    "ProfileVisitor": {
+      "title": "ProfileVisitor",
+      "description": "TikTok-style profile visit record stored per target profile and visitor",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 40 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 1000 },
+        "isVerified": { "type": "boolean" },
+        "hasGoldCrown": { "type": "boolean" }
+      },
+      "required": ["visitorId", "username"]
+    },
+    "BoostSettings": {
+      "title": "BoostSettings",
+      "description": "Admin-managed Boost Marketplace payment gateways and pricing configuration",
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string", "enum": ["BDT", "USD"] },
+        "discountMultiplier": { "type": "number" },
+        "methods": { "type": "object" },
+        "services": { "type": "object" }
+      }
+    },
+    "BoostOrder": {
+      "title": "BoostOrder",
+      "description": "Customer Boost Marketplace promotional order with payment verification and per-service fulfillment",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "targetPostId": { "type": "string", "maxLength": 128 },
+        "targetPostOwnerId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["bkash", "nagad", "rocket"] },
+        "trxId": { "type": "string", "maxLength": 64 },
+        "trxIdUpper": { "type": "string", "maxLength": 64 },
+        "screenshotUrl": { "type": "string", "maxLength": 2000 },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string" },
+        "fulfillmentStatus": { "type": "string" },
+        "services": { "type": "array" }
+      },
+      "required": ["customerId", "targetPostId", "paymentMethod", "trxId", "screenshotUrl", "totalAmount", "paymentStatus", "fulfillmentStatus", "services"]
+    },
+    "BoostTrxRegistry": {
+      "title": "BoostTrxRegistry",
+      "description": "Uniqueness registry preventing duplicate payment Transaction ID submissions",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["customerId", "orderId"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "UserProfile",
-      "description": "User accounts and public metadata"
+      "description": "User accounts and profile metadata"
+    },
+    "/users/{userId}/profileVisitors/{visitorId}": {
+      "schema": "ProfileVisitor",
+      "description": "Recent visitors to a user's profile (readable only by owner/admin)"
     },
     "/posts/{postId}": {
       "schema": "Post",
-      "description": "Image-first social feed posts"
+      "description": "Social feed posts & reels"
     },
     "/comments/{commentId}": {
       "schema": "Comment",
       "description": "User comments on posts"
     },
+    "/commentLikes/{likeId}": {
+      "schema": "Follow",
+      "description": "Comment like documents"
+    },
+    "/commentPollVotes/{voteId}": {
+      "schema": "Follow",
+      "description": "Comment poll vote records"
+    },
+    "/likes/{likeId}": {
+      "schema": "Follow",
+      "description": "Post like records"
+    },
     "/stories/{storyId}": {
       "schema": "Story",
       "description": "Stories tray items"
+    },
+    "/storyViews/{viewId}": {
+      "schema": "Story",
+      "description": "Story view receipts"
+    },
+    "/savedPosts/{saveId}": {
+      "schema": "Follow",
+      "description": "User saved posts"
     },
     "/follows/{followId}": {
       "schema": "Follow",
       "description": "User follow relationships"
     },
-    "/messages/{messageId}": {
+    "/followRequests/{requestId}": {
+      "schema": "Follow",
+      "description": "Pending private follow requests"
+    },
+    "/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "Direct messaging conversation threads"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
       "schema": "Message",
-      "description": "Direct chat messages"
+      "description": "Direct chat messages inside conversation"
+    },
+    "/calls/{callId}": {
+      "schema": "CallSession",
+      "description": "WebRTC signaling call documents"
+    },
+    "/shopProducts/{productId}": {
+      "schema": "ShopProduct",
+      "description": "Creator marketplace listings"
+    },
+    "/shopOrders/{orderId}": {
+      "schema": "ShopOrder",
+      "description": "Marketplace orders"
+    },
+    "/reports/{reportId}": {
+      "schema": "ReportItem",
+      "description": "Moderation reports"
+    },
+    "/verificationRequests/{reqId}": {
+      "schema": "VerificationRequest",
+      "description": "Identity verification submissions"
+    },
+    "/goldCrownRequests/{reqId}": {
+      "schema": "GoldCrownRequest",
+      "description": "VIP Gold Crown upgrade payment records"
+    },
+    "/adminSecurity/{adminUid}": {
+      "schema": "AdminSecurity",
+      "description": "Admin console security PIN hashes"
+    },
+    "/boostSettings/{settingId}": {
+      "schema": "BoostSettings",
+      "description": "Boost Marketplace payment gateway and pricing settings (admin write, signed-in read)"
+    },
+    "/boostOrders/{orderId}": {
+      "schema": "BoostOrder",
+      "description": "Boost Marketplace orders with manual payment verification and fulfillment tracking"
+    },
+    "/boostTrxRegistry/{trxKey}": {
+      "schema": "BoostTrxRegistry",
+      "description": "Transaction ID uniqueness lock documents"
     }
   }
 }

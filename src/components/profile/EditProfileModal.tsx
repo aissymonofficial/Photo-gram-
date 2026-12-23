@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  ArrowLeft,
   X,
   Check,
   Camera,
@@ -12,23 +13,26 @@ import {
   Eye,
   Crop,
   Loader2,
+  ChevronRight,
+  Link as LinkIcon,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUploadProgress } from '../../context/UploadProgressContext';
 import { Avatar } from '../common/Avatar';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
+import { HolographicFrame } from '../common/HolographicFrame';
 import { HologramRingStyle, TelegramMediaItem } from '../../types';
 import { CameraCaptureModal, CapturedMediaResult } from '../media/CameraCaptureModal';
 import { ImageEditorModal, EditedImageResult } from '../media/ImageEditorModal';
 import { uploadMediaToTelegram, deleteTelegramMedia } from '../../utils/telegramMedia';
+import { DEFAULT_AVATAR_URL } from '../../utils/defaultAvatars';
 
 interface EditProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const DEFAULT_AVATAR_PLACEHOLDER =
-  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80';
+const DEFAULT_AVATAR_PLACEHOLDER = DEFAULT_AVATAR_URL;
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose }) => {
   const { currentUser, updateUserProfile, checkUsernameAvailability, allAccounts } = useAuth();
@@ -57,9 +61,9 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
   const [removeCoverRequested, setRemoveCoverRequested] = useState(false);
 
-  // Media modals & previews
-  const [showPhotoOptions, setShowPhotoOptions] = useState(false);
-  const [showCoverOptions, setShowCoverOptions] = useState(false);
+  // Bottom-sheet & media modals
+  const [mediaSheetTarget, setMediaSheetTarget] = useState<'avatar' | 'cover' | null>(null);
+  const [showVipRingsPanel, setShowVipRingsPanel] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<'avatar' | 'cover' | null>(null);
   const [cropTarget, setCropTarget] = useState<'avatar' | 'cover' | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
@@ -69,9 +73,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
   const [savePercent, setSavePercent] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [usernameStatus, setUsernameStatus] = useState<'current' | 'checking' | 'available' | 'unavailable' | 'too_short'>('current');
+  const [usernameStatus, setUsernameStatus] = useState<
+    'current' | 'checking' | 'available' | 'unavailable' | 'too_short'
+  >('current');
 
-  // Re-sync fields when modal opens
+  // Re-sync fields when screen opens
   useEffect(() => {
     if (isOpen && currentUser) {
       setDisplayName(currentUser.displayName || '');
@@ -88,8 +94,8 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
       setPendingCoverFile(null);
       setRemoveAvatarRequested(false);
       setRemoveCoverRequested(false);
-      setShowPhotoOptions(false);
-      setShowCoverOptions(false);
+      setMediaSheetTarget(null);
+      setShowVipRingsPanel(false);
       setFormError(null);
       setSavePercent(0);
     }
@@ -139,8 +145,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     setFormError(null);
     setCropTarget(target);
     setCropFile(file);
-    setShowPhotoOptions(false);
-    setShowCoverOptions(false);
+    setMediaSheetTarget(null);
   };
 
   const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -187,7 +192,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     setPendingAvatarFile(null);
     setPhotoURL(DEFAULT_AVATAR_PLACEHOLDER);
     setRemoveAvatarRequested(true);
-    setShowPhotoOptions(false);
+    setMediaSheetTarget(null);
   };
 
   const handleRemoveCover = () => {
@@ -195,7 +200,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     setPendingCoverFile(null);
     setCoverPhotoURL('');
     setRemoveCoverRequested(true);
-    setShowCoverOptions(false);
+    setMediaSheetTarget(null);
   };
 
   const handleSave = async () => {
@@ -220,7 +225,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
     setIsSaving(true);
     setSavePercent(10);
-    startUpload('প্রোফাইল মিডিয়া সংরক্ষণ হচ্ছে...');
+    startUpload('আপলোড হচ্ছে');
 
     let finalPhotoURL = removeAvatarRequested ? DEFAULT_AVATAR_PLACEHOLDER : currentUser.photoURL;
     let finalProfileMeta: TelegramMediaItem | undefined = removeAvatarRequested
@@ -234,7 +239,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
     try {
       if (pendingAvatarFile || pendingCoverFile) {
-        updateProgress(25, 'প্রসেসিং...');
+        updateProgress(25, 'আপলোড হচ্ছে');
         setSavePercent(25);
       }
 
@@ -248,7 +253,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
               onProgress: (pct) => {
                 const p = Math.min(85, 15 + Math.round(pct * 0.7));
                 setSavePercent(p);
-                updateProgress(p, 'প্রসেসিং...');
+                updateProgress(p, p >= 80 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে');
               },
             })
           : Promise.resolve(null),
@@ -261,7 +266,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
               onProgress: (pct) => {
                 const p = Math.min(88, 15 + Math.round(pct * 0.7));
                 setSavePercent(p);
-                updateProgress(p, 'প্রসেসিং...');
+                updateProgress(p, p >= 80 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে');
               },
             })
           : Promise.resolve(null),
@@ -276,7 +281,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         finalCoverMeta = uploadedCover;
       }
 
-      updateProgress(94, 'সেভ হচ্ছে...');
+      updateProgress(94, 'প্রসেসিং...');
       setSavePercent(94);
 
       await updateUserProfile({
@@ -287,14 +292,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         website: website.trim(),
         photoURL: finalPhotoURL,
         coverPhotoURL: finalCoverURL,
-        profileMediaMeta: finalProfileMeta ?? null as any,
-        coverMediaMeta: finalCoverMeta ?? null as any,
+        profileMediaMeta: finalProfileMeta ?? (null as any),
+        coverMediaMeta: finalCoverMeta ?? (null as any),
         gender: gender.trim(),
         isPrivate,
         ...(currentUser?.hasGoldCrown ? { hologramRingStyle } : {}),
       });
 
-      // Clean up replaced/removed Telegram profile/cover media in background
       if ((removeAvatarRequested || pendingAvatarFile) && currentUser.profileMediaMeta?.telegramMessageId) {
         deleteTelegramMedia({
           telegramMessageId: currentUser.profileMediaMeta.telegramMessageId,
@@ -310,7 +314,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
         }).catch(() => {});
       }
 
-      finishUpload('✓ প্রোফাইল সফলভাবে আপডেট সম্পন্ন!');
+      finishUpload('সম্পন্ন ✓');
       onClose();
     } catch (err: any) {
       resetUpload();
@@ -322,437 +326,447 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 bg-white dark:bg-black flex flex-col select-none max-w-[430px] mx-auto overflow-hidden">
-        {/* Top Header */}
-        <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2">
+      <div className="fixed inset-0 z-50 w-screen h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white flex flex-col overflow-hidden select-none">
+        {/* Full-Width Instagram Top Header */}
+        <header className="w-full h-14 px-4 md:px-6 border-b border-neutral-200/80 dark:border-neutral-800/80 flex items-center justify-between shrink-0 bg-white dark:bg-black pt-safe">
+          <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="p-1 rounded-full text-neutral-800 dark:text-neutral-200 active:scale-90 disabled:opacity-40"
+              className="p-2 -ml-2 rounded-full text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 disabled:opacity-40 cursor-pointer"
+              aria-label="Back to profile"
             >
-              <X size={22} />
+              <ArrowLeft size={22} strokeWidth={2.2} />
             </button>
-            <h1 className="font-bold text-sm">Edit Profile</h1>
+            <h1 className="font-bold text-base tracking-tight">Edit profile</h1>
           </div>
 
           <button
+            type="button"
             onClick={handleSave}
-            disabled={isSaving || !username.trim() || usernameStatus === 'unavailable' || usernameStatus === 'checking'}
-            className="text-xs font-bold text-sky-500 hover:text-sky-600 disabled:opacity-40 px-3 py-1.5 rounded-lg active:scale-95 disabled:cursor-not-allowed flex items-center space-x-1"
+            disabled={
+              isSaving ||
+              !username.trim() ||
+              usernameStatus === 'unavailable' ||
+              usernameStatus === 'checking'
+            }
+            className="px-4 py-1.5 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black font-bold text-xs hover:opacity-85 disabled:opacity-35 active:scale-95 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer"
           >
             {isSaving && <Loader2 size={13} className="animate-spin" />}
-            <span>{isSaving ? `${savePercent}% Saving...` : 'Done'}</span>
+            <span>{isSaving ? `${savePercent}% Saving` : 'Done'}</span>
           </button>
-        </div>
+        </header>
 
-        {/* Scrollable Form */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar pb-14">
-          {formError && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-between">
-              <span>{formError}</span>
-              <button type="button" onClick={() => setFormError(null)} className="ml-2 text-rose-400 hover:text-rose-600">
-                <X size={14} />
-              </button>
-            </div>
-          )}
-
-          {/* Cover Photo Section */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400">
-                কভার ফটো (Cover Photo)
-              </span>
-              <div className="flex items-center space-x-2">
-                {coverPhotoURL && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewOriginalUrl(coverPhotoURL)}
-                    className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-800 dark:hover:text-white flex items-center space-x-1"
-                  >
-                    <Eye size={12} />
-                    <span>Preview</span>
-                  </button>
-                )}
+        {/* Full-Screen Scrollable Body */}
+        <div className="flex-1 w-full overflow-y-auto no-scrollbar pb-20">
+          <div className="w-full max-w-2xl mx-auto">
+            {formError && (
+              <div className="mx-4 mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-between">
+                <span>{formError}</span>
                 <button
                   type="button"
-                  onClick={() => setShowCoverOptions((v) => !v)}
-                  className="text-[11px] font-bold text-sky-500 hover:text-sky-600"
-                >
-                  {coverPhotoURL ? 'Change Cover' : '+ Add Cover'}
-                </button>
-              </div>
-            </div>
-
-            <div
-              onClick={() => (coverPhotoURL ? setPreviewOriginalUrl(coverPhotoURL) : setShowCoverOptions(true))}
-              className="relative w-full h-28 rounded-2xl overflow-hidden bg-gradient-to-br from-neutral-100 via-neutral-200 to-neutral-100 dark:from-neutral-900 dark:via-neutral-800 dark:to-neutral-900 border border-neutral-200 dark:border-neutral-800 flex items-center justify-center cursor-pointer group"
-            >
-              {coverPhotoURL ? (
-                <img
-                  src={coverPhotoURL}
-                  alt="Cover preview"
-                  className="w-full h-full object-cover group-hover:scale-102 transition-transform"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div className="flex flex-col items-center space-y-1 text-neutral-400">
-                  <ImageIcon size={22} />
-                  <span className="text-[11px] font-medium">কভার ফটো যুক্ত করুন (16:9)</span>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowCoverOptions((v) => !v);
-                }}
-                className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold flex items-center space-x-1 backdrop-blur-sm"
-              >
-                <Camera size={11} />
-                <span>{coverPhotoURL ? 'এডিট' : 'আপলোড'}</span>
-              </button>
-            </div>
-
-            <input
-              type="file"
-              ref={coverFileInputRef}
-              accept="image/*"
-              onChange={handleCoverFileSelect}
-              className="hidden"
-            />
-
-            {showCoverOptions && (
-              <div className="p-2.5 bg-neutral-100 dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => coverFileInputRef.current?.click()}
-                  className="p-2 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 flex flex-col items-center space-y-1 text-[11px] font-bold"
-                >
-                  <Upload size={14} className="text-sky-500" />
-                  <span>গ্যালারি</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCameraTarget('cover')}
-                  className="p-2 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 flex flex-col items-center space-y-1 text-[11px] font-bold"
-                >
-                  <Camera size={14} className="text-amber-500" />
-                  <span>ক্যামেরা</span>
-                </button>
-                {coverPhotoURL ? (
-                  <button
-                    type="button"
-                    onClick={handleRemoveCover}
-                    className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex flex-col items-center space-y-1 text-[11px] font-bold"
-                  >
-                    <Trash2 size={14} />
-                    <span>মুছুন</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowCoverOptions(false)}
-                    className="p-2 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 text-neutral-400 flex flex-col items-center space-y-1 text-[11px] font-bold"
-                  >
-                    <X size={14} />
-                    <span>বন্ধ</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Avatar Edit Section */}
-          <div className="flex flex-col items-center justify-center space-y-2 pb-1">
-            <div className="relative group">
-              <div
-                onClick={() => (photoURL || currentUser.photoURL) && setPreviewOriginalUrl(photoURL || currentUser.photoURL)}
-                className="cursor-pointer"
-                title="Preview Original Profile Photo"
-              >
-                <Avatar
-                  src={photoURL || currentUser.photoURL}
-                  alt={currentUser.username}
-                  size="2xl"
-                  hasGoldCrown={currentUser.hasGoldCrown}
-                  hologramRingStyle={currentUser.hasGoldCrown ? hologramRingStyle : undefined}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPhotoOptions((v) => !v)}
-                className="absolute bottom-0 right-0 p-2 rounded-full bg-sky-500 text-white shadow-lg active:scale-90 transition-transform"
-                title="Change Photo"
-              >
-                <Camera size={15} />
-              </button>
-            </div>
-
-            <div className="flex items-center space-x-3">
-              <button
-                type="button"
-                onClick={() => setShowPhotoOptions((v) => !v)}
-                className="text-xs font-bold text-sky-500 hover:text-sky-600 active:opacity-75"
-              >
-                প্রোফাইল ছবি পরিবর্তন করুন
-              </button>
-              {(photoURL || currentUser.photoURL) && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewOriginalUrl(photoURL || currentUser.photoURL)}
-                  className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-800 dark:hover:text-white flex items-center space-x-1"
-                >
-                  <Eye size={12} />
-                  <span>Preview</span>
-                </button>
-              )}
-            </div>
-
-            <input
-              type="file"
-              ref={avatarFileInputRef}
-              accept="image/*"
-              onChange={handleAvatarFileSelect}
-              className="hidden"
-            />
-          </div>
-
-          {/* Photo Selection Sheet (Direct Device / Camera / Crop / Remove) */}
-          {showPhotoOptions && (
-            <div className="p-3 bg-neutral-100 dark:bg-neutral-900 rounded-2xl space-y-2 border border-neutral-200 dark:border-neutral-800 shadow-sm">
-              <div className="flex items-center justify-between pb-1 border-b border-neutral-200/60 dark:border-neutral-800">
-                <span className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300">
-                  প্রোফাইল ছবি সেটিংস
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPhotoOptions(false)}
-                  className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+                  onClick={() => setFormError(null)}
+                  className="ml-2 text-rose-400 hover:text-rose-600"
                 >
                   <X size={14} />
                 </button>
               </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => avatarFileInputRef.current?.click()}
-                  className="p-2.5 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 hover:border-sky-500 flex flex-col items-center justify-center space-y-1 text-center active:scale-95 transition-all"
-                >
-                  <div className="w-8 h-8 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center">
-                    <Upload size={16} />
-                  </div>
-                  <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">গ্যালারি থেকে</span>
-                  <span className="text-[9px] text-neutral-400">ফোন থেকে আপলোড ও ক্রপ</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCameraTarget('avatar')}
-                  className="p-2.5 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 hover:border-amber-500 flex flex-col items-center justify-center space-y-1 text-center active:scale-95 transition-all"
-                >
-                  <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center">
-                    <Camera size={16} />
-                  </div>
-                  <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">ক্যামেরা দিয়ে তুলুন</span>
-                  <span className="text-[9px] text-neutral-400">সরাসরি সেলফি / ছবি</span>
-                </button>
-
-                {pendingAvatarFile && (
-                  <button
-                    type="button"
-                    onClick={() => openCropForFile('avatar', pendingAvatarFile)}
-                    className="p-2 rounded-xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 flex items-center justify-center space-x-1.5 text-xs font-bold text-neutral-700 dark:text-neutral-200"
-                  >
-                    <Crop size={14} className="text-sky-500" />
-                    <span>পুনরায় ক্রপ করুন</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleRemoveAvatar}
-                  className={`p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center space-x-1.5 text-xs font-bold text-rose-500 ${
-                    pendingAvatarFile ? '' : 'col-span-2'
-                  }`}
-                >
-                  <Trash2 size={14} />
-                  <span>বর্তমান প্রোফাইল ছবি রিমুভ করুন</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Fields */}
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">Name</label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs text-neutral-900 dark:text-white focus:outline-hidden focus:border-sky-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  Username (@handle)
-                </label>
-                {usernameStatus === 'checking' && (
-                  <span className="text-[10px] text-sky-500 font-medium flex items-center space-x-1">
-                    <span className="w-2.5 h-2.5 border border-sky-500 border-t-transparent rounded-full animate-spin inline-block" />
-                    <span>Checking...</span>
-                  </span>
-                )}
-                {usernameStatus === 'available' && (
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center space-x-1">
-                    <Check size={11} className="stroke-[3]" />
-                    <span>Available</span>
-                  </span>
-                )}
-                {usernameStatus === 'unavailable' && (
-                  <span className="text-[10px] text-rose-500 font-bold flex items-center space-x-1">
-                    <AlertCircle size={11} />
-                    <span>is not available</span>
-                  </span>
-                )}
-                {usernameStatus === 'current' && (
-                  <span className="text-[10px] text-neutral-400">Your current username</span>
-                )}
-              </div>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))}
-                className={`w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border rounded-xl text-xs text-neutral-900 dark:text-white focus:outline-hidden transition-all ${
-                  usernameStatus === 'unavailable'
-                    ? 'border-rose-500 text-rose-600 dark:text-rose-400 focus:border-rose-500 ring-1 ring-rose-500/30'
-                    : usernameStatus === 'available'
-                    ? 'border-emerald-500/80 focus:border-emerald-500 ring-1 ring-emerald-500/30'
-                    : 'border-neutral-200 dark:border-neutral-800 focus:border-sky-500'
-                }`}
-              />
-              {usernameStatus === 'unavailable' && (
-                <p className="text-[11px] text-rose-500 font-semibold pt-0.5">
-                  ❌ @{username} is not available (এই ইউজারনেম নেওয়া যাবে না)
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">Pronouns</label>
-              <input
-                type="text"
-                value={pronouns}
-                onChange={(e) => setPronouns(e.target.value)}
-                placeholder="e.g. she/her, he/him, they/them"
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs text-neutral-900 dark:text-white placeholder-neutral-500 focus:outline-hidden"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">Bio</label>
-              <textarea
-                rows={3}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Tell your story..."
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs text-neutral-900 dark:text-white placeholder-neutral-500 focus:outline-hidden resize-none"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                Website / Bio Link
-              </label>
-              <input
-                type="url"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                placeholder="https://..."
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs text-neutral-900 dark:text-white placeholder-neutral-500 focus:outline-hidden"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">Gender</label>
-              <input
-                type="text"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                placeholder="Prefer not to say"
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs text-neutral-900 dark:text-white placeholder-neutral-500 focus:outline-hidden"
-              />
-            </div>
-
-            {currentUser?.hasGoldCrown && (
-              <div className="p-3.5 bg-gradient-to-br from-amber-500/10 via-yellow-500/5 to-purple-500/10 rounded-2xl border border-amber-500/30 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="text-amber-500 text-sm">👑</span>
-                    <span className="text-xs font-black text-amber-900 dark:text-amber-200">
-                      ভিআইপি গোল্ডেন রিং স্যুট (VIP Ring Tier)
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-bold text-neutral-400">
-                    {getHologramRingInfo(hologramRingStyle).nameBn}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 pt-1">
-                  {HOLOGRAM_RING_STYLES.map((r) => {
-                    const isSelected = hologramRingStyle === r.id;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => setHologramRingStyle(r.id)}
-                        className={`w-full p-2 rounded-xl border text-left flex items-center justify-between transition-all ${
-                          isSelected
-                            ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/30 shadow-xs'
-                            : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-amber-400'
-                        }`}
-                      >
-                        <div className="flex items-center space-x-2">
-                          <span className="text-base">{r.badgeEmoji}</span>
-                          <div className="flex flex-col">
-                            <div className="flex items-center space-x-1.5">
-                              <span className="text-xs font-bold text-neutral-900 dark:text-white">{r.nameBn}</span>
-                              <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-black border ${r.tagClass}`}>
-                                Tier {r.tier}
-                              </span>
-                            </div>
-                            <span className="text-[9px] text-neutral-400">{r.nameEn}</span>
-                          </div>
-                        </div>
-                        {isSelected && <span className="text-xs font-black text-amber-500">✓ সিলেক্টেড</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             )}
 
-            <div className="p-3 bg-neutral-100 dark:bg-neutral-900 rounded-2xl flex items-center justify-between border border-neutral-200 dark:border-neutral-800">
-              <div className="flex flex-col">
-                <span className="text-xs font-semibold text-neutral-900 dark:text-white flex items-center space-x-1">
-                  <Lock size={12} className="mr-1" />
-                  Private Account
-                </span>
-                <span className="text-[10px] text-neutral-500">Only people you approve can see your photos.</span>
+            {/* Top Avatar & Cover Showcase (Instagram Style) */}
+            <div className="relative pb-5 border-b border-neutral-200/80 dark:border-neutral-800/80">
+              {/* Optional / Editable Cover Strip */}
+              <div
+                onClick={() => setMediaSheetTarget('cover')}
+                className="w-full h-28 md:h-36 bg-neutral-100 dark:bg-neutral-950 relative overflow-hidden cursor-pointer group border-b border-neutral-200/60 dark:border-neutral-800/60"
+              >
+                {coverPhotoURL ? (
+                  <img
+                    src={coverPhotoURL}
+                    alt="Profile cover"
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-neutral-400 dark:text-neutral-600 text-xs font-medium gap-1.5">
+                    <ImageIcon size={16} />
+                    <span>Tap to add cover photo</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMediaSheetTarget('cover');
+                  }}
+                  className="absolute bottom-2.5 right-3 px-3 py-1 rounded-full bg-black/75 text-white text-[11px] font-bold flex items-center gap-1.5 backdrop-blur-xs cursor-pointer"
+                >
+                  <Camera size={12} />
+                  <span>{coverPhotoURL ? 'Edit cover' : 'Add cover'}</span>
+                </button>
               </div>
+
+              {/* Centered Profile Picture Overlaps Cleanly */}
+              <div className="-mt-12 flex flex-col items-center justify-center px-4">
+                <button
+                  type="button"
+                  onClick={() => setMediaSheetTarget('avatar')}
+                  className="relative rounded-full p-1 bg-white dark:bg-black cursor-pointer active:scale-95 transition-transform"
+                  title="Edit profile photo"
+                >
+                  <Avatar
+                    src={photoURL || currentUser.photoURL}
+                    alt={currentUser.username}
+                    size="2xl"
+                    hasGoldCrown={currentUser.hasGoldCrown}
+                    hologramRingStyle={currentUser.hasGoldCrown ? hologramRingStyle : undefined}
+                  />
+                  <span className="absolute bottom-1 right-1 z-40 w-7 h-7 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black border-2 border-white dark:border-black flex items-center justify-center shadow-md">
+                    <Camera size={13} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMediaSheetTarget('avatar')}
+                  className="mt-2 text-xs font-bold text-neutral-950 dark:text-white hover:opacity-75 cursor-pointer"
+                >
+                  Edit picture or avatar
+                </button>
+              </div>
+
               <input
-                type="checkbox"
-                checked={isPrivate}
-                onChange={(e) => setIsPrivate(e.target.checked)}
-                className="w-5 h-5 accent-sky-500 rounded-md cursor-pointer"
+                type="file"
+                ref={avatarFileInputRef}
+                accept="image/*"
+                onChange={handleAvatarFileSelect}
+                className="hidden"
               />
+              <input
+                type="file"
+                ref={coverFileInputRef}
+                accept="image/*"
+                onChange={handleCoverFileSelect}
+                className="hidden"
+              />
+            </div>
+
+            {/* Instagram Full-Width Hairline Form Fields */}
+            <div className="divide-y divide-neutral-200/80 dark:divide-neutral-800/80">
+              {/* Name */}
+              <div className="px-4 md:px-6 py-3 flex items-center gap-4">
+                <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Name"
+                  className="flex-1 bg-transparent text-sm text-neutral-950 dark:text-white placeholder-neutral-400 focus:outline-hidden py-1"
+                />
+              </div>
+
+              {/* Username */}
+              <div className="px-4 md:px-6 py-3 space-y-1">
+                <div className="flex items-center gap-4">
+                  <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) =>
+                      setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''))
+                    }
+                    placeholder="username"
+                    className={`flex-1 bg-transparent text-sm focus:outline-hidden py-1 ${
+                      usernameStatus === 'unavailable'
+                        ? 'text-rose-500 font-semibold'
+                        : 'text-neutral-950 dark:text-white'
+                    }`}
+                  />
+                  {usernameStatus === 'checking' && (
+                    <Loader2 size={14} className="animate-spin text-neutral-400 shrink-0" />
+                  )}
+                  {usernameStatus === 'available' && (
+                    <Check size={16} className="text-emerald-500 shrink-0" />
+                  )}
+                  {usernameStatus === 'unavailable' && (
+                    <AlertCircle size={16} className="text-rose-500 shrink-0" />
+                  )}
+                </div>
+                {usernameStatus === 'unavailable' && (
+                  <p className="pl-28 text-[11px] font-semibold text-rose-500">
+                    @{username} is not available
+                  </p>
+                )}
+              </div>
+
+              {/* Pronouns */}
+              <div className="px-4 md:px-6 py-3 flex items-center gap-4">
+                <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  Pronouns
+                </label>
+                <input
+                  type="text"
+                  value={pronouns}
+                  onChange={(e) => setPronouns(e.target.value)}
+                  placeholder="Pronouns"
+                  className="flex-1 bg-transparent text-sm text-neutral-950 dark:text-white placeholder-neutral-400 focus:outline-hidden py-1"
+                />
+              </div>
+
+              {/* Bio */}
+              <div className="px-4 md:px-6 py-3 flex items-start gap-4">
+                <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400 pt-1.5">
+                  Bio
+                </label>
+                <textarea
+                  rows={3}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Write a bio..."
+                  className="flex-1 bg-transparent text-sm text-neutral-950 dark:text-white placeholder-neutral-400 focus:outline-hidden py-1 resize-none"
+                />
+              </div>
+
+              {/* Links */}
+              <div className="px-4 md:px-6 py-3 flex items-center gap-4">
+                <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400 flex items-center gap-1">
+                  <LinkIcon size={12} />
+                  <span>Links</span>
+                </label>
+                <input
+                  type="url"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://example.com"
+                  className="flex-1 bg-transparent text-sm text-neutral-950 dark:text-white placeholder-neutral-400 focus:outline-hidden py-1"
+                />
+              </div>
+
+              {/* Gender */}
+              <div className="px-4 md:px-6 py-3 flex items-center gap-4">
+                <label className="w-24 shrink-0 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  Gender
+                </label>
+                <input
+                  type="text"
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  placeholder="Prefer not to say"
+                  className="flex-1 bg-transparent text-sm text-neutral-950 dark:text-white placeholder-neutral-400 focus:outline-hidden py-1"
+                />
+              </div>
+
+              {/* VIP Ring Selector Row (for VIP / Gold Crown users) */}
+              {currentUser?.hasGoldCrown && (
+                <div className="px-4 md:px-6 py-3 space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowVipRingsPanel((v) => !v)}
+                    className="w-full flex items-center justify-between text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="text-base">👑</span>
+                      <div>
+                        <p className="text-sm font-bold text-neutral-950 dark:text-white">
+                          VIP Profile Ring
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          {getHologramRingInfo(hologramRingStyle).nameBn}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={18}
+                      className={`text-neutral-400 transition-transform ${
+                        showVipRingsPanel ? 'rotate-90' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {showVipRingsPanel && (
+                    <div className="grid grid-cols-1 gap-2 pt-1">
+                      {HOLOGRAM_RING_STYLES.map((r) => {
+                        const isSelected = hologramRingStyle === r.id;
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setHologramRingStyle(r.id)}
+                            className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40'
+                                : 'bg-neutral-50 dark:bg-neutral-950 border-neutral-200 dark:border-neutral-800'
+                            }`}
+                          >
+                            <div className="flex items-center space-x-3 min-w-0">
+                              <div className="shrink-0 p-1 overflow-visible">
+                                <HolographicFrame size="md" style={r.id}>
+                                  <img
+                                    src={photoURL || DEFAULT_AVATAR_URL}
+                                    alt={r.nameEn}
+                                    className="w-full h-full rounded-full object-cover"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                </HolographicFrame>
+                              </div>
+                              <div className="flex flex-col min-w-0">
+                                <div className="flex items-center space-x-1.5">
+                                  <span className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                                    {r.nameBn}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[8px] font-black border shrink-0 ${r.tagClass}`}
+                                  >
+                                    Lv.{r.tier}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] text-neutral-400 truncate">
+                                  {r.nameEn}
+                                </span>
+                              </div>
+                            </div>
+                            {isSelected && (
+                              <span className="text-xs font-black text-amber-500 shrink-0 ml-2">
+                                ✓
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Account Privacy Row */}
+              <div className="px-4 md:px-6 py-4 flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <span className="text-sm font-semibold text-neutral-950 dark:text-white flex items-center gap-1.5">
+                    <Lock size={14} />
+                    <span>Private account</span>
+                  </span>
+                  <p className="text-xs text-neutral-500">
+                    Only people you approve can see your photos and Reels.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isPrivate}
+                  onChange={(e) => setIsPrivate(e.target.checked)}
+                  className="w-5 h-5 accent-neutral-950 dark:accent-white rounded-md cursor-pointer shrink-0"
+                />
+              </div>
             </div>
           </div>
         </div>
+
+        {/* Instagram-Style Bottom Action Sheet for Avatar / Cover Photo */}
+        {mediaSheetTarget && (
+          <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-xs">
+            <div
+              className="absolute inset-0"
+              onClick={() => setMediaSheetTarget(null)}
+            />
+            <div className="relative w-full md:max-w-md bg-white dark:bg-[#141414] text-neutral-950 dark:text-white rounded-t-3xl md:rounded-3xl border-t md:border border-neutral-200 dark:border-neutral-800 pb-safe overflow-hidden shadow-2xl">
+              <div className="w-full pt-2.5 pb-1 flex justify-center">
+                <span className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700" />
+              </div>
+
+              <div className="px-5 py-3 border-b border-neutral-200/70 dark:border-neutral-800/70 flex items-center justify-between">
+                <span className="text-sm font-bold">
+                  {mediaSheetTarget === 'avatar' ? 'Change profile photo' : 'Change cover photo'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMediaSheetTarget(null)}
+                  className="p-1 text-neutral-400 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="divide-y divide-neutral-200/70 dark:divide-neutral-800/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mediaSheetTarget === 'avatar') avatarFileInputRef.current?.click();
+                    else coverFileInputRef.current?.click();
+                  }}
+                  className="w-full px-5 py-3.5 flex items-center gap-3 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                >
+                  <Upload size={18} />
+                  <span>Choose from gallery</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = mediaSheetTarget;
+                    setMediaSheetTarget(null);
+                    setCameraTarget(target);
+                  }}
+                  className="w-full px-5 py-3.5 flex items-center gap-3 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                >
+                  <Camera size={18} />
+                  <span>Take photo</span>
+                </button>
+
+                {mediaSheetTarget === 'avatar' && pendingAvatarFile && (
+                  <button
+                    type="button"
+                    onClick={() => openCropForFile('avatar', pendingAvatarFile)}
+                    className="w-full px-5 py-3.5 flex items-center gap-3 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                  >
+                    <Crop size={18} />
+                    <span>Crop current selection</span>
+                  </button>
+                )}
+
+                {((mediaSheetTarget === 'avatar' && (photoURL || currentUser.photoURL)) ||
+                  (mediaSheetTarget === 'cover' && coverPhotoURL)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const previewUrl =
+                        mediaSheetTarget === 'avatar'
+                          ? photoURL || currentUser.photoURL
+                          : coverPhotoURL;
+                      setMediaSheetTarget(null);
+                      if (previewUrl) setPreviewOriginalUrl(previewUrl);
+                    }}
+                    className="w-full px-5 py-3.5 flex items-center gap-3 text-sm font-semibold hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                  >
+                    <Eye size={18} />
+                    <span>View full photo</span>
+                  </button>
+                )}
+
+                {((mediaSheetTarget === 'avatar' && photoURL !== DEFAULT_AVATAR_PLACEHOLDER) ||
+                  (mediaSheetTarget === 'cover' && coverPhotoURL)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (mediaSheetTarget === 'avatar') handleRemoveAvatar();
+                      else handleRemoveCover();
+                    }}
+                    className="w-full px-5 py-3.5 flex items-center gap-3 text-sm font-semibold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                  >
+                    <Trash2 size={18} />
+                    <span>
+                      {mediaSheetTarget === 'avatar' ? 'Remove current picture' : 'Remove cover photo'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Camera Modal */}
         <CameraCaptureModal

@@ -26,7 +26,12 @@ import {
   AlertTriangle,
   RotateCcw,
   UserPlus,
-  UserMinus
+  UserMinus,
+  Eye,
+  Repeat2,
+  Send,
+  Bookmark,
+  Zap
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
@@ -35,7 +40,9 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
-import { parseMetricInput, formatNumber, formatPostLikes } from '../../utils/metricUtils';
+import { parseMetricInput, formatNumber, formatPostLikes, getLogicalPostViews } from '../../utils/metricUtils';
+import { AdminPostBoostModal } from './AdminPostBoostModal';
+import { AdminUserBoostOrdersSection } from './AdminUserBoostOrdersSection';
 
 interface AdminAllUserManagementScreenProps {
   onBackToDashboard?: () => void;
@@ -59,7 +66,6 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
     deleteUserPermanently, 
     toggleFollowLockUser,
     isUserFollowLocked,
-    updatePostMetrics,
     saveAllAdminChanges 
   } = useAdmin();
 
@@ -81,9 +87,8 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
   const [isFollowLocked, setIsFollowLocked] = useState<boolean>(false);
   const [accountStatus, setAccountStatus] = useState<'active' | 'restricted' | 'suspended' | 'banned'>('active');
 
-  // Post Like Editor State
+  // Post Engagement Booster State (Likes, Reposts, Shares, Saves, Views)
   const [selectedPostForBoost, setSelectedPostForBoost] = useState<Post | null>(null);
-  const [postLikeInput, setPostLikeInput] = useState<string>('0');
 
   // Action status state
   const [isSaving, setIsSaving] = useState(false);
@@ -375,19 +380,6 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
     }
   };
 
-  // BOOST POST LIKES
-  const handleSavePostLikes = async () => {
-    if (!selectedPostForBoost) return;
-    try {
-      const parsed = parseMetricInput(postLikeInput, selectedPostForBoost.likesCount || 0);
-      await updatePostMetrics(selectedPostForBoost.id, { likesCount: parsed.numeric });
-      showToast(`✓ পোস্টের লাইক সংখ্যা ${parsed.numeric} এ আপডেট করা হয়েছে!`, 'success');
-      setSelectedPostForBoost(null);
-    } catch (e: any) {
-      showToast(`পোস্ট লাইক আপডেটে সমস্যা: ${e.message || 'Error'}`, 'error');
-    }
-  };
-
   return (
     <div className="w-full h-full flex flex-col bg-neutral-50 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 overflow-hidden relative font-sans">
       
@@ -491,7 +483,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
 
                   {/* Gmail ID Chip */}
                   <div className="mt-1 flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-black/40 border border-neutral-700 text-neutral-300 text-[10px] font-mono w-fit max-w-full truncate">
-                    <Mail size={11} className="text-sky-400 shrink-0" />
+                    <Mail size={11} className="text-neutral-300 shrink-0" />
                     <span className="truncate">{selectedUser.email || 'ইমেইল নেই'}</span>
                   </div>
 
@@ -509,7 +501,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 flex items-center space-x-1 ${
                             isFollowingSelectedUser
                               ? 'bg-neutral-700/90 hover:bg-red-500/20 hover:text-red-300 text-neutral-200 border border-neutral-600'
-                              : 'bg-sky-500 hover:bg-sky-600 text-white'
+                              : 'bg-white text-black hover:bg-neutral-200'
                           }`}
                         >
                           {isFollowingSelectedUser ? (
@@ -564,7 +556,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-neutral-200 flex items-center space-x-1.5">
-                    <Users size={14} className="text-sky-400" />
+                    <Users size={14} className="text-neutral-300" />
                     <span>ফলোয়ার সংখ্যা (Followers Count):</span>
                   </label>
                   <span className="text-[11px] font-mono text-neutral-400">
@@ -721,7 +713,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             {/* 3. Badges, Verification & VIP Gold Crown Privileges */}
             <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
               <div className="flex items-center space-x-2 border-b border-neutral-700/60 pb-2">
-                <div className="p-1.5 rounded-lg bg-sky-500/20 text-sky-400">
+                <div className="p-1.5 rounded-lg bg-white/10 text-white">
                   <CheckCircle2 size={15} />
                 </div>
                 <div>
@@ -743,7 +735,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                   onClick={() => setIsVerified(!isVerified)}
                   className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 shrink-0 ${
                     isVerified 
-                      ? 'bg-sky-500 text-white' 
+                      ? 'bg-white text-black' 
                       : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
                   }`}
                 >
@@ -807,7 +799,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
               {/* Mandatory Auto-Follow Lock Toggle */}
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/40 border border-neutral-700">
                 <div className="flex items-center space-x-2 min-w-0">
-                  <div className="p-1 rounded-lg bg-purple-500/20 text-purple-400">
+                  <div className="p-1 rounded-lg bg-white/10 text-white">
                     <Lock size={15} />
                   </div>
                   <span className="text-xs font-bold text-white truncate">অটো-ফলো লক</span>
@@ -818,7 +810,7 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                   onClick={() => setIsFollowLocked(!isFollowLocked)}
                   className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 shrink-0 ${
                     isFollowLocked 
-                      ? 'bg-purple-500 text-white' 
+                      ? 'bg-white text-black' 
                       : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
                   }`}
                 >
@@ -827,19 +819,19 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
               </div>
             </div>
 
-            {/* 4. User Posts & Post Likes Management */}
+            {/* 4. User Posts & Engagement Booster */}
             <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
               <div className="flex items-center justify-between border-b border-neutral-700/60 pb-2">
                 <div className="flex items-center space-x-2">
-                  <div className="p-1.5 rounded-xl bg-rose-500/20 text-rose-400">
-                    <Heart size={16} />
+                  <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-400">
+                    <Zap size={16} />
                   </div>
                   <div>
                     <span className="text-xs font-black text-white uppercase tracking-wider block">
-                      পোস্টে লাইক বৃদ্ধি (Post Likes Booster)
+                      পোস্ট এনগেজমেন্ট বৃদ্ধি (Likes, Reposts, Shares, Saves)
                     </span>
                     <span className="text-[10px] text-neutral-400">
-                      যেকোনো পোস্টে ক্লিক করে কিবোর্ড থেকে ইচ্ছামতো লাইক বাড়ান
+                      যেকোনো পোস্টে ক্লিক করে লাইক, রিপোস্ট, শেয়ার ও সেভ বাড়ান
                     </span>
                   </div>
                 </div>
@@ -855,24 +847,23 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                     এই ইউজারের এখনো কোনো পোস্ট নেই
                   </span>
                   <span className="text-[10px] text-neutral-500 block mt-0.5">
-                    ইউজার পোস্ট আপলোড করলে এখানে লাইক বাড়ানোর অপশন প্রদর্শিত হবে
+                    ইউজার পোস্ট আপলোড করলে এখানে লাইক, রিপোস্ট, শেয়ার ও সেভ বাড়ানোর অপশন প্রদর্শিত হবে
                   </span>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {userPosts.map(post => (
+                  {userPosts.map(post => {
+                    const displayViews = getLogicalPostViews(post);
+                    return (
                     <div
                       key={post.id}
-                      onClick={() => {
-                        setSelectedPostForBoost(post);
-                        setPostLikeInput(String(post.likesCount || 0));
-                      }}
+                      onClick={() => setSelectedPostForBoost(post)}
                       className="p-2.5 rounded-2xl bg-black/40 border border-neutral-700 hover:border-amber-500/60 cursor-pointer active:scale-98 transition-all flex items-center space-x-3"
                     >
                       <div className="w-14 h-14 rounded-xl overflow-hidden bg-neutral-900 shrink-0 relative border border-neutral-800">
-                        {post.imageUrl ? (
+                        {post.coverImageUrl || post.imageUrl ? (
                           <img
-                            src={post.imageUrl}
+                            src={post.coverImageUrl || post.imageUrl}
                             alt="Post"
                             className="w-full h-full object-cover"
                             referrerPolicy="no-referrer"
@@ -888,19 +879,44 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                         <span className="text-xs font-bold text-neutral-200 block truncate">
                           {post.caption || 'No Caption'}
                         </span>
-                        <div className="flex items-center space-x-1.5 text-[11px] text-rose-400 font-bold mt-1">
-                          <Heart size={12} className="fill-rose-500 text-rose-500" />
-                          <span>{formatPostLikes(post.likesCount || 0)} Likes</span>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] font-bold mt-1">
+                          <span className="flex items-center space-x-1 text-rose-400">
+                            <Heart size={11} className="fill-rose-500 text-rose-500" />
+                            <span>{formatPostLikes(post.likesCount || 0)}</span>
+                          </span>
+                          <span className="flex items-center space-x-1 text-emerald-400">
+                            <Repeat2 size={11} />
+                            <span>{formatPostLikes(post.repostsCount || 0)}</span>
+                          </span>
+                          <span className="flex items-center space-x-1 text-sky-400">
+                            <Send size={10} />
+                            <span>{formatPostLikes(post.sharesCount || 0)}</span>
+                          </span>
+                          <span className="flex items-center space-x-1 text-amber-400">
+                            <Bookmark size={11} />
+                            <span>{formatPostLikes(post.savesCount || 0)}</span>
+                          </span>
+                          <span className="flex items-center space-x-1 text-neutral-300">
+                            <Eye size={11} className="text-neutral-400" />
+                            <span>{formatPostLikes(displayViews)}</span>
+                          </span>
                         </div>
-                        <span className="text-[9px] text-neutral-500 block">
-                          ক্লিক করে লাইক সেট করুন →
+                        <span className="text-[9px] text-neutral-500 block mt-0.5">
+                          ক্লিক করে লাইক, রিপোস্ট, শেয়ার ও সেভ সেট করুন →
                         </span>
                       </div>
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </div>
+
+            {/* 4B. Boost Marketplace Orders (Connected directly to this user account) */}
+            <AdminUserBoostOrdersSection
+              user={selectedUser}
+              darkSurface
+              onNotify={(msg, type) => showToast(msg, type || 'success')}
+            />
 
             {/* 5. DANGER ZONE / ACCOUNT MODERATION & DELETION */}
             <div className="p-3 rounded-2xl bg-neutral-800/80 border border-neutral-700/60 space-y-2.5">
@@ -1002,113 +1018,29 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
 
           </div>
 
-          {/* Modal for Post Like Boosting */}
-          <AnimatePresence>
-            {selectedPostForBoost && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4">
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="w-full max-w-sm rounded-3xl bg-neutral-900 border border-neutral-700 p-4 space-y-3 shadow-2xl text-white"
-                >
-                  <div className="flex items-center justify-between border-b border-neutral-800 pb-2">
-                    <span className="font-extrabold text-sm text-rose-400 flex items-center space-x-1.5">
-                      <Heart size={16} className="fill-rose-500 text-rose-500" />
-                      <span>পোস্টের লাইক সংখ্যা বাড়ান</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPostForBoost(null)}
-                      className="p-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-400"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  <div className="flex items-center space-x-3">
-                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-black shrink-0 border border-neutral-700">
-                      {selectedPostForBoost.imageUrl ? (
-                        <img
-                          src={selectedPostForBoost.imageUrl}
-                          alt="Post Preview"
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-neutral-600">
-                          <FileText size={20} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs text-neutral-300 block truncate">
-                        {selectedPostForBoost.caption || 'No Caption'}
-                      </span>
-                      <span className="text-[11px] text-neutral-400 block mt-1">
-                        বর্তমান লাইক: <span className="font-bold text-white">{selectedPostForBoost.likesCount || 0}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-neutral-300 block">
-                      কিবোর্ড থেকে নতুন লাইক সংখ্যা লিখুন:
-                    </label>
-                    <input
-                      type="text"
-                      value={postLikeInput}
-                      onChange={e => setPostLikeInput(e.target.value)}
-                      placeholder="e.g. 5000"
-                      className="w-full bg-black border border-neutral-700 rounded-xl px-3 py-2 text-white font-mono text-sm focus:border-rose-500 outline-hidden"
-                      autoFocus
-                    />
-                  </div>
-
-                  {/* Quick buttons */}
-                  <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
-                    {[
-                      { label: '+50', val: 50 },
-                      { label: '+100', val: 100 },
-                      { label: '+500', val: 500 },
-                      { label: '+1K', val: 1000 },
-                      { label: '+5K', val: 5000 },
-                      { label: '+10K', val: 10000 },
-                    ].map(btn => (
-                      <button
-                        key={btn.label}
-                        type="button"
-                        onClick={() => {
-                          const curr = parseMetricInput(postLikeInput, 0).numeric;
-                          setPostLikeInput(String(curr + btn.val));
-                        }}
-                        className="px-2 py-0.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-rose-300 text-[11px] font-mono border border-neutral-700"
-                      >
-                        {btn.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center space-x-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPostForBoost(null)}
-                      className="flex-1 py-2 rounded-xl bg-neutral-800 text-neutral-300 text-xs font-bold hover:bg-neutral-700"
-                    >
-                      বাতিল
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSavePostLikes}
-                      className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-600/30"
-                    >
-                      লাইক আপডেট করুন
-                    </button>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>
+          {/* Modal for Post Engagement Boosting (Likes, Reposts, Shares, Saves, Views) */}
+          <AdminPostBoostModal
+            post={selectedPostForBoost}
+            onClose={() => setSelectedPostForBoost(null)}
+            onSuccess={(result, likeDiff, target) => {
+              if (
+                selectedUser &&
+                likeDiff !== 0 &&
+                (target.authorId === selectedUser.uid || target.userId === selectedUser.uid)
+              ) {
+                const nextTotalLikes = Math.max(
+                  0,
+                  parseMetricInput(editLikes, selectedUser.totalLikesCount || 0).numeric + likeDiff
+                );
+                setEditLikes(String(nextTotalLikes));
+              }
+              showToast(
+                `✓ লাইক (${formatPostLikes(result.likesCount)}), রিপোস্ট (${formatPostLikes(result.repostsCount)}), শেয়ার (${formatPostLikes(result.sharesCount)}) ও সেভ (${formatPostLikes(result.savesCount)}) আপডেট হয়েছে!`,
+                'success'
+              );
+            }}
+            onError={(msg) => showToast(`পোস্ট এনগেজমেন্ট আপডেটে সমস্যা: ${msg}`, 'error')}
+          />
 
           {/* Confirmation Modal for Permanent Account Deletion */}
           <AnimatePresence>
@@ -1239,8 +1171,8 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
             </div>
           </div>
 
-          {/* User List Body: Users displayed one below another */}
-          <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-2 pb-24">
+          {/* User List Body: Responsive grid on desktop */}
+          <div className="flex-1 overflow-y-auto no-scrollbar p-3 pb-24">
             {sortedAndFilteredUsers.length === 0 ? (
               <div className="p-8 text-center rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
                 <Users size={32} className="mx-auto text-neutral-400 mb-2" />
@@ -1252,7 +1184,8 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                 </span>
               </div>
             ) : (
-              sortedAndFilteredUsers.map((user, idx) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {sortedAndFilteredUsers.map((user, idx) => {
                 const r = (user.role || '').toLowerCase().trim();
                 const isAdmin = (
                   r === 'admin' ||
@@ -1314,8 +1247,8 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                         </span>
 
                         {/* Gmail ID Row */}
-                        <div className="flex items-center space-x-1 text-[10px] text-sky-600 dark:text-sky-400 font-mono mt-0.5 truncate">
-                          <Mail size={11} className="shrink-0 text-sky-500" />
+                        <div className="flex items-center space-x-1 text-[10px] text-neutral-600 dark:text-neutral-300 font-mono mt-0.5 truncate">
+                          <Mail size={11} className="shrink-0 text-neutral-500 dark:text-neutral-400" />
                           <span className="truncate">{user.email || 'ইমেইল নেই (No Email)'}</span>
                         </div>
 
@@ -1356,7 +1289,8 @@ export const AdminAllUserManagementScreen: React.FC<AdminAllUserManagementScreen
                     </div>
                   </motion.div>
                 );
-              })
+              })}
+              </div>
             )}
           </div>
         </div>

@@ -14,15 +14,21 @@ import {
   RefreshCw,
   Flame,
   Check,
-  AlertCircle
+  AlertCircle,
+  Repeat2,
+  Send,
+  Bookmark,
+  Eye,
+  Zap
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
-import { UserProfile } from '../../types';
+import { Post, UserProfile } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
-import { parseMetricInput, formatUserMetric } from '../../utils/metricUtils';
+import { parseMetricInput, formatUserMetric, formatPostLikes, getLogicalPostViews } from '../../utils/metricUtils';
+import { AdminPostBoostModal } from './AdminPostBoostModal';
 
 interface AdminMetricsBoosterScreenProps {
   initialSelectedUserUid?: string;
@@ -33,7 +39,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
   initialSelectedUserUid,
   onNavigateToUser
 }) => {
-  const { users, batchAdjustMetrics, countAdjustmentLogs, saveAllAdminChanges } = useAdmin();
+  const { users, posts, batchAdjustMetrics, countAdjustmentLogs, saveAllAdminChanges } = useAdmin();
   const { updateAnyUserProfile } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -53,6 +59,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
   const [isSaving, setIsSaving] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [selectedPostForBoost, setSelectedPostForBoost] = useState<Post | null>(null);
 
   // Sync inputs whenever selected user changes or users state updates
   useEffect(() => {
@@ -117,10 +124,22 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
         followingCount: Math.max(0, followingParsed.numeric),
         totalLikesCount: Math.max(0, likesParsed.numeric),
         postsCount: Math.max(0, postsParsed.numeric),
-        customFollowersDisplay: followersInput.trim() || undefined,
-        customFollowingDisplay: followingInput.trim() || undefined,
-        customLikesDisplay: likesInput.trim() || undefined,
-        customPostsDisplay: postsInput.trim() || undefined,
+        customFollowersDisplay:
+          followersInput.trim() && followersInput.trim() !== String(followersParsed.numeric)
+            ? followersInput.trim()
+            : '',
+        customFollowingDisplay:
+          followingInput.trim() && followingInput.trim() !== String(followingParsed.numeric)
+            ? followingInput.trim()
+            : '',
+        customLikesDisplay:
+          likesInput.trim() && likesInput.trim() !== String(likesParsed.numeric)
+            ? likesInput.trim()
+            : '',
+        customPostsDisplay:
+          postsInput.trim() && postsInput.trim() !== String(postsParsed.numeric)
+            ? postsInput.trim()
+            : '',
       };
 
       // 1. Update in AdminContext
@@ -496,7 +515,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
             {/* Following Count */}
             <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs space-y-1.5">
               <div className="flex items-center space-x-1.5 text-neutral-500">
-                <UserPlus size={14} className="text-sky-500" />
+                <UserPlus size={14} className="text-neutral-700 dark:text-neutral-300" />
                 <span className="text-[11px] font-bold">Following Count</span>
               </div>
               <input
@@ -504,14 +523,14 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
                 required
                 value={followingInput}
                 onChange={e => setFollowingInput(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-black text-neutral-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-black text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-900 dark:focus:border-white"
               />
             </div>
 
             {/* Posts Count */}
             <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs space-y-1.5">
               <div className="flex items-center space-x-1.5 text-neutral-500">
-                <FileText size={14} className="text-purple-500" />
+                <FileText size={14} className="text-neutral-700 dark:text-neutral-300" />
                 <span className="text-[11px] font-bold">Posts Count</span>
               </div>
               <input
@@ -519,7 +538,7 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
                 required
                 value={postsInput}
                 onChange={e => setPostsInput(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-black text-neutral-900 dark:text-white focus:outline-none focus:border-purple-500"
+                className="w-full px-3 py-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm font-black text-neutral-900 dark:text-white focus:outline-none focus:border-neutral-900 dark:focus:border-white"
               />
             </div>
           </div>
@@ -596,6 +615,109 @@ export const AdminMetricsBoosterScreen: React.FC<AdminMetricsBoosterScreenProps>
           ))}
         </div>
       </div>
+
+      {/* 7. Per-Post Engagement Booster (Likes, Reposts, Shares, Saves) */}
+      {selectedUser && (() => {
+        const userPosts = posts.filter(
+          (p) => p.authorId === selectedUser.uid || p.userId === selectedUser.uid
+        );
+        return (
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between border-b border-neutral-200/70 dark:border-neutral-800 pb-2">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-500">
+                  <Zap size={16} />
+                </div>
+                <div>
+                  <span className="text-xs font-extrabold block">
+                    পোস্ট ও রিলস এনগেজমেন্ট বুস্ট (Likes, Reposts, Shares, Saves)
+                  </span>
+                  <span className="text-[10px] text-neutral-400">
+                    @{selectedUser.username} এর যেকোনো পোস্টে ক্লিক করে লাইক, রিপোস্ট, শেয়ার ও সেভ বাড়ান
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-500">
+                {userPosts.length} Posts
+              </span>
+            </div>
+
+            {userPosts.length === 0 ? (
+              <p className="text-[11px] text-neutral-400 text-center py-4">
+                এই ইউজারের এখনো কোনো পোস্ট বা রিলস নেই
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {userPosts.map((post) => (
+                  <button
+                    key={post.id}
+                    type="button"
+                    onClick={() => setSelectedPostForBoost(post)}
+                    className="p-2.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/70 border border-neutral-200 dark:border-neutral-700 hover:border-amber-500/60 text-left flex items-center space-x-3 active:scale-98 transition-all cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-xl overflow-hidden bg-black shrink-0 border border-neutral-700">
+                      {post.coverImageUrl || post.imageUrl ? (
+                        <img
+                          src={post.coverImageUrl || post.imageUrl}
+                          alt={post.caption || 'Post'}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-neutral-500">
+                          <FileText size={16} />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-bold block truncate">
+                        {post.title || post.caption || 'No Caption'}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold mt-1">
+                        <span className="flex items-center space-x-0.5 text-rose-500">
+                          <Heart size={10} />
+                          <span>{formatPostLikes(post.likesCount || 0)}</span>
+                        </span>
+                        <span className="flex items-center space-x-0.5 text-emerald-500">
+                          <Repeat2 size={10} />
+                          <span>{formatPostLikes(post.repostsCount || 0)}</span>
+                        </span>
+                        <span className="flex items-center space-x-0.5 text-sky-500">
+                          <Send size={9} />
+                          <span>{formatPostLikes(post.sharesCount || 0)}</span>
+                        </span>
+                        <span className="flex items-center space-x-0.5 text-amber-500">
+                          <Bookmark size={10} />
+                          <span>{formatPostLikes(post.savesCount || 0)}</span>
+                        </span>
+                        <span className="flex items-center space-x-0.5 text-neutral-400">
+                          <Eye size={10} />
+                          <span>{formatPostLikes(getLogicalPostViews(post))}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      <AdminPostBoostModal
+        post={selectedPostForBoost}
+        onClose={() => setSelectedPostForBoost(null)}
+        onSuccess={(result) => {
+          setSuccessToast(
+            `✓ লাইক (${formatPostLikes(result.likesCount)}), রিপোস্ট (${formatPostLikes(result.repostsCount)}), শেয়ার (${formatPostLikes(result.sharesCount)}) ও সেভ (${formatPostLikes(result.savesCount)}) লাইভ আপডেট হয়েছে!`
+          );
+          setTimeout(() => setSuccessToast(null), 4000);
+        }}
+        onError={(msg) => {
+          setErrorToast(msg);
+          setTimeout(() => setErrorToast(null), 4000);
+        }}
+      />
 
     </div>
   );

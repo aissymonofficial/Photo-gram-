@@ -12,9 +12,11 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useCall } from '../../context/CallContext';
+import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
 
 export const ActiveCallModal: React.FC = () => {
+  const { currentUser } = useAuth();
   const {
     activeCall,
     callDuration,
@@ -22,6 +24,8 @@ export const ActiveCallModal: React.FC = () => {
     isVideoOff,
     localStream,
     remoteStream,
+    callError,
+    clearCallError,
     endCall,
     toggleMute,
     toggleVideo,
@@ -30,6 +34,7 @@ export const ActiveCallModal: React.FC = () => {
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (localVideoRef.current && localStream) {
@@ -41,12 +46,20 @@ export const ActiveCallModal: React.FC = () => {
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
     }
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+      remoteAudioRef.current.play().catch(() => {});
+    }
   }, [remoteStream]);
 
   if (!activeCall) return null;
 
   const isVideo = activeCall.type === 'video';
   const isConnected = activeCall.status === 'connected';
+  const isCaller = currentUser?.uid === activeCall.callerId;
+  const peerName = isCaller ? activeCall.receiverName : activeCall.callerName;
+  const peerPhoto = isCaller ? activeCall.receiverPhoto : activeCall.callerPhoto;
+  const hasRemoteVideo = Boolean(remoteStream && remoteStream.getVideoTracks().length > 0);
 
   // Format call duration MM:SS
   const formatDuration = (seconds: number) => {
@@ -57,13 +70,14 @@ export const ActiveCallModal: React.FC = () => {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 bg-black flex items-center justify-center select-none overflow-hidden max-w-[430px] mx-auto">
+      <div className="fixed inset-0 z-50 bg-black flex items-center justify-center select-none overflow-hidden max-w-2xl mx-auto">
+        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
         <div className="w-full h-[100dvh] relative flex flex-col justify-between p-6 text-white overflow-hidden">
           
           {/* Video Background Layer if Video Call */}
           {isVideo && (
             <div className="absolute inset-0 z-0 bg-neutral-950">
-              {remoteStream && !isVideoOff ? (
+              {hasRemoteVideo ? (
                 <video
                   ref={remoteVideoRef}
                   autoPlay
@@ -73,10 +87,10 @@ export const ActiveCallModal: React.FC = () => {
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center space-y-4 bg-gradient-to-b from-neutral-900 via-neutral-950 to-black">
                   <Avatar
-                    src={activeCall.receiverPhoto}
-                    alt={activeCall.receiverName}
+                    src={peerPhoto}
+                    alt={peerName}
                     size="2xl"
-                    hasGoldCrown={activeCall.callerHasGoldCrown}
+                    hasGoldCrown={!isCaller && activeCall.callerHasGoldCrown}
                   />
                   <span className="text-sm font-semibold text-neutral-300">
                     {isConnected ? 'Camera Feed Active' : 'Connecting video stream...'}
@@ -110,7 +124,7 @@ export const ActiveCallModal: React.FC = () => {
             </div>
 
             <h2 className="text-xl font-bold tracking-tight pt-2 drop-shadow-md">
-              {activeCall.receiverName}
+              {peerName}
             </h2>
 
             <p className="text-xs font-semibold text-white/80 drop-shadow-sm">
@@ -129,10 +143,10 @@ export const ActiveCallModal: React.FC = () => {
                   <div className="absolute -inset-4 rounded-full bg-amber-400/20 animate-ping -z-10" />
                 )}
                 <Avatar
-                  src={activeCall.receiverPhoto}
-                  alt={activeCall.receiverName}
+                  src={peerPhoto}
+                  alt={peerName}
                   size="2xl"
-                  hasGoldCrown={activeCall.callerHasGoldCrown}
+                  hasGoldCrown={!isCaller && activeCall.callerHasGoldCrown}
                 />
               </div>
 
@@ -154,7 +168,15 @@ export const ActiveCallModal: React.FC = () => {
           )}
 
           {/* Bottom Floating Control Buttons */}
-          <div className="relative z-20 flex flex-col items-center space-y-6 pb-6">
+          <div className="relative z-20 flex flex-col items-center space-y-4 pb-6">
+            {callError && (
+              <div
+                onClick={clearCallError}
+                className="px-4 py-2 rounded-2xl bg-rose-600/90 text-white text-xs font-semibold text-center max-w-xs shadow-lg cursor-pointer"
+              >
+                {callError}
+              </div>
+            )}
             <div className="flex items-center justify-center space-x-5">
               {/* Mute Toggle */}
               <button

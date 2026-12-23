@@ -1,36 +1,43 @@
-import React, { useState, useEffect } from 'react';
-import { Heart, MessageCircle, Sparkles, Lock, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Heart, MessageCircle, Sparkles, Lock, ArrowLeft, SlidersHorizontal, ShoppingBag, TrendingUp } from 'lucide-react';
 import { NotificationItem, Post } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
-import { collection, query, where, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, query, where, limit, onSnapshot, writeBatch } from 'firebase/firestore';
 import { ActivitySettingsModal } from './ActivitySettingsModal';
+import { parseFirestoreDate } from '../../utils/firestoreUtils';
 
 interface ActivityScreenProps {
   onViewProfile: (userId: string) => void;
   onOpenPost: (post: Post) => void;
+  onOpenBoostOrders?: () => void;
   onBack?: () => void;
   onOpenActivitySettings?: () => void;
+  posts?: Post[];
 }
 
 export const ActivityScreen: React.FC<ActivityScreenProps> = ({
   onViewProfile,
   onOpenPost,
+  onOpenBoostOrders,
   onBack,
+  posts = [],
 }) => {
-  const { currentUser, followingIds, toggleFollow, isMandatoryAdminFollow, allAccounts } = useAuth();
+  const { currentUser, firebaseUser, followingIds, toggleFollow, isMandatoryAdminFollow, allAccounts } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<'all' | 'follows' | 'likes' | 'comments'>('all');
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const markedReadIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid || !firebaseUser?.uid || firebaseUser.isAnonymous) return;
 
     try {
       const q = query(
         collection(db, 'notifications'),
-        where('recipientId', '==', currentUser.uid)
+        where('recipientId', '==', currentUser.uid),
+        limit(80)
       );
 
       const unsub = onSnapshot(q, (snapshot) => {
@@ -40,22 +47,31 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
           notifMap.set(docSnap.id, {
             ...d,
             id: docSnap.id,
-            createdAt: d.createdAt?.toDate ? d.createdAt.toDate() : new Date(d.createdAt || Date.now()),
+            createdAt: parseFirestoreDate(d.createdAt),
           } as NotificationItem);
         });
 
         const liveNotifs = Array.from(notifMap.values());
         // Sort by timestamp desc
-        liveNotifs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        liveNotifs.sort((a, b) => parseFirestoreDate(b.createdAt).getTime() - parseFirestoreDate(a.createdAt).getTime());
         setNotifications(liveNotifs);
 
-        // Automatically mark unread notifications as read when viewed
-        snapshot.docs.forEach((d) => {
+        // Batch-mark unread notifications once per session to avoid write bursts inside onSnapshot
+        const unreadDocs = snapshot.docs.filter((d) => {
+          if (markedReadIdsRef.current.has(d.id)) return false;
           const data = d.data();
-          if (!data.read || !data.isRead) {
-            updateDoc(d.ref, { read: true, isRead: true }).catch(() => {});
-          }
+          return !data.read || !data.isRead;
         });
+        if (unreadDocs.length > 0) {
+          const batch = writeBatch(db);
+          unreadDocs.slice(0, 40).forEach((d) => {
+            markedReadIdsRef.current.add(d.id);
+            batch.update(d.ref, { read: true, isRead: true });
+          });
+          batch.commit().catch(() => {
+            unreadDocs.slice(0, 40).forEach((d) => markedReadIdsRef.current.delete(d.id));
+          });
+        }
       }, (err) => {
         console.warn('Real-time notifications sync warning:', err);
       });
@@ -64,18 +80,18 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
     } catch (e) {
       console.warn(e);
     }
-  }, [currentUser?.uid]);
+  }, [currentUser?.uid, firebaseUser?.uid]);
 
   const filtered = notifications.filter(n => {
     if (filter === 'follows') return n.type === 'follow';
     if (filter === 'likes') return n.type === 'like';
-    if (filter === 'comments') return n.type === 'comment';
+    if (filter === 'comments') return n.type === 'comment' || n.type === 'reply';
     return true;
   });
 
   const formatTimeAgo = (dateInput: any) => {
     if (!dateInput) return 'Just now';
-    const date = dateInput.toDate ? dateInput.toDate() : new Date(dateInput);
+    const date = parseFirestoreDate(dateInput);
     const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
     if (seconds < 60) return 'Just now';
     const minutes = Math.floor(seconds / 60);
@@ -95,15 +111,15 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
             <button
               type="button"
               onClick={onBack}
-              className="p-1 -ml-1 rounded-full text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center -ml-1.5 rounded-full text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
               aria-label="Back to Home"
             >
-              <ArrowLeft size={19} />
+              <ArrowLeft size={20} />
             </button>
           )}
           <h1 className="font-bold text-sm tracking-tight">Activity</h1>
         </div>
-        <div className="flex items-center space-x-1.5 text-xs">
+        <div className="flex items-center space-x-1 text-xs">
           {(['all', 'follows', 'likes', 'comments'] as const).map(tab => (
             <button
               key={tab}
@@ -117,11 +133,20 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
               {tab}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            className="p-1.5 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+            aria-label="Notification settings"
+            title="Notification settings"
+          >
+            <SlidersHorizontal size={15} />
+          </button>
         </div>
       </div>
 
       {/* 2. Notifications List */}
-      <div className="p-3 divide-y divide-neutral-100 dark:divide-neutral-900/60 pb-16">
+      <div className="p-3 divide-y divide-neutral-100 dark:divide-neutral-900/60 pb-16 max-w-2xl mx-auto w-full">
         <div className="py-2 flex items-center justify-between">
           <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider">
             Recent
@@ -155,7 +180,13 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
               >
                 {/* Left: Avatar & Text */}
                 <div
-                  onClick={() => onViewProfile(notif.senderId)}
+                  onClick={() => {
+                    if (notif.type === 'boost_order' && onOpenBoostOrders) {
+                      onOpenBoostOrders();
+                    } else {
+                      onViewProfile(notif.senderId);
+                    }
+                  }}
                   className="flex items-center space-x-3 cursor-pointer min-w-0 flex-1 mr-2"
                 >
                   <div className="relative">
@@ -167,20 +198,22 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                     />
                     {/* Badge Type mini overlay */}
                     <span
-                      className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-white border-2 border-white dark:border-black ${
+                      className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center border-2 border-white dark:border-black ${
                         notif.type === 'like'
-                          ? 'bg-rose-500'
-                          : notif.type === 'comment'
-                          ? 'bg-sky-500'
-                          : notif.type === 'admin_announcement'
-                          ? 'bg-amber-500'
-                          : 'bg-indigo-500'
+                          ? 'bg-rose-500 text-white'
+                          : notif.type === 'admin_announcement' || notif.type === 'boost_order'
+                          ? 'bg-amber-500 text-black'
+                          : 'bg-neutral-950 dark:bg-white text-white dark:text-black'
                       }`}
                     >
                       {notif.type === 'like' ? (
                         <Heart size={8} className="fill-white" />
-                      ) : notif.type === 'comment' ? (
+                      ) : notif.type === 'comment' || notif.type === 'reply' ? (
                         <MessageCircle size={8} className="fill-white" />
+                      ) : notif.type === 'shop_order' ? (
+                        <ShoppingBag size={8} />
+                      ) : notif.type === 'boost_order' ? (
+                        <TrendingUp size={8} />
                       ) : (
                         <Sparkles size={8} />
                       )}
@@ -193,9 +226,11 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                         {senderUsername}
                       </span>
                       {notif.type === 'like'
-                        ? 'liked your photo.'
+                        ? (notif.commentText || 'liked your photo.')
                         : notif.type === 'comment'
-                        ? `commented: "${notif.commentText}"`
+                        ? `commented: "${notif.commentText || ''}"`
+                        : notif.type === 'reply'
+                        ? `replied: "${notif.commentText || ''}"`
                         : notif.type === 'follow'
                         ? 'started following you.'
                         : notif.commentText || 'sent an update.'}
@@ -207,13 +242,13 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                 </div>
 
                 {/* Right Action: Follow Button or Post Preview Thumbnail */}
-                {notif.type === 'follow' ? (
+                {notif.type === 'follow' && notif.senderId !== currentUser?.uid ? (
                   <button
                     onClick={() => toggleFollow(notif.senderId).catch(err => console.warn('Follow error:', err))}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all flex items-center space-x-1 ${
                       isFollowing
                         ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                        : 'bg-sky-500 hover:bg-sky-600 text-white shadow-xs'
+                        : 'bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black shadow-xs'
                     }`}
                   >
                     {isFollowing ? (
@@ -229,17 +264,10 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                   <div
                     onClick={() => {
                       if (notif.postId) {
-                        onOpenPost({
-                          id: notif.postId,
-                          authorId: currentUser?.uid || '',
-                          authorUsername: currentUser?.username || '',
-                          authorPhotoURL: currentUser?.photoURL,
-                          imageUrl: notif.postImageUrl || '',
-                          likesCount: 1,
-                          commentsCount: 0,
-                          sharesCount: 0,
-                          createdAt: new Date(),
-                        });
+                        const matchedPost = posts.find(p => p.id === notif.postId);
+                        if (matchedPost) {
+                          onOpenPost(matchedPost);
+                        }
                       }
                     }}
                     className="w-10 h-10 rounded-lg overflow-hidden shrink-0 cursor-pointer border border-neutral-200 dark:border-neutral-800 group"

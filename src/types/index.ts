@@ -22,6 +22,35 @@ export type MediaCategory =
   | 'shop_media'
   | 'other_uploads';
 
+export interface MediaTextOverlay {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+  color: string;
+  style: 'pill' | 'solid' | 'classic';
+  scale?: number;
+  startSec?: number;
+  endSec?: number;
+}
+
+export interface MediaStickerOverlay {
+  id: string;
+  content: string;
+  label?: string;
+  kind?: 'emoji' | 'badge' | 'vector';
+  x: number;
+  y: number;
+  scale?: number;
+}
+
+export interface MediaDrawStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: { x: number; y: number }[];
+}
+
 export interface TelegramMediaItem {
   uniqueMediaId: string;
   url: string;
@@ -38,9 +67,17 @@ export interface TelegramMediaItem {
   coverTelegramFileId?: string;
   coverTelegramMessageId?: number;
   filter?: string;
-  aspectRatio?: '1:1' | '4:5' | '16:9';
+  enhance?: boolean;
+  aspectRatio?: '1:1' | '4:5' | '16:9' | '9:16';
   trimStart?: number;
   trimEnd?: number;
+  videoFit?: 'contain' | 'cover';
+  videoSpeed?: number;
+  videoRotation?: number;
+  videoFlipX?: boolean;
+  textOverlays?: MediaTextOverlay[];
+  stickerOverlays?: MediaStickerOverlay[];
+  drawStrokes?: MediaDrawStroke[];
 }
 
 export interface UserProfile {
@@ -78,14 +115,52 @@ export interface UserProfile {
   updatedAt?: any;
   blockedUsers?: string[];
   restrictedUsers?: string[];
+  mutedUsers?: string[];
   hiddenWords?: string[];
+  favoriteUserIds?: string[];
+  closeFriendIds?: string[];
   preferences?: {
     darkMode?: boolean;
+    notificationsEnabled?: boolean;
     pauseAllNotifications?: boolean;
     likeNotifications?: boolean;
     commentNotifications?: boolean;
     messageNotifications?: boolean;
+    saveStoriesToArchive?: boolean;
     sensitiveContent?: 'standard' | 'less' | 'more';
+    language?: 'en' | 'bn';
+    reducedMotion?: boolean;
+    autoCaptions?: boolean;
+    highContrast?: boolean;
+    twoFactor?: {
+      authAppEnabled: boolean;
+      smsEnabled: boolean;
+      whatsappEnabled: boolean;
+      updatedAt?: string;
+    };
+    privacy?: {
+      hideOffensiveComments?: boolean;
+      advancedCommentFiltering?: boolean;
+      hideMessageRequests?: boolean;
+      limitsEnabled?: boolean;
+      allowCommentsFrom?: 'everyone' | 'following' | 'followers';
+      allowMentionsFrom?: 'everyone' | 'following' | 'no_one';
+      allowPostsTaggingFrom?: 'everyone' | 'following' | 'no_one';
+      showActivityStatus?: boolean;
+      allowStorySharing?: boolean;
+      saveStoryToArchive?: boolean;
+      saveLiveToArchive?: boolean;
+      allowGuides?: boolean;
+      messageControls?: 'requests' | 'inbox' | 'dont_receive';
+      profileViewHistory?: boolean;
+    };
+    dataStorage?: {
+      dataSaver?: boolean;
+      highQualityUploads?: boolean;
+      autoDownloadPhotos?: boolean;
+      autoDownloadVideos?: boolean;
+      autoDownloadReels?: boolean;
+    };
   };
 }
 
@@ -104,6 +179,8 @@ export interface Post {
   audioTitle?: string;
   audioMediaMeta?: TelegramMediaItem;
   muteOriginalAudio?: boolean;
+  originalAudioVolume?: number;
+  addedAudioVolume?: number;
   coverImageUrl?: string;
   coverTelegramFileId?: string;
   coverTelegramMessageId?: number;
@@ -113,6 +190,10 @@ export interface Post {
   telegramChatId?: string;
   uniqueMediaId?: string;
   isReel?: boolean;
+  remixedFrom?: {
+    postId: string;
+    authorUsername: string;
+  };
   duration?: number;
   trimStart?: number;
   trimEnd?: number;
@@ -120,14 +201,37 @@ export interface Post {
   title?: string;
   caption: string;
   filter?: string;
-  aspectRatio?: '1:1' | '4:5' | '16:9';
+  enhance?: boolean;
+  overlayText?: string;
+  textOverlays?: MediaTextOverlay[];
+  stickerOverlays?: MediaStickerOverlay[];
+  drawStrokes?: MediaDrawStroke[];
+  videoFit?: 'contain' | 'cover';
+  videoSpeed?: number;
+  videoRotation?: number;
+  videoFlipX?: boolean;
+  aspectRatio?: '1:1' | '4:5' | '16:9' | '9:16';
   location?: string;
+  externalLink?: string;
+  externalLinkTitle?: string;
+  contentDisclosure?: {
+    isPromotional?: boolean;
+    isAiGenerated?: boolean;
+  };
   taggedUsers?: string[];
   hashtags?: string[];
   likesCount: number;
   commentsCount: number;
   sharesCount: number;
+  viewsCount?: number;
+  repostsCount?: number;
+  savesCount?: number;
   audience?: 'public' | 'followers' | 'close_friends' | 'private';
+  privacyStatus?: 'public' | 'private';
+  deletionStatus?: 'active' | 'deleted';
+  deletedAt?: any;
+  deletionOwnerId?: string;
+  storageRetentionStatus?: 'retained' | 'active';
   hideLikesCount?: boolean;
   hideComments?: boolean;
   allowSharing?: boolean;
@@ -146,9 +250,34 @@ export interface PostLike {
   createdAt: any;
 }
 
+export interface CommentMediaItem {
+  id: string;
+  url: string;
+  type: 'image' | 'live_photo';
+  motionVideoUrl?: string;
+  telegramFileId?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface CommentPollOption {
+  id: string;
+  text: string;
+  votesCount: number;
+}
+
+export interface CommentPoll {
+  question: string;
+  options: CommentPollOption[];
+  durationHours: number;
+  expiresAt?: any;
+  totalVotes: number;
+}
+
 export interface Comment {
   id: string;
   postId: string;
+  parentCommentId?: string;
   authorId: string;
   authorUsername: string;
   authorDisplayName: string;
@@ -156,9 +285,27 @@ export interface Comment {
   authorIsVerified: boolean;
   authorHasGoldCrown: boolean;
   text: string;
+  commentType?: 'text' | 'voice' | 'poll' | 'photo' | 'sticker' | 'gif';
+  voiceUrl?: string;
+  voiceDuration?: number;
+  voiceWaveform?: number[];
+  voiceTranscript?: string;
+  voiceMediaMeta?: TelegramMediaItem;
+  mediaItems?: CommentMediaItem[];
+  poll?: CommentPoll;
+  stickerId?: string;
+  stickerLabel?: string;
+  gifId?: string;
+  gifUrl?: string;
+  gifTitle?: string;
+  gifBgGradient?: string;
+  gifEmoji?: string;
+  isEdited?: boolean;
+  isPinned?: boolean;
   likesCount: number;
   repliesCount: number;
   createdAt: any;
+  updatedAt?: any;
 }
 
 export interface CommentReply {
@@ -188,7 +335,24 @@ export interface Story {
   mediaType?: 'image' | 'video';
   videoUrl?: string;
   coverImageUrl?: string;
+  audioUrl?: string;
+  audioTitle?: string;
+  audioMediaMeta?: TelegramMediaItem;
   textOverlay?: string;
+  overlayStyle?: 'pill' | 'classic' | 'solid';
+  textOverlays?: MediaTextOverlay[];
+  stickerOverlays?: MediaStickerOverlay[];
+  drawStrokes?: MediaDrawStroke[];
+  videoFit?: 'contain' | 'cover';
+  filter?: string;
+  enhance?: boolean;
+  videoSpeed?: number;
+  videoRotation?: number;
+  videoFlipX?: boolean;
+  audience?: 'public' | 'close_friends';
+  trimStart?: number;
+  trimEnd?: number;
+  muteOriginalAudio?: boolean;
   telegramFileId?: string;
   telegramMessageId?: number;
   telegramChatId?: string;
@@ -259,7 +423,18 @@ export interface ChatMessage {
   audioUrl?: string;
   audioMediaMeta?: TelegramMediaItem;
   audioDuration?: number;
-  messageType: 'text' | 'image' | 'video' | 'voice' | 'call_log';
+  messageType: 'text' | 'image' | 'video' | 'voice' | 'call_log' | 'sticker' | 'gif';
+  stickerId?: string;
+  stickerLabel?: string;
+  gifId?: string;
+  gifUrl?: string;
+  gifTitle?: string;
+  replyTo?: {
+    id: string;
+    senderUsername: string;
+    text: string;
+    messageType: string;
+  };
   callInfo?: {
     type: 'audio' | 'video';
     durationSeconds?: number;
@@ -267,7 +442,8 @@ export interface ChatMessage {
   };
   liked?: boolean;
   reaction?: string;
-  status?: 'sent' | 'delivered' | 'seen';
+  reactions?: Record<string, string[]>;
+  status?: 'sending' | 'sent' | 'delivered' | 'seen' | 'failed';
   deliveredTo?: string[];
   readBy?: string[];
   createdAt: any;
@@ -292,7 +468,7 @@ export interface NotificationItem {
   senderPhotoURL: string;
   senderIsVerified: boolean;
   senderHasGoldCrown: boolean;
-  type: 'like' | 'comment' | 'reply' | 'follow' | 'mention' | 'verification_approved' | 'admin_announcement';
+  type: 'like' | 'comment' | 'reply' | 'follow' | 'mention' | 'verification_approved' | 'admin_announcement' | 'shop_order' | 'boost_order';
   postId?: string;
   postImageUrl?: string;
   commentText?: string;
@@ -376,7 +552,7 @@ export interface AuditLog {
   adminRole: AdminRole;
   action: string;
   targetId?: string;
-  targetType?: 'user' | 'post' | 'comment' | 'story' | 'settings' | 'auto_follow' | 'announcement' | 'count_adjustment' | 'verification';
+  targetType?: 'user' | 'post' | 'comment' | 'story' | 'settings' | 'auto_follow' | 'announcement' | 'count_adjustment' | 'verification' | 'boost_order' | 'boost_settings';
   targetName?: string;
   reason?: string;
   previousState?: any;
@@ -490,3 +666,185 @@ export interface GoldCrownPurchaseRequest {
   reviewedAt?: any;
   reviewedBy?: string;
 }
+
+export interface ShopOrder {
+  id: string;
+  buyerUid: string;
+  buyerUsername: string;
+  buyerName: string;
+  buyerPhone: string;
+  shippingAddress: string;
+  paymentMethod: 'bkash' | 'nagad';
+  senderNumber: string;
+  trxId: string;
+  totalAmount: number;
+  currency: 'BDT' | 'USD';
+  items: Array<{
+    productId: string;
+    title: string;
+    price: number;
+    currency: 'BDT' | 'USD';
+    seller: string;
+    sellerUid?: string;
+    imageUrl?: string;
+  }>;
+  sellerUid: string;
+  sellerIds: string[];
+  status: 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
+  createdAt: any;
+}
+
+export interface ProfileVisitor {
+  visitorId: string;
+  username: string;
+  displayName: string;
+  photoURL?: string;
+  isVerified?: boolean;
+  hasGoldCrown?: boolean;
+  visitedAt: any;
+}
+
+// ============================================================================
+// Boost Marketplace Types
+// ============================================================================
+export type BoostServiceType = 'likes' | 'comments' | 'followers' | 'saves' | 'reposts';
+
+export type BoostPaymentMethodKey = 'bkash' | 'nagad' | 'rocket';
+
+export type BoostPaymentVerificationStatus =
+  | 'Payment Verification Pending'
+  | 'Payment Verified — Awaiting Fulfillment'
+  | 'Payment Rejected'
+  | 'Additional Info Requested'
+  | 'Payment Refunded';
+
+export type BoostFulfillmentStatus =
+  | 'Pending'
+  | 'In Progress'
+  | 'Paused'
+  | 'Partially Completed'
+  | 'Completed'
+  | 'Cancelled';
+
+export interface BoostPaymentGatewayConfig {
+  number: string;
+  accountType: 'Personal' | 'Agent' | 'Merchant';
+  instructions: string;
+  enabled: boolean;
+  visible: boolean;
+}
+
+export interface BoostPaymentSettings {
+  methods: Record<BoostPaymentMethodKey, BoostPaymentGatewayConfig>;
+  generalInstructions: string;
+  updatedAt?: any;
+  updatedBy?: string;
+}
+
+export interface BoostServicePackage {
+  id: string;
+  label?: string;
+  description?: string;
+  quantity: number;
+  referencePrice: number; // Verified TikTok reference price for this package
+  fixedPrice?: number; // Optional override price; otherwise referencePrice × discountMultiplier
+  enabled: boolean;
+}
+
+export interface BoostServicePricingConfig {
+  key: BoostServiceType;
+  label: string;
+  enabled: boolean;
+  referencePricePerUnit: number; // Verified TikTok reference price per 1 unit
+  customEnabled: boolean;
+  customMin: number;
+  customMax: number;
+  packages: BoostServicePackage[];
+}
+
+export interface BoostPricingSettings {
+  currency: 'BDT' | 'USD';
+  discountMultiplier: number; // e.g., 0.50 = 50% of verified reference price
+  allowMultipleServicesPerOrder: boolean;
+  allowPromotionOnOtherUsersPosts: boolean;
+  services: Record<BoostServiceType, BoostServicePricingConfig>;
+  updatedAt?: any;
+  updatedBy?: string;
+}
+
+export interface BoostOrderServiceItem {
+  serviceType: BoostServiceType;
+  label: string;
+  packageId?: string | null;
+  packageLabel?: string;
+  isCustom: boolean;
+  requestedQuantity: number;
+  deliveredQuantity: number;
+  remainingQuantity: number;
+  unitReferencePrice: number;
+  unitPrice: number;
+  referenceTotal: number;
+  subtotal: number;
+  fulfillmentStatus: BoostFulfillmentStatus;
+  adminNote?: string;
+  updatedAt?: any;
+}
+
+export interface BoostOrderHistoryEntry {
+  timestamp: string;
+  actorId: string;
+  actorUsername: string;
+  actorRole: 'customer' | 'admin';
+  action: string;
+  note?: string;
+}
+
+export interface BoostOrder {
+  id: string;
+  orderNumber: string;
+  customerId: string;
+  customerUsername: string;
+  customerDisplayName: string;
+  customerEmail?: string;
+  customerPhotoURL?: string;
+  targetPostId: string;
+  targetPostOwnerId: string;
+  targetPostOwnerUsername: string;
+  targetPostMediaType: 'image' | 'video' | 'carousel';
+  targetPostIsReel?: boolean;
+  targetPostThumbnailUrl?: string;
+  targetPostCaption?: string;
+  services: BoostOrderServiceItem[];
+  serviceTypes: BoostServiceType[];
+  currency: 'BDT' | 'USD';
+  discountMultiplierSnapshot: number;
+  referenceTotalAmount: number;
+  totalAmount: number;
+  amountPaidReported: number;
+  paymentMethod: BoostPaymentMethodKey;
+  paymentDestinationNumber: string;
+  paymentAccountType?: string;
+  trxId: string;
+  trxIdUpper: string;
+  screenshotUrl: string;
+  screenshotMediaId?: string;
+  screenshotTelegramMessageId?: number;
+  screenshotFileName?: string;
+  screenshotMimeType?: string;
+  screenshotFileSize?: number;
+  paymentStatus: BoostPaymentVerificationStatus;
+  fulfillmentStatus: BoostFulfillmentStatus;
+  rejectionReason?: string;
+  additionalInfoRequest?: string;
+  customerResponseNote?: string;
+  adminNotes?: string;
+  refundNote?: string;
+  verifiedByAdminId?: string;
+  verifiedByAdminUsername?: string;
+  verifiedAt?: any;
+  history: BoostOrderHistoryEntry[];
+  createdAt: any;
+  updatedAt?: any;
+}
+
+

@@ -23,6 +23,7 @@ import {
   Flame
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { safeLocalStorageSet } from '../../utils/safeStorage';
 import { db } from '../../firebase/config';
 import { collection, query, where, getDocs, writeBatch, doc } from 'firebase/firestore';
 
@@ -45,7 +46,9 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
   const [pauseAll, setPauseAll] = useState(() => {
     return localStorage.getItem('ais_pause_all_notifs') === 'true';
   });
-  const [pauseDuration, setPauseDuration] = useState('1h');
+  const [pauseDuration, setPauseDuration] = useState(() => {
+    return localStorage.getItem('ais_pause_duration') || '1h';
+  });
   
   const [quietMode, setQuietMode] = useState(() => {
     return localStorage.getItem('ais_quiet_mode') === 'true';
@@ -59,63 +62,74 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
     return (localStorage.getItem('ais_notif_comments') as any) || 'everyone';
   });
 
-  const [followsNotif, setFollowsNotif] = useState(true);
-  const [tagsNotif, setTagsNotif] = useState(true);
-  const [liveNotif, setLiveNotif] = useState(true);
-  const [milestonesNotif, setMilestonesNotif] = useState(true);
+  const [followsNotif, setFollowsNotif] = useState(() => localStorage.getItem('ais_notif_follows') !== 'false');
+  const [tagsNotif, setTagsNotif] = useState(() => localStorage.getItem('ais_notif_tags') !== 'false');
+  const [liveNotif, setLiveNotif] = useState(() => localStorage.getItem('ais_notif_live') !== 'false');
+  const [milestonesNotif, setMilestonesNotif] = useState(() => localStorage.getItem('ais_notif_milestones') !== 'false');
 
   // Sound and Haptics
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [soundTone, setSoundTone] = useState('AiS Pulse');
-  const [vibrateEnabled, setVibrateEnabled] = useState(true);
-  const [showThumbnails, setShowThumbnails] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('ais_notif_sound') !== 'false');
+  const [soundTone, setSoundTone] = useState(() => localStorage.getItem('ais_notif_tone') || 'AiS Pulse');
+  const [vibrateEnabled, setVibrateEnabled] = useState(() => localStorage.getItem('ais_notif_vibrate') !== 'false');
+  const [showThumbnails, setShowThumbnails] = useState(() => localStorage.getItem('ais_notif_thumbnails') !== 'false');
 
   // Batch actions
   const [isClearing, setIsClearing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionIsError, setActionIsError] = useState(false);
 
   const handleTogglePause = (val: boolean) => {
     setPauseAll(val);
-    localStorage.setItem('ais_pause_all_notifs', String(val));
+    safeLocalStorageSet('ais_pause_all_notifs', String(val));
     showMessage(val ? `All notifications paused for ${pauseDuration}` : 'Notifications resumed');
   };
 
   const handleToggleQuietMode = (val: boolean) => {
     setQuietMode(val);
-    localStorage.setItem('ais_quiet_mode', String(val));
+    safeLocalStorageSet('ais_quiet_mode', String(val));
     showMessage(val ? 'Quiet Hours enabled (11 PM - 7 AM)' : 'Quiet Hours disabled');
   };
 
-  const showMessage = (msg: string) => {
+  const showMessage = (msg: string, isError = false) => {
+    setActionIsError(isError);
     setActionMessage(msg);
     setTimeout(() => setActionMessage(null), 2500);
   };
 
   // Mark all notifications as read
   const handleMarkAllRead = async () => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid) {
+      showMessage('Please sign in first', true);
+      return;
+    }
     setIsClearing(true);
     try {
       const q = query(collection(db, 'notifications'), where('recipientId', '==', currentUser.uid));
       const snaps = await getDocs(q);
-      const batch = writeBatch(db);
-      snaps.forEach(d => {
-        batch.update(doc(db, 'notifications', d.id), { isRead: true });
-      });
-      await batch.commit();
+      if (!snaps.empty) {
+        const batch = writeBatch(db);
+        snaps.forEach(d => {
+          batch.update(doc(db, 'notifications', d.id), { read: true, isRead: true });
+        });
+        await batch.commit();
+      }
       showMessage('All activity marked as read');
     } catch (e) {
       console.warn(e);
-      showMessage('Activity marked as read');
+      showMessage('Could not mark activity as read. Please try again.', true);
+    } finally {
+      setIsClearing(false);
     }
-    setIsClearing(false);
   };
 
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   // Clear all notifications
   const handleClearAllHistory = async () => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid) {
+      showMessage('Please sign in first', true);
+      return;
+    }
     if (!confirmClearHistory) {
       setConfirmClearHistory(true);
       setTimeout(() => setConfirmClearHistory(false), 4000);
@@ -126,17 +140,20 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
     try {
       const q = query(collection(db, 'notifications'), where('recipientId', '==', currentUser.uid));
       const snaps = await getDocs(q);
-      const batch = writeBatch(db);
-      snaps.forEach(d => {
-        batch.delete(doc(db, 'notifications', d.id));
-      });
-      await batch.commit();
+      if (!snaps.empty) {
+        const batch = writeBatch(db);
+        snaps.forEach(d => {
+          batch.delete(doc(db, 'notifications', d.id));
+        });
+        await batch.commit();
+      }
       showMessage('Activity feed cleared successfully');
     } catch (e) {
       console.warn(e);
-      showMessage('Activity feed cleared');
+      showMessage('Could not clear activity feed. Please try again.', true);
+    } finally {
+      setIsClearing(false);
     }
-    setIsClearing(false);
   };
 
   if (!isOpen) return null;
@@ -189,9 +206,17 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className="mx-3 mt-2 px-3 py-2 bg-neutral-900 dark:bg-white text-white dark:text-black rounded-xl text-xs font-semibold flex items-center space-x-2 shadow-lg"
+                className={`mx-3 mt-2 px-3 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2 shadow-lg ${
+                  actionIsError
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-neutral-900 dark:bg-white text-white dark:text-black'
+                }`}
               >
-                <CheckCheck size={16} className="text-emerald-400 dark:text-emerald-600 shrink-0" />
+                {actionIsError ? (
+                  <ShieldAlert size={16} className="shrink-0" />
+                ) : (
+                  <CheckCheck size={16} className="text-emerald-400 dark:text-emerald-600 shrink-0" />
+                )}
                 <span>{actionMessage}</span>
               </motion.div>
             )}
@@ -202,7 +227,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
             {/* Section 1: Feed Filter Preset */}
             <div className="space-y-2">
               <label className="text-[11px] font-extrabold text-neutral-400 uppercase tracking-wider px-1 flex items-center space-x-1.5">
-                <SlidersHorizontal size={13} className="text-sky-500" />
+                <SlidersHorizontal size={13} className="text-neutral-700 dark:text-neutral-300" />
                 <span>Activity Filter</span>
               </label>
 
@@ -222,13 +247,13 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                         onSetFilter(item.id as any);
                         showMessage(`Filtered feed: ${item.label}`);
                       }}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all ${
+                      className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-white dark:bg-neutral-800 text-sky-500 shadow-xs scale-100 font-extrabold'
+                          ? 'bg-neutral-950 dark:bg-white text-white dark:text-black shadow-xs font-extrabold'
                           : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
                       }`}
                     >
-                      <Icon size={14} className={isSelected ? 'text-sky-500' : ''} />
+                      <Icon size={14} className={isSelected ? 'text-white dark:text-black' : ''} />
                       <span className="truncate">{item.label}</span>
                     </button>
                   );
@@ -298,7 +323,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                     type="checkbox"
                     checked={pauseAll}
                     onChange={e => handleTogglePause(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
 
@@ -309,11 +334,12 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                         key={dur}
                         onClick={() => {
                           setPauseDuration(dur);
+                          safeLocalStorageSet('ais_pause_duration', dur);
                           showMessage(`Paused for ${dur}`);
                         }}
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                           pauseDuration === dur
-                            ? 'bg-amber-500 text-white border-amber-500'
+                            ? 'bg-neutral-950 dark:bg-white text-white dark:text-black border-neutral-950 dark:border-white'
                             : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300'
                         }`}
                       >
@@ -328,7 +354,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 {/* Quiet Hours Toggle */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500">
+                    <div className="p-1.5 rounded-lg bg-neutral-200/70 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200">
                       <Moon size={16} />
                     </div>
                     <div className="flex flex-col">
@@ -341,7 +367,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                     type="checkbox"
                     checked={quietMode}
                     onChange={e => handleToggleQuietMode(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
               </div>
@@ -364,7 +390,7 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                     value={likesNotif}
                     onChange={e => {
                       setLikesNotif(e.target.value as any);
-                      localStorage.setItem('ais_notif_likes', e.target.value);
+                      safeLocalStorageSet('ais_notif_likes', e.target.value);
                     }}
                     className="bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-800 dark:text-neutral-200 rounded-lg px-2 py-1 border border-neutral-200 dark:border-neutral-700 focus:outline-hidden"
                   >
@@ -377,14 +403,14 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 {/* Comments from */}
                 <div className="p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <MessageCircle size={16} className="text-sky-500" />
+                    <MessageCircle size={16} className="text-neutral-700 dark:text-neutral-300" />
                     <span className="text-xs font-semibold">Comments & Replies</span>
                   </div>
                   <select
                     value={commentsNotif}
                     onChange={e => {
                       setCommentsNotif(e.target.value as any);
-                      localStorage.setItem('ais_notif_comments', e.target.value);
+                      safeLocalStorageSet('ais_notif_comments', e.target.value);
                     }}
                     className="bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-800 dark:text-neutral-200 rounded-lg px-2 py-1 border border-neutral-200 dark:border-neutral-700 focus:outline-hidden"
                   >
@@ -397,28 +423,34 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 {/* New Followers */}
                 <div className="p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <UserPlus size={16} className="text-emerald-500" />
+                    <UserPlus size={16} className="text-neutral-700 dark:text-neutral-300" />
                     <span className="text-xs font-semibold">New Followers</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={followsNotif}
-                    onChange={e => setFollowsNotif(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setFollowsNotif(e.target.checked);
+                      safeLocalStorageSet('ais_notif_follows', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
 
                 {/* Tags & Mentions */}
                 <div className="p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <AtSign size={16} className="text-purple-500" />
+                    <AtSign size={16} className="text-neutral-700 dark:text-neutral-300" />
                     <span className="text-xs font-semibold">Tags & Mentions</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={tagsNotif}
-                    onChange={e => setTagsNotif(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setTagsNotif(e.target.checked);
+                      safeLocalStorageSet('ais_notif_tags', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
 
@@ -431,8 +463,11 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                   <input
                     type="checkbox"
                     checked={liveNotif}
-                    onChange={e => setLiveNotif(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setLiveNotif(e.target.checked);
+                      safeLocalStorageSet('ais_notif_live', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
 
@@ -445,8 +480,11 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                   <input
                     type="checkbox"
                     checked={milestonesNotif}
-                    onChange={e => setMilestonesNotif(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setMilestonesNotif(e.target.checked);
+                      safeLocalStorageSet('ais_notif_milestones', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
               </div>
@@ -461,16 +499,27 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
               <div className="bg-neutral-50 dark:bg-neutral-900/60 rounded-2xl border border-neutral-200/80 dark:border-neutral-800 divide-y divide-neutral-200/60 dark:divide-neutral-800/60 overflow-hidden">
                 {/* In-app sounds */}
                 <div className="p-3 flex items-center justify-between">
-                  <div className="flex items-center space-x-2.5">
-                    {soundEnabled ? <Volume2 size={16} className="text-sky-500" /> : <VolumeX size={16} className="text-neutral-400" />}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !soundEnabled;
+                      setSoundEnabled(next);
+                      safeLocalStorageSet('ais_notif_sound', String(next));
+                    }}
+                    className="flex items-center space-x-2.5 text-left cursor-pointer"
+                  >
+                    {soundEnabled ? <Volume2 size={16} className="text-neutral-800 dark:text-neutral-200" /> : <VolumeX size={16} className="text-neutral-400" />}
                     <div className="flex flex-col">
                       <span className="text-xs font-semibold">Alert Tone</span>
-                      <span className="text-[10px] text-neutral-400">{soundTone}</span>
+                      <span className="text-[10px] text-neutral-400">{soundEnabled ? soundTone : 'Muted'}</span>
                     </div>
-                  </div>
+                  </button>
                   <select
                     value={soundTone}
-                    onChange={e => setSoundTone(e.target.value)}
+                    onChange={e => {
+                      setSoundTone(e.target.value);
+                      safeLocalStorageSet('ais_notif_tone', e.target.value);
+                    }}
                     className="bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold text-neutral-800 dark:text-neutral-200 rounded-lg px-2 py-1 border border-neutral-200 dark:border-neutral-700 focus:outline-hidden"
                   >
                     <option value="AiS Pulse">AiS Pulse</option>
@@ -483,28 +532,34 @@ export const ActivitySettingsModal: React.FC<ActivitySettingsModalProps> = ({
                 {/* Vibration */}
                 <div className="p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <Vibrate size={16} className="text-emerald-500" />
+                    <Vibrate size={16} className="text-neutral-700 dark:text-neutral-300" />
                     <span className="text-xs font-semibold">Vibrate on Activity</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={vibrateEnabled}
-                    onChange={e => setVibrateEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setVibrateEnabled(e.target.checked);
+                      safeLocalStorageSet('ais_notif_vibrate', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
 
                 {/* Show thumbnails in alerts */}
                 <div className="p-3 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
-                    <Eye size={16} className="text-indigo-500" />
+                    <Eye size={16} className="text-neutral-700 dark:text-neutral-300" />
                     <span className="text-xs font-semibold">Photo Previews in Alerts</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showThumbnails}
-                    onChange={e => setShowThumbnails(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                    onChange={e => {
+                      setShowThumbnails(e.target.checked);
+                      safeLocalStorageSet('ais_notif_thumbnails', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-neutral-950 dark:accent-white rounded cursor-pointer"
                   />
                 </div>
               </div>

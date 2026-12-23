@@ -1,5 +1,5 @@
 import React from 'react';
-import { UserPlus, X, Check, Users } from 'lucide-react';
+import { UserPlus, ArrowLeft, Check, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
@@ -20,31 +20,22 @@ export const DiscoverPeopleModal: React.FC<DiscoverPeopleModalProps> = ({ isOpen
   const discoverableUsers = allAccounts.filter(u => u.uid !== currentUser?.uid);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 select-none">
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl p-5 shadow-2xl border border-neutral-200 dark:border-neutral-800 space-y-4 max-h-[85vh] flex flex-col"
-      >
-        <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
-          <div className="flex items-center space-x-2">
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-500">
-              <UserPlus size={20} />
-            </div>
-            <div>
-              <h3 className="font-extrabold text-sm text-neutral-900 dark:text-white">
-                Discover People
-              </h3>
-              <span className="text-[10px] text-neutral-400">Community creators</span>
-            </div>
-          </div>
-          <button onClick={onClose} className="p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-white">
-            <X size={18} />
-          </button>
-        </div>
+    <div className="fixed inset-0 z-[60] w-full h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white flex flex-col overflow-hidden select-none">
+      {/* Full-Screen Top Header */}
+      <div className="h-12 px-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center space-x-2.5 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+          aria-label="Back"
+        >
+          <ArrowLeft size={21} />
+        </button>
+        <span className="font-bold text-sm tracking-tight">Discover People</span>
+      </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar space-y-3 py-1">
+      <div className="flex-1 overflow-y-auto no-scrollbar">
+        <div className="w-full max-w-2xl mx-auto p-4 pb-20 space-y-3">
           {discoverableUsers.length > 0 ? (
             discoverableUsers.map(user => {
               const isFollowing = followingIds.includes(user.uid);
@@ -80,7 +71,7 @@ export const DiscoverPeopleModal: React.FC<DiscoverPeopleModalProps> = ({ isOpen
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 ${
                       isFollowing
                         ? 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-white'
-                        : 'bg-sky-500 hover:bg-sky-600 text-white shadow-xs'
+                        : 'bg-neutral-950 dark:bg-white hover:opacity-90 text-white dark:text-black'
                     }`}
                   >
                     {isFollowing ? (
@@ -102,7 +93,7 @@ export const DiscoverPeopleModal: React.FC<DiscoverPeopleModalProps> = ({ isOpen
             </div>
           )}
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

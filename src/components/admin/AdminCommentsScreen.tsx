@@ -23,8 +23,9 @@ export const AdminCommentsScreen: React.FC = () => {
   };
 
   const filteredComments = comments.filter(c =>
-    c.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.authorUsername.toLowerCase().includes(searchQuery.toLowerCase())
+    (c.text || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (c.authorUsername || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (c.poll?.question || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const handleDelete = async (commentId: string) => {
@@ -103,7 +104,15 @@ export const AdminCommentsScreen: React.FC = () => {
             </div>
 
             <p className="text-xs text-neutral-800 dark:text-neutral-200 bg-neutral-50 dark:bg-neutral-800/40 p-2.5 rounded-xl border border-neutral-100 dark:border-neutral-800">
-              "{comment.text}"
+              {comment.text
+                ? `"${comment.text}"`
+                : comment.voiceUrl
+                ? `[Voice Comment · ${comment.voiceDuration || 0}s]`
+                : comment.poll
+                ? `[Poll: ${comment.poll.question}]`
+                : comment.mediaItems?.length
+                ? `[Photo Comment · ${comment.mediaItems.length} items]`
+                : '[Media Comment]'}
             </p>
 
             <div className="flex items-center justify-between text-[10px] text-neutral-400">

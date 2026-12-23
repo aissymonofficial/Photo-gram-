@@ -16,6 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
+import { copyToClipboardSafe } from '../../utils/clipboardUtils';
 
 interface OtherUserOptionsModalProps {
   isOpen: boolean;
@@ -32,26 +33,32 @@ export const OtherUserOptionsModal: React.FC<OtherUserOptionsModalProps> = ({
   onReport,
   onDirectMessage,
 }) => {
-  const { currentUser, blockUser, unblockUser } = useAuth();
+  const {
+    currentUser,
+    blockUser,
+    unblockUser,
+    restrictUser,
+    unrestrictUser,
+    muteUser,
+    unmuteUser,
+  } = useAuth();
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [isMuted, setIsMuted] = useState(false);
-  const [isRestricted, setIsRestricted] = useState(false);
 
-  if (!isOpen || !targetUser) return null;
+  if (!isOpen || !targetUser || targetUser.uid === currentUser?.uid) return null;
 
   const isBlocked = (currentUser?.blockedUsers || []).includes(targetUser.uid);
+  const isMuted = (currentUser?.mutedUsers || []).includes(targetUser.uid);
+  const isRestricted = (currentUser?.restrictedUsers || []).includes(targetUser.uid);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 2000);
   };
 
-  const handleCopyProfileUrl = () => {
+  const handleCopyProfileUrl = async () => {
     const url = `${window.location.origin}/#@${targetUser.username}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(url);
-    }
+    await copyToClipboardSafe(url);
     setCopied(true);
     showToast('Profile link copied to clipboard!');
     setTimeout(() => setCopied(false), 2000);
@@ -87,16 +94,34 @@ export const OtherUserOptionsModal: React.FC<OtherUserOptionsModalProps> = ({
     }
   };
 
-  const handleToggleMute = () => {
-    setIsMuted(!isMuted);
-    showToast(isMuted ? `Unmuted @${targetUser.username}` : `Muted posts & stories from @${targetUser.username}`);
-    setTimeout(onClose, 800);
+  const handleToggleMute = async () => {
+    try {
+      if (isMuted) {
+        await unmuteUser(targetUser.uid);
+        showToast(`Unmuted @${targetUser.username}`);
+      } else {
+        await muteUser(targetUser.uid);
+        showToast(`Muted posts & stories from @${targetUser.username}`);
+      }
+      setTimeout(onClose, 800);
+    } catch {
+      showToast('Action could not be completed');
+    }
   };
 
-  const handleToggleRestrict = () => {
-    setIsRestricted(!isRestricted);
-    showToast(isRestricted ? `Unrestricted @${targetUser.username}` : `Restricted @${targetUser.username}`);
-    setTimeout(onClose, 800);
+  const handleToggleRestrict = async () => {
+    try {
+      if (isRestricted) {
+        await unrestrictUser(targetUser.uid);
+        showToast(`Unrestricted @${targetUser.username}`);
+      } else {
+        await restrictUser(targetUser.uid);
+        showToast(`Restricted @${targetUser.username}`);
+      }
+      setTimeout(onClose, 800);
+    } catch {
+      showToast('Action could not be completed');
+    }
   };
 
   return (
@@ -156,7 +181,7 @@ export const OtherUserOptionsModal: React.FC<OtherUserOptionsModalProps> = ({
               }}
               className="flex flex-col items-center justify-center p-2 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700/50 transition-colors cursor-pointer group"
             >
-              <div className="w-8 h-8 rounded-full bg-sky-500/10 text-sky-500 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <div className="w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-950 dark:text-white flex items-center justify-center group-hover:scale-105 transition-transform">
                 <MessageCircle size={16} />
               </div>
               <span className="text-[10px] font-semibold mt-1 text-neutral-700 dark:text-neutral-300">

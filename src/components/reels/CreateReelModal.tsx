@@ -1,27 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ChevronLeft,
-  Video,
   Camera,
   Upload,
-  Loader2,
-  RotateCcw,
-  Sparkles,
-  Globe,
-  Users,
-  Star,
-  Lock,
-  Music,
-  Mic,
-  Square,
-  Trash2,
-  Volume2,
-  VolumeX,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUploadProgress } from '../../context/UploadProgressContext';
-import { Post } from '../../types';
+import {
+  MediaDrawStroke,
+  MediaStickerOverlay,
+  MediaTextOverlay,
+  Post,
+  Story,
+} from '../../types';
 import { db } from '../../firebase/config';
 import { doc, setDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { sanitizeFirestoreData } from '../../utils/firestoreUtils';
@@ -30,19 +22,27 @@ import {
   deleteTelegramMedia,
   extractVideoMetadata,
   captureVideoFrameAt,
-  formatBytes,
 } from '../../utils/telegramMedia';
 import { CameraCaptureModal, CapturedMediaResult } from '../media/CameraCaptureModal';
-import { VideoEditorPanel } from '../media/VideoEditorPanel';
-import { startAudioRecording, stopAudioRecording, cancelAudioRecording } from '../../utils/audioUtils';
+import { CropAspectRatio } from '../media/ImageEditorModal';
+import { safeLocalStorageSet, compactPostsForCache, compactStoriesForCache } from '../../utils/safeStorage';
+import { FILTER_CLASSES } from '../../utils/filterPresets';
+import { useBackHandler } from '../../utils/backStack';
+import { TikTokPublishDetailsView } from '../create/TikTokPublishDetailsView';
+import { MediaEditPreviewStudio } from '../create/MediaEditPreviewStudio';
 
 interface CreateReelModalProps {
   isOpen: boolean;
   onClose: () => void;
   onReelCreated: (newReel: Post) => void;
+  onStoryCreated?: (newStory: Story) => void;
+  onSwitchToPostPhoto?: (files: File[]) => void;
   initialVideoFile?: File | null;
   initialAudioFile?: File | null;
+  initialAudioUrl?: string;
   initialAudioTitle?: string;
+  initialFilter?: string;
+  initialRemixFrom?: { postId: string; authorUsername: string } | null;
   onConsumeInitialMedia?: () => void;
 }
 
@@ -50,59 +50,123 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
   isOpen,
   onClose,
   onReelCreated,
+  onStoryCreated,
+  onSwitchToPostPhoto,
   initialVideoFile,
   initialAudioFile,
+  initialAudioUrl,
   initialAudioTitle,
+  initialFilter,
+  initialRemixFrom,
   onConsumeInitialMedia,
 }) => {
   const { currentUser } = useAuth();
-  const { startUpload, updateProgress, finishUpload, resetUpload } = useUploadProgress();
+  const { runManagedUploadTask, resetUpload } = useUploadProgress();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const audioInputRef = useRef<HTMLInputElement>(null);
+  const photoPickInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const voiceTimerRef = useRef<any>(null);
+
+  const [step, setStep] = useState<'studio' | 'details'>('studio');
 
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string>('');
   const [duration, setDuration] = useState<number>(15);
-  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({ width: 720, height: 1280 });
+  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
+    width: 720,
+    height: 1280,
+  });
   const [trimStart, setTrimStart] = useState<number>(0);
   const [trimEnd, setTrimEnd] = useState<number>(15);
+  const [trimModified, setTrimModified] = useState<boolean>(false);
+
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string>('');
+
+  const [selectedFilter, setSelectedFilter] = useState<string>('Normal');
+  const [enhance, setEnhance] = useState<boolean>(false);
+  const [aspectRatio, setAspectRatio] = useState<CropAspectRatio>('9:16');
+  const [videoFit, setVideoFit] = useState<'contain' | 'cover'>('contain');
+  const [videoSpeed, setVideoSpeed] = useState<number>(1);
+  const [videoRotation, setVideoRotation] = useState<number>(0);
+  const [videoFlipX, setVideoFlipX] = useState<boolean>(false);
+  const [overlayText, setOverlayText] = useState<string>('');
+  const [textOverlays, setTextOverlays] = useState<MediaTextOverlay[]>([]);
+  const [stickerOverlays, setStickerOverlays] = useState<MediaStickerOverlay[]>([]);
+  const [drawStrokes, setDrawStrokes] = useState<MediaDrawStroke[]>([]);
+  const [preserveOriginalQuality, setPreserveOriginalQuality] = useState<boolean>(false);
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioTitle, setAudioTitle] = useState<string>('');
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string>('');
+  const [reusedAudioUrl, setReusedAudioUrl] = useState<string>('');
   const [muteOriginalAudio, setMuteOriginalAudio] = useState<boolean>(true);
-  const [isRecordingAudio, setIsRecordingAudio] = useState<boolean>(false);
-  const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
+  const [originalAudioVolume, setOriginalAudioVolume] = useState<number>(1);
+  const [addedAudioVolume, setAddedAudioVolume] = useState<number>(1);
+  const [remixedFrom, setRemixedFrom] = useState<{ postId: string; authorUsername: string } | null>(null);
 
   const [title, setTitle] = useState<string>('');
   const [caption, setCaption] = useState<string>('');
+  const [location, setLocation] = useState<string>('');
+  const [externalLink, setExternalLink] = useState<string>('');
+  const [externalLinkTitle, setExternalLinkTitle] = useState<string>('');
+  const [isPromotional, setIsPromotional] = useState<boolean>(false);
+  const [isAiGenerated, setIsAiGenerated] = useState<boolean>(false);
+  const [allowComments, setAllowComments] = useState<boolean>(true);
+  const [hideLikesCount, setHideLikesCount] = useState<boolean>(false);
+  const [allowSharing, setAllowSharing] = useState<boolean>(true);
+  const [taggedPeople, setTaggedPeople] = useState<string>('');
   const [audience, setAudience] = useState<'public' | 'followers' | 'close_friends' | 'private'>('public');
+  const [hasSavedDraft, setHasSavedDraft] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem('social_city_reel_draft_meta'));
+    } catch {
+      return false;
+    }
+  });
   const [cameraOpen, setCameraOpen] = useState<boolean>(false);
 
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [uploadPercent, setUploadPercent] = useState<number>(0);
-  const [uploadStage, setUploadStage] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    if (initialVideoFile || initialAudioFile) {
+    if (initialFilter) {
+      setSelectedFilter(initialFilter);
+    }
+    if (initialRemixFrom) {
+      setRemixedFrom(initialRemixFrom);
+    }
+    if (initialVideoFile || initialAudioFile || initialAudioUrl || initialRemixFrom) {
       if (initialVideoFile) {
         loadVideoFile(initialVideoFile);
       }
       if (initialAudioFile) {
-        if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+        if (audioPreviewUrl && audioPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(audioPreviewUrl);
         setAudioFile(initialAudioFile);
-        setAudioTitle(initialAudioTitle || initialAudioFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
+        setReusedAudioUrl('');
+        setAudioTitle(
+          initialAudioTitle || initialAudioFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound'
+        );
         setAudioPreviewUrl(URL.createObjectURL(initialAudioFile));
+      } else if (initialAudioUrl) {
+        if (audioPreviewUrl && audioPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(audioPreviewUrl);
+        setAudioFile(null);
+        setReusedAudioUrl(initialAudioUrl);
+        setAudioTitle(initialAudioTitle || 'Original Audio');
+        setAudioPreviewUrl(initialAudioUrl);
       }
       onConsumeInitialMedia?.();
     }
-  }, [isOpen, initialVideoFile, initialAudioFile]);
+  }, [isOpen, initialVideoFile, initialAudioFile, initialAudioUrl, initialFilter, initialRemixFrom]);
+
+  useBackHandler(isOpen && !cameraOpen, () => {
+    if (step === 'details') {
+      setStep('studio');
+      return;
+    }
+    handleCloseClean();
+  });
 
   if (!isOpen) return null;
 
@@ -114,6 +178,8 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
     const url = URL.createObjectURL(file);
     setVideoFile(file);
     setVideoPreviewUrl(url);
+    setStep('studio');
+    setTrimModified(false);
 
     const meta = await extractVideoMetadata(file);
     const dur =
@@ -143,7 +209,21 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
     }
   };
 
+  const handlePhotoSwitchPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (picked.length > 0 && onSwitchToPostPhoto) {
+      handleCloseClean();
+      onSwitchToPostPhoto(picked);
+    }
+  };
+
   const handleCameraCapture = async (res: CapturedMediaResult) => {
+    if (res.mediaType === 'image' && onSwitchToPostPhoto) {
+      handleCloseClean();
+      onSwitchToPostPhoto([res.file]);
+      return;
+    }
     await loadVideoFile(res.file);
   };
 
@@ -152,86 +232,96 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
     abortRef.current = null;
     setIsPublishing(false);
     setUploadPercent(0);
-    setUploadStage('');
     resetUpload();
   };
 
-  const clearAudioSelection = () => {
-    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-    setAudioFile(null);
-    setAudioTitle('');
-    setAudioPreviewUrl('');
-  };
-
-  const handleAudioFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-    setAudioFile(f);
-    setAudioTitle(f.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
-    setAudioPreviewUrl(URL.createObjectURL(f));
-    setErrorMsg(null);
-  };
-
-  const handleToggleAudioRecord = async () => {
-    if (isRecordingAudio) {
-      if (voiceTimerRef.current) {
-        clearInterval(voiceTimerRef.current);
-        voiceTimerRef.current = null;
-      }
-      setIsRecordingAudio(false);
-      const recorded = await stopAudioRecording(recordingSeconds);
-      let blob = recorded.blob;
-      if ((!blob || blob.size === 0) && recorded.dataUrl) {
-        try {
-          blob = await (await fetch(recorded.dataUrl)).blob();
-        } catch {}
-      }
-      if (blob && blob.size > 0) {
-        const mime = (recorded.mimeType || blob.type || 'audio/webm').split(';')[0].trim();
-        const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : 'webm';
-        const f = new File([blob], `reel_sound_${Date.now()}.${ext}`, { type: mime });
-        if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
-        setAudioFile(f);
-        setAudioTitle(`${currentUser?.username || 'Creator'} • Voice Audio`);
-        setAudioPreviewUrl(URL.createObjectURL(f));
-      }
-      setRecordingSeconds(0);
-    } else {
-      setRecordingSeconds(0);
-      setIsRecordingAudio(true);
-      await startAudioRecording();
-      voiceTimerRef.current = setInterval(() => {
-        setRecordingSeconds((s) => s + 1);
-      }, 1000);
-    }
-  };
-
   const handleCloseClean = () => {
-    if (voiceTimerRef.current) {
-      clearInterval(voiceTimerRef.current);
-      voiceTimerRef.current = null;
-    }
-    if (isRecordingAudio) {
-      cancelAudioRecording();
-      setIsRecordingAudio(false);
-    }
     if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
     if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
-    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+    if (audioPreviewUrl && audioPreviewUrl.startsWith('blob:')) URL.revokeObjectURL(audioPreviewUrl);
+    setStep('studio');
     setVideoFile(null);
     setVideoPreviewUrl('');
     setCoverFile(null);
     setCoverPreviewUrl('');
     setAudioFile(null);
+    setReusedAudioUrl('');
     setAudioTitle('');
     setAudioPreviewUrl('');
     setMuteOriginalAudio(true);
+    setOriginalAudioVolume(1);
+    setAddedAudioVolume(1);
+    setRemixedFrom(null);
+    setSelectedFilter('Normal');
+    setEnhance(false);
+    setAspectRatio('9:16');
+    setVideoFit('contain');
+    setVideoSpeed(1);
+    setVideoRotation(0);
+    setVideoFlipX(false);
+    setOverlayText('');
+    setTextOverlays([]);
+    setStickerOverlays([]);
+    setDrawStrokes([]);
+    setTrimModified(false);
+    setPreserveOriginalQuality(false);
     setTitle('');
     setCaption('');
+    setLocation('');
+    setExternalLink('');
+    setExternalLinkTitle('');
+    setIsPromotional(false);
+    setIsAiGenerated(false);
+    setAllowComments(true);
+    setHideLikesCount(false);
+    setAllowSharing(true);
+    setTaggedPeople('');
     setErrorMsg(null);
     onClose();
+  };
+
+  const handleSaveReelDraft = () => {
+    try {
+      safeLocalStorageSet(
+        'social_city_reel_draft_meta',
+        JSON.stringify({
+          title,
+          caption,
+          location,
+          externalLink,
+          externalLinkTitle,
+          isPromotional,
+          isAiGenerated,
+          audience,
+          taggedPeople,
+          allowComments,
+          hideLikesCount,
+          allowSharing,
+          savedAt: Date.now(),
+        })
+      );
+      setHasSavedDraft(true);
+    } catch {}
+  };
+
+  const handleLoadReelDraft = () => {
+    try {
+      const raw = localStorage.getItem('social_city_reel_draft_meta');
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (typeof d.title === 'string') setTitle(d.title);
+      if (typeof d.caption === 'string') setCaption(d.caption);
+      if (typeof d.location === 'string') setLocation(d.location);
+      if (typeof d.externalLink === 'string') setExternalLink(d.externalLink);
+      if (typeof d.externalLinkTitle === 'string') setExternalLinkTitle(d.externalLinkTitle);
+      if (typeof d.isPromotional === 'boolean') setIsPromotional(d.isPromotional);
+      if (typeof d.isAiGenerated === 'boolean') setIsAiGenerated(d.isAiGenerated);
+      if (d.audience) setAudience(d.audience);
+      if (typeof d.taggedPeople === 'string') setTaggedPeople(d.taggedPeople);
+      if (typeof d.allowComments === 'boolean') setAllowComments(d.allowComments);
+      if (typeof d.hideLikesCount === 'boolean') setHideLikesCount(d.hideLikesCount);
+      if (typeof d.allowSharing === 'boolean') setAllowSharing(d.allowSharing);
+    } catch {}
   };
 
   const extractHashtags = (text?: string) => {
@@ -240,539 +330,790 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
     return matches ? matches.map((m) => m.slice(1)) : [];
   };
 
-  const handlePublishReel = async () => {
+  const handlePublishToStory = () => {
     if (!videoFile || !currentUser || isPublishing) return;
 
-    setIsPublishing(true);
-    setErrorMsg(null);
-    setUploadPercent(5);
-    setUploadStage('প্রসেসিং...');
-    startUpload('প্রসেসিং...');
+    const vFile = videoFile;
+    const cFile = coverFile;
+    const aFile = audioFile;
+    const reusedAudio = !aFile && reusedAudioUrl ? reusedAudioUrl : undefined;
+    const aTitle = audioTitle.trim() || 'Custom Sound';
+    const muteOrig = muteOriginalAudio;
+    const vidDur = duration;
+    const tStart = trimStart;
+    const tEnd = trimEnd;
+    const hasEditedTrim = trimModified;
+    const storyAuthor = { ...currentUser };
+    const snapFilter = selectedFilter !== 'Normal' ? selectedFilter : undefined;
+    const snapEnhance = enhance;
+    const snapSpeed = videoSpeed;
+    const snapRotation = videoRotation;
+    const snapFlipX = videoFlipX;
+    const snapTexts = [...textOverlays];
+    const snapStickers = [...stickerOverlays];
+    const snapStrokes = [...drawStrokes];
+    const snapVideoFit = videoFit;
+    const storyAudience: 'public' | 'close_friends' =
+      audience === 'close_friends' ? 'close_friends' : 'public';
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    handleCloseClean();
 
-    const uploadedRefs: { telegramMessageId: number; uniqueMediaId: string; telegramChatId?: string }[] = [];
+    runManagedUploadTask({
+      fileName: vFile.name || 'story_video',
+      mediaType: 'video',
+      category: 'stories',
+      task: async ({ signal, onProgress }) => {
+        const uploadedRefs: {
+          telegramMessageId: number;
+          uniqueMediaId: string;
+          telegramChatId?: string;
+        }[] = [];
 
-    try {
-      const safeDuration =
-        Number.isFinite(duration) && duration > 0 ? duration : 15;
-
-      const videoPromise = uploadMediaToTelegram(videoFile, {
-        category: 'reels',
-        username: currentUser.username,
-        caption: title.trim() || caption.trim() || 'Social City Reel',
-        mediaType: 'video',
-        width: dimensions.width,
-        height: dimensions.height,
-        duration: safeDuration,
-        signal: controller.signal,
-        onProgress: (pct) => {
-          const scaled = Math.min(90, Math.max(5, Math.round(pct * 0.9)));
-          setUploadPercent(scaled);
-          setUploadStage('প্রসেসিং...');
-          updateProgress(scaled, 'প্রসেসিং...');
-        },
-      });
-
-      const coverPromise = coverFile
-        ? uploadMediaToTelegram(coverFile, {
-            category: 'reels',
-            username: currentUser.username,
-            caption: 'Reel cover thumbnail',
-            mediaType: 'image',
-            signal: controller.signal,
-          }).catch(() => null)
-        : Promise.resolve(null);
-
-      const audioPromise = audioFile
-        ? uploadMediaToTelegram(audioFile, {
-            category: 'audio_tracks',
-            username: currentUser.username,
-            caption: audioTitle.trim() || caption.trim() || 'Reel Audio Track',
-            mediaType: 'audio',
-            signal: controller.signal,
-          })
-        : Promise.resolve(undefined);
-
-      const [uploadedVideo, uploadedCover, uploadedAudioMeta] = await Promise.all([
-        videoPromise,
-        coverPromise,
-        audioPromise,
-      ]);
-
-      uploadedRefs.push({
-        telegramMessageId: uploadedVideo.telegramMessageId,
-        uniqueMediaId: uploadedVideo.uniqueMediaId,
-        telegramChatId: uploadedVideo.telegramChatId,
-      });
-
-      let coverUrl = uploadedVideo.url;
-      let coverTelegramFileId: string | undefined;
-      let coverTelegramMessageId: number | undefined;
-
-      if (uploadedCover) {
-        uploadedRefs.push({
-          telegramMessageId: uploadedCover.telegramMessageId,
-          uniqueMediaId: uploadedCover.uniqueMediaId,
-          telegramChatId: uploadedCover.telegramChatId,
-        });
-        coverUrl = uploadedCover.url;
-        coverTelegramFileId = uploadedCover.telegramFileId;
-        coverTelegramMessageId = uploadedCover.telegramMessageId;
-      }
-
-      if (uploadedAudioMeta) {
-        uploadedRefs.push({
-          telegramMessageId: uploadedAudioMeta.telegramMessageId,
-          uniqueMediaId: uploadedAudioMeta.uniqueMediaId,
-          telegramChatId: uploadedAudioMeta.telegramChatId,
-        });
-      }
-
-      setUploadPercent(95);
-      setUploadStage('প্রসেসিং...');
-      updateProgress(95, 'প্রসেসিং...');
-
-      const reelId = `reel_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const hashtags = extractHashtags(`${title} ${caption}`);
-
-      let closeFriendIds: string[] = [];
-      if (audience === 'close_friends') {
         try {
-          closeFriendIds = JSON.parse(localStorage.getItem('aissymon_close_friends') || '[]');
-        } catch {}
-      }
+          const safeDuration = Number.isFinite(vidDur) && vidDur > 0 ? vidDur : 15;
+          const coverPromise = cFile
+            ? uploadMediaToTelegram(cFile, {
+                category: 'stories',
+                username: storyAuthor.username,
+                caption: 'Story cover thumbnail',
+                mediaType: 'image',
+                signal,
+              })
+                .then((res) => {
+                  if (res) {
+                    uploadedRefs.push({
+                      telegramMessageId: res.telegramMessageId,
+                      uniqueMediaId: res.uniqueMediaId,
+                      telegramChatId: res.telegramChatId,
+                    });
+                  }
+                  return res;
+                })
+                .catch(() => null)
+            : Promise.resolve(null);
 
-      const cleanTitle = title.trim() || undefined;
-      const newReel: Post = {
-        id: reelId,
-        authorId: currentUser.uid,
-        authorUsername: currentUser.username,
-        authorDisplayName: currentUser.displayName,
-        authorPhotoURL: currentUser.photoURL,
-        authorIsVerified: currentUser.isVerified,
-        authorHasGoldCrown: currentUser.hasGoldCrown,
-        imageUrl: coverUrl,
-        coverImageUrl: coverUrl,
-        coverTelegramFileId,
-        coverTelegramMessageId,
-        videoUrl: uploadedVideo.url,
-        ...(uploadedAudioMeta
-          ? {
-              audioUrl: uploadedAudioMeta.url,
-              audioTitle: audioTitle.trim() || 'Custom Sound',
-              audioMediaMeta: uploadedAudioMeta,
-              muteOriginalAudio,
+          const audioPromise = aFile
+            ? uploadMediaToTelegram(aFile, {
+                category: 'audio_tracks',
+                username: storyAuthor.username,
+                caption: aTitle || 'Story Audio Track',
+                mediaType: 'audio',
+                signal,
+              }).then((res) => {
+                uploadedRefs.push({
+                  telegramMessageId: res.telegramMessageId,
+                  uniqueMediaId: res.uniqueMediaId,
+                  telegramChatId: res.telegramChatId,
+                });
+                return res;
+              })
+            : Promise.resolve(undefined);
+
+          const [uploadedVideo, uploadedCover, uploadedAudioMeta] = await Promise.all([
+            uploadMediaToTelegram(vFile, {
+              category: 'stories',
+              username: storyAuthor.username,
+              caption: 'Social City Story',
+              mediaType: 'video',
+              duration: safeDuration,
+              signal,
+              onProgress: (pct, stage) => {
+                const scaled = Math.min(98, Math.max(4, Math.round(pct)));
+                onProgress(scaled, stage || (scaled >= 87 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে'));
+              },
+            }).then((res) => {
+              uploadedRefs.push({
+                telegramMessageId: res.telegramMessageId,
+                uniqueMediaId: res.uniqueMediaId,
+                telegramChatId: res.telegramChatId,
+              });
+              return res;
+            }),
+            coverPromise,
+            audioPromise,
+          ]);
+
+          if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+
+          onProgress(99, 'প্রসেসিং...');
+
+          const rawStart = Number.isFinite(tStart) ? tStart : 0;
+          const rawEnd = Number.isFinite(tEnd) ? tEnd : 0;
+          const hasCustomTrim =
+            rawStart > 0.25 ||
+            (hasEditedTrim && rawEnd > rawStart && safeDuration > 0 && rawEnd < safeDuration - 0.6);
+
+          let closeFriendIds: string[] = [];
+          if (storyAudience === 'close_friends') {
+            try {
+              closeFriendIds = JSON.parse(localStorage.getItem('aissymon_close_friends') || '[]');
+            } catch {}
+          }
+
+          const storyId = `story_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+          const now = new Date();
+          const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+          const coverUrl = uploadedCover?.url || uploadedVideo.url;
+
+          const newStory: Story = {
+            id: storyId,
+            authorId: storyAuthor.uid,
+            authorUsername: storyAuthor.username,
+            authorDisplayName: storyAuthor.displayName,
+            authorPhotoURL: storyAuthor.photoURL,
+            authorIsVerified: storyAuthor.isVerified,
+            authorHasGoldCrown: storyAuthor.hasGoldCrown,
+            imageUrl: coverUrl,
+            coverImageUrl: coverUrl,
+            videoUrl: uploadedVideo.url,
+            ...(uploadedAudioMeta
+              ? {
+                  audioUrl: uploadedAudioMeta.url,
+                  audioTitle: aTitle,
+                  audioMediaMeta: uploadedAudioMeta,
+                  muteOriginalAudio: muteOrig,
+                }
+              : reusedAudio
+              ? {
+                  audioUrl: reusedAudio,
+                  audioTitle: aTitle,
+                  muteOriginalAudio: muteOrig,
+                }
+              : {}),
+            mediaType: 'video',
+            duration: hasCustomTrim && rawEnd > rawStart ? Math.round(rawEnd - rawStart) : Math.round(safeDuration),
+            trimStart: hasCustomTrim ? rawStart : undefined,
+            trimEnd: hasCustomTrim && rawEnd > rawStart ? rawEnd : undefined,
+            videoFit: snapVideoFit,
+            filter: snapFilter,
+            enhance: snapEnhance ? true : undefined,
+            videoSpeed: snapSpeed !== 1 ? snapSpeed : undefined,
+            videoRotation: snapRotation ? snapRotation : undefined,
+            videoFlipX: snapFlipX ? true : undefined,
+            textOverlays: snapTexts.length > 0 ? snapTexts : undefined,
+            stickerOverlays: snapStickers.length > 0 ? snapStickers : undefined,
+            drawStrokes: snapStrokes.length > 0 ? snapStrokes : undefined,
+            telegramFileId: uploadedVideo.telegramFileId,
+            telegramMessageId: uploadedVideo.telegramMessageId,
+            telegramChatId: uploadedVideo.telegramChatId,
+            uniqueMediaId: uploadedVideo.uniqueMediaId,
+            viewsCount: 0,
+            audience: storyAudience,
+            createdAt: now,
+            expiresAt: expires,
+          };
+
+          const cleanStoryDoc = sanitizeFirestoreData({
+            ...newStory,
+            ...(storyAudience === 'close_friends' ? { allowedCloseFriendIds: closeFriendIds } : {}),
+            createdAt: serverTimestamp(),
+            expiresAt: expires.toISOString(),
+          });
+
+          try {
+            const writePromise = setDoc(doc(db, 'stories', storyId), cleanStoryDoc);
+            void writePromise.catch(async () => {
+              for (const r of uploadedRefs) {
+                await deleteTelegramMedia(r).catch(() => {});
+              }
+            });
+            await Promise.race([
+              writePromise,
+              new Promise((resolve) => window.setTimeout(resolve, 2500)),
+            ]);
+          } catch (dbErr) {
+            for (const r of uploadedRefs) {
+              await deleteTelegramMedia(r).catch(() => {});
             }
-          : {}),
-        mediaType: 'video',
-        isReel: true,
-        duration: safeDuration,
-        trimStart: Number.isFinite(trimStart) ? trimStart : 0,
-        trimEnd: Number.isFinite(trimEnd) ? trimEnd : Math.round(safeDuration),
-        telegramFileId: uploadedVideo.telegramFileId,
-        telegramMessageId: uploadedVideo.telegramMessageId,
-        telegramChatId: uploadedVideo.telegramChatId,
-        uniqueMediaId: uploadedVideo.uniqueMediaId,
-        mediaItems: [
-          {
-            ...uploadedVideo,
+            throw dbErr;
+          }
+
+          try {
+            const cached = JSON.parse(localStorage.getItem('aissymon_custom_stories') || '[]');
+            safeLocalStorageSet(
+              'aissymon_custom_stories',
+              JSON.stringify(
+                compactStoriesForCache([newStory, ...cached.filter((s: any) => s.id !== newStory.id)], 15)
+              )
+            );
+          } catch {}
+
+          onStoryCreated?.(newStory);
+        } catch (err) {
+          if (signal.aborted) {
+            for (const r of uploadedRefs) {
+              deleteTelegramMedia(r).catch(() => {});
+            }
+          }
+          throw err;
+        }
+      },
+    });
+  };
+
+  const handlePublishReel = () => {
+    if (!videoFile || !currentUser || isPublishing) return;
+
+    const vFile = videoFile;
+    const cFile = coverFile;
+    const aFile = audioFile;
+    const reusedAudio = !aFile && reusedAudioUrl ? reusedAudioUrl : undefined;
+    const aTitle = audioTitle.trim() || 'Custom Sound';
+    const muteOrig = muteOriginalAudio;
+    const vidDur = duration;
+    const vidDims = { ...dimensions };
+    const tStart = trimStart;
+    const tEnd = trimEnd;
+    const hasEditedTrim = trimModified;
+    const reelAuthor = { ...currentUser };
+    const cleanTitleVal = title.trim() || undefined;
+    const cleanCaptionVal = caption.trim();
+    const cleanLocationVal = location.trim() || undefined;
+    const cleanExternalLinkVal = externalLink.trim() || undefined;
+    const cleanExternalLinkTitleVal = externalLinkTitle.trim() || undefined;
+    const cleanDisclosure =
+      isPromotional || isAiGenerated
+        ? { isPromotional, isAiGenerated }
+        : undefined;
+    const reelAllowComments = allowComments;
+    const reelHideLikes = hideLikesCount;
+    const reelAllowSharing = allowSharing;
+    const cleanOverlayText = overlayText.trim() || undefined;
+    const snapTexts = [...textOverlays];
+    const snapStickers = [...stickerOverlays];
+    const snapStrokes = [...drawStrokes];
+    const snapVideoFit = videoFit;
+    const reelFilter = selectedFilter !== 'Normal' ? selectedFilter : undefined;
+    const reelEnhance = enhance;
+    const reelSpeed = videoSpeed;
+    const reelRotation = videoRotation;
+    const reelFlipX = videoFlipX;
+    const reelOrigVol = originalAudioVolume;
+    const reelAddedVol = addedAudioVolume;
+    const reelRemixedFrom = remixedFrom ? { ...remixedFrom } : undefined;
+    const reelPreserveQuality = preserveOriginalQuality;
+    const parsedTags = taggedPeople
+      ? taggedPeople.split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean)
+      : [];
+    const reelAudience = audience;
+
+    handleCloseClean();
+
+    runManagedUploadTask({
+      fileName: vFile.name || 'reel_video',
+      mediaType: 'video',
+      category: 'reels',
+      task: async ({ signal, onProgress }) => {
+        const uploadedRefs: {
+          telegramMessageId: number;
+          uniqueMediaId: string;
+          telegramChatId?: string;
+        }[] = [];
+
+        try {
+          const safeDuration = Number.isFinite(vidDur) && vidDur > 0 ? vidDur : 15;
+
+          const coverPromise = cFile
+            ? uploadMediaToTelegram(cFile, {
+                category: 'reels',
+                username: reelAuthor.username,
+                caption: 'Reel cover thumbnail',
+                mediaType: 'image',
+                signal,
+              })
+                .then((res) => {
+                  if (res) {
+                    uploadedRefs.push({
+                      telegramMessageId: res.telegramMessageId,
+                      uniqueMediaId: res.uniqueMediaId,
+                      telegramChatId: res.telegramChatId,
+                    });
+                  }
+                  return res;
+                })
+                .catch(() => null)
+            : Promise.resolve(null);
+
+          const audioPromise = aFile
+            ? uploadMediaToTelegram(aFile, {
+                category: 'audio_tracks',
+                username: reelAuthor.username,
+                caption: aTitle || cleanCaptionVal || 'Reel Audio Track',
+                mediaType: 'audio',
+                signal,
+              }).then((res) => {
+                uploadedRefs.push({
+                  telegramMessageId: res.telegramMessageId,
+                  uniqueMediaId: res.uniqueMediaId,
+                  telegramChatId: res.telegramChatId,
+                });
+                return res;
+              })
+            : Promise.resolve(undefined);
+
+          const [uploadedVideo, uploadedCover, uploadedAudioMeta] = await Promise.all([
+            uploadMediaToTelegram(vFile, {
+              category: 'reels',
+              username: reelAuthor.username,
+              caption: cleanTitleVal || cleanCaptionVal || 'Social City Reel',
+              mediaType: 'video',
+              width: vidDims.width,
+              height: vidDims.height,
+              duration: safeDuration,
+              preserveOriginalQuality: reelPreserveQuality,
+              signal,
+              onProgress: (pct, stage) => {
+                const scaled = Math.min(98, Math.max(4, Math.round(pct)));
+                onProgress(scaled, stage || (scaled >= 87 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে'));
+              },
+            }).then((res) => {
+              uploadedRefs.push({
+                telegramMessageId: res.telegramMessageId,
+                uniqueMediaId: res.uniqueMediaId,
+                telegramChatId: res.telegramChatId,
+              });
+              return res;
+            }),
+            coverPromise,
+            audioPromise,
+          ]);
+
+          if (signal.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+
+          let coverUrl = uploadedVideo.url;
+          let coverTelegramFileId: string | undefined;
+          let coverTelegramMessageId: number | undefined;
+
+          if (uploadedCover) {
+            coverUrl = uploadedCover.url;
+            coverTelegramFileId = uploadedCover.telegramFileId;
+            coverTelegramMessageId = uploadedCover.telegramMessageId;
+          }
+
+          onProgress(99, 'প্রসেসিং...');
+
+          const reelId = `reel_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+          const hashtags = extractHashtags(`${cleanTitleVal || ''} ${cleanCaptionVal}`);
+
+          let closeFriendIds: string[] = [];
+          if (reelAudience === 'close_friends') {
+            try {
+              closeFriendIds = JSON.parse(localStorage.getItem('aissymon_close_friends') || '[]');
+            } catch {}
+          }
+
+          const ratioVal =
+            vidDims.width > 0 && vidDims.height > 0 ? vidDims.width / vidDims.height : 9 / 16;
+          const computedAspectRatio: '9:16' | '4:5' | '1:1' | '16:9' =
+            ratioVal >= 1.25
+              ? '16:9'
+              : ratioVal >= 0.9
+              ? '1:1'
+              : ratioVal >= 0.72
+              ? '4:5'
+              : '9:16';
+
+          const rawStart = Number.isFinite(tStart) ? tStart : 0;
+          const rawEnd = Number.isFinite(tEnd) ? tEnd : 0;
+          const hasCustomTrim =
+            rawStart > 0.25 ||
+            (hasEditedTrim && rawEnd > rawStart && safeDuration > 0 && rawEnd < safeDuration - 0.6);
+
+          const newReel: Post = {
+            id: reelId,
+            authorId: reelAuthor.uid,
+            authorUsername: reelAuthor.username,
+            authorDisplayName: reelAuthor.displayName,
+            authorPhotoURL: reelAuthor.photoURL,
+            authorIsVerified: reelAuthor.isVerified,
+            authorHasGoldCrown: reelAuthor.hasGoldCrown,
+            imageUrl: coverUrl,
             coverImageUrl: coverUrl,
             coverTelegramFileId,
             coverTelegramMessageId,
-            trimStart: Number.isFinite(trimStart) ? trimStart : 0,
-            trimEnd: Number.isFinite(trimEnd) ? trimEnd : Math.round(safeDuration),
-          },
-        ],
-        title: cleanTitle,
-        caption: caption.trim(),
-        aspectRatio: '4:5',
-        hashtags: hashtags.length > 0 ? hashtags : ['SocialCity', 'Reels'],
-        likesCount: 0,
-        commentsCount: 0,
-        sharesCount: 0,
-        audience,
-        allowSharing: true,
-        createdAt: new Date(),
-      };
+            videoUrl: uploadedVideo.url,
+            ...(uploadedAudioMeta
+              ? {
+                  audioUrl: uploadedAudioMeta.url,
+                  audioTitle: aTitle,
+                  audioMediaMeta: uploadedAudioMeta,
+                  muteOriginalAudio: muteOrig,
+                }
+              : reusedAudio
+              ? {
+                  audioUrl: reusedAudio,
+                  audioTitle: aTitle,
+                  muteOriginalAudio: muteOrig,
+                }
+              : {}),
+            originalAudioVolume: reelOrigVol !== 1 ? reelOrigVol : undefined,
+            addedAudioVolume: reelAddedVol !== 1 ? reelAddedVol : undefined,
+            remixedFrom: reelRemixedFrom,
+            mediaType: 'video',
+            isReel: true,
+            duration: safeDuration,
+            trimStart: hasCustomTrim ? rawStart : undefined,
+            trimEnd: hasCustomTrim && rawEnd > rawStart ? rawEnd : undefined,
+            videoFit: snapVideoFit,
+            filter: reelFilter,
+            enhance: reelEnhance ? true : undefined,
+            videoSpeed: reelSpeed !== 1 ? reelSpeed : undefined,
+            videoRotation: reelRotation ? reelRotation : undefined,
+            videoFlipX: reelFlipX ? true : undefined,
+            overlayText: cleanOverlayText,
+            textOverlays: snapTexts.length > 0 ? snapTexts : undefined,
+            stickerOverlays: snapStickers.length > 0 ? snapStickers : undefined,
+            drawStrokes: snapStrokes.length > 0 ? snapStrokes : undefined,
+            preserveOriginalQuality: reelPreserveQuality,
+            telegramFileId: uploadedVideo.telegramFileId,
+            telegramMessageId: uploadedVideo.telegramMessageId,
+            telegramChatId: uploadedVideo.telegramChatId,
+            uniqueMediaId: uploadedVideo.uniqueMediaId,
+            mediaItems: [
+              {
+                ...uploadedVideo,
+                coverImageUrl: coverUrl,
+                coverTelegramFileId,
+                coverTelegramMessageId,
+                filter: reelFilter,
+                enhance: reelEnhance ? true : undefined,
+                videoFit: snapVideoFit,
+                videoSpeed: reelSpeed !== 1 ? reelSpeed : undefined,
+                videoRotation: reelRotation ? reelRotation : undefined,
+                videoFlipX: reelFlipX ? true : undefined,
+                textOverlays: snapTexts.length > 0 ? snapTexts : undefined,
+                stickerOverlays: snapStickers.length > 0 ? snapStickers : undefined,
+                drawStrokes: snapStrokes.length > 0 ? snapStrokes : undefined,
+                trimStart: hasCustomTrim ? rawStart : undefined,
+                trimEnd: hasCustomTrim && rawEnd > rawStart ? rawEnd : undefined,
+              },
+            ],
+            title: cleanTitleVal,
+            caption: cleanCaptionVal,
+            location: cleanLocationVal,
+            externalLink: cleanExternalLinkVal,
+            externalLinkTitle: cleanExternalLinkTitleVal,
+            contentDisclosure: cleanDisclosure,
+            taggedUsers: parsedTags.length > 0 ? parsedTags : undefined,
+            aspectRatio: computedAspectRatio,
+            hashtags: hashtags.length > 0 ? hashtags : ['SocialCity', 'Reels'],
+            likesCount: 0,
+            commentsCount: 0,
+            sharesCount: 0,
+            audience: reelAudience,
+            hideComments: !reelAllowComments,
+            hideLikesCount: reelHideLikes,
+            allowSharing: reelAllowSharing,
+            createdAt: new Date(),
+          };
 
-      const cleanDoc = sanitizeFirestoreData({
-        ...newReel,
-        ...(audience === 'close_friends' ? { allowedCloseFriendIds: closeFriendIds } : {}),
-        createdAt: serverTimestamp(),
-      });
+          const cleanDoc = sanitizeFirestoreData({
+            ...newReel,
+            ...(reelAudience === 'close_friends' ? { allowedCloseFriendIds: closeFriendIds } : {}),
+            location: cleanLocationVal || null,
+            taggedUsers: parsedTags,
+            createdAt: serverTimestamp(),
+          });
 
-      try {
-        await setDoc(doc(db, 'posts', reelId), cleanDoc);
-        await setDoc(
-          doc(db, 'users', currentUser.uid),
-          { postsCount: increment(1), updatedAt: serverTimestamp() },
-          { merge: true }
-        ).catch(() => {});
-      } catch (dbErr) {
-        for (const r of uploadedRefs) {
-          await deleteTelegramMedia(r);
+          try {
+            const writePromise = setDoc(doc(db, 'posts', reelId), cleanDoc);
+            void writePromise.catch(async () => {
+              for (const r of uploadedRefs) {
+                await deleteTelegramMedia(r).catch(() => {});
+              }
+            });
+            await Promise.race([
+              writePromise,
+              new Promise((resolve) => window.setTimeout(resolve, 2500)),
+            ]);
+            void setDoc(
+              doc(db, 'users', reelAuthor.uid),
+              { postsCount: increment(1), updatedAt: serverTimestamp() },
+              { merge: true }
+            ).catch(() => {});
+          } catch (dbErr) {
+            for (const r of uploadedRefs) {
+              await deleteTelegramMedia(r).catch(() => {});
+            }
+            throw dbErr;
+          }
+
+          try {
+            const cached = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+            safeLocalStorageSet(
+              'aissymon_custom_posts',
+              JSON.stringify(
+                compactPostsForCache([newReel, ...cached.filter((p: any) => p.id !== newReel.id)], 20)
+              )
+            );
+          } catch {}
+
+          onReelCreated(newReel);
+        } catch (err) {
+          if (signal.aborted) {
+            for (const r of uploadedRefs) {
+              deleteTelegramMedia(r).catch(() => {});
+            }
+          }
+          throw err;
         }
-        throw dbErr;
-      }
-
-      try {
-        const cached = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
-        localStorage.setItem(
-          'aissymon_custom_posts',
-          JSON.stringify([newReel, ...cached.filter((p: any) => p.id !== newReel.id)].slice(0, 40))
-        );
-      } catch {}
-
-      finishUpload('✓ সম্পন্ন হয়েছে');
-      onReelCreated(newReel);
-      setIsPublishing(false);
-      handleCloseClean();
-    } catch (err: any) {
-      resetUpload();
-      setIsPublishing(false);
-      setUploadPercent(0);
-      if (err?.name === 'AbortError') {
-        setErrorMsg('Reels আপলোড বাতিল করা হয়েছে।');
-      } else {
-        setErrorMsg(err?.message || 'Reels আপলোড ব্যর্থ হয়েছে।');
-      }
-    } finally {
-      abortRef.current = null;
-    }
+      },
+    });
   };
+
+  const activeFilterClass = FILTER_CLASSES[selectedFilter] || '';
+  const reelStudioSlide = videoFile
+    ? [
+        {
+          id: 'reel_video_slide',
+          file: videoFile,
+          type: 'video' as const,
+          previewUrl: videoPreviewUrl,
+          duration,
+          width: dimensions.width,
+          height: dimensions.height,
+          trimStart,
+          trimEnd,
+          trimModified,
+          coverFile: coverFile || undefined,
+          coverPreviewUrl: coverPreviewUrl || undefined,
+        },
+      ]
+    : [];
 
   return (
     <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0, y: 25 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 25 }}
-        className="fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col max-w-[430px] mx-auto overflow-hidden select-none"
-      >
-        {/* Header */}
-        <div className="h-14 px-4 border-b border-neutral-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-2.5">
-            <button
-              onClick={isPublishing ? handleCancel : handleCloseClean}
-              className="p-1.5 rounded-full hover:bg-neutral-800 text-neutral-300"
-            >
-              <ChevronLeft size={22} />
-            </button>
-            <div>
-              <h2 className="text-sm font-extrabold flex items-center space-x-1.5">
-                <Sparkles size={14} className="text-amber-400" />
-                <span>নতুন Reel</span>
-              </h2>
-              <span className="text-[10px] text-neutral-400">
-                {videoFile ? 'টাইটেল, থাম্বনেইল ও প্রাইভেসি সেট করুন' : 'সরাসরি ভিডিও আপলোড বা ক্যামেরা রেকর্ড'}
-              </span>
-            </div>
-          </div>
+      <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center md:p-4 select-none">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
+          className={`w-full h-[100dvh] md:h-[90dvh] md:max-w-[500px] md:rounded-3xl md:border overflow-hidden shadow-2xl flex flex-col ${
+            videoFile && step === 'studio'
+              ? 'bg-black text-white md:border-neutral-800'
+              : 'bg-white dark:bg-black text-neutral-950 dark:text-white md:border-neutral-200 dark:md:border-neutral-800'
+          }`}
+        >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="video/*"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <input
+            ref={photoPickInputRef}
+            type="file"
+            multiple
+            accept="image/*"
+            className="hidden"
+            onChange={handlePhotoSwitchPick}
+          />
 
-          <button
-            type="button"
-            disabled={!videoFile || isPublishing}
-            onClick={handlePublishReel}
-            className="px-4 py-1.5 rounded-full bg-white hover:bg-neutral-200 text-black text-xs font-extrabold disabled:opacity-40 transition-colors"
-          >
-            {isPublishing ? `${uploadPercent}%` : 'Share'}
-          </button>
-        </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="video/*"
-          className="hidden"
-          onChange={handleFileChange}
-        />
-
-        <input
-          ref={audioInputRef}
-          type="file"
-          accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm"
-          className="hidden"
-          onChange={handleAudioFileChange}
-        />
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 pb-10">
-          {isPublishing && (
-            <div className="p-3 rounded-2xl bg-neutral-900 border border-neutral-700 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-white">
-                <span className="flex items-center space-x-1.5">
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>{uploadStage}</span>
-                </span>
-                <button type="button" onClick={handleCancel} className="text-rose-400 text-[11px]">
-                  Cancel
-                </button>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                <div className="h-full bg-white transition-all" style={{ width: `${uploadPercent}%` }} />
-              </div>
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-between text-xs text-rose-300">
-              <span>{errorMsg}</span>
-              <button
-                type="button"
-                onClick={handlePublishReel}
-                disabled={!videoFile || isPublishing}
-                className="px-2.5 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-bold flex items-center space-x-1"
-              >
-                <RotateCcw size={11} />
-                <span>Retry</span>
-              </button>
-            </div>
-          )}
-
-          {/* Video Source Pickers when empty vs compact switcher when loaded */}
+          {/* STEP 0: Empty Picker (when opened without pre-picked video) */}
           {!videoFile ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={isPublishing}
-                onClick={() => fileInputRef.current?.click()}
-                className="p-5 rounded-2xl border border-dashed border-neutral-700 hover:border-white bg-neutral-900 flex flex-col items-center space-y-1 transition-colors"
-              >
-                <Upload size={20} className="text-white" />
-                <span className="text-xs font-bold">গ্যালারি থেকে ভিডিও</span>
-                <span className="text-[10px] text-neutral-400">MP4, MOV, WEBM</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isPublishing}
-                onClick={() => setCameraOpen(true)}
-                className="p-5 rounded-2xl border border-dashed border-neutral-700 hover:border-white bg-neutral-900 flex flex-col items-center space-y-1 transition-colors"
-              >
-                <Camera size={20} className="text-white" />
-                <span className="text-xs font-bold">ক্যামেরায় রেকর্ড</span>
-                <span className="text-[10px] text-neutral-400">Front / Rear সুইচ</span>
-              </button>
-            </div>
-          ) : null}
-
-          {videoFile && videoPreviewUrl ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-[11px] text-neutral-400">
-                <span className="flex items-center space-x-1.5 min-w-0">
-                  <Video size={13} className="text-white shrink-0" />
-                  <span className="truncate max-w-[165px]">{videoFile.name}</span>
-                  <span>• {formatBytes(videoFile.size)}</span>
-                </span>
-                <div className="flex items-center space-x-1.5 shrink-0">
+            <>
+              <div className="h-14 px-4 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    disabled={isPublishing}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-2 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-[10px] font-bold"
+                    onClick={isPublishing ? handleCancel : handleCloseClean}
+                    className="min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                    aria-label="Close"
                   >
-                    ভিডিও বদলান
+                    <X size={22} />
                   </button>
-                  <button
-                    type="button"
-                    disabled={isPublishing}
-                    onClick={() => setCameraOpen(true)}
-                    className="p-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white"
-                    title="ক্যামেরায় রেকর্ড করুন"
-                  >
-                    <Camera size={12} />
-                  </button>
+                  <div>
+                    <h2 className="text-sm font-extrabold">নতুন Reel</h2>
+                    <p className="text-[10px] text-neutral-500">
+                      {remixedFrom
+                        ? `Remix with @${remixedFrom.authorUsername}`
+                        : 'গ্যালারি বা ক্যামেরা থেকে ভিডিও নিন'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <VideoEditorPanel
-                file={videoFile}
-                previewUrl={videoPreviewUrl}
-                duration={duration}
-                trimStart={trimStart}
-                trimEnd={trimEnd}
-                coverPreviewUrl={coverPreviewUrl}
-                onChangeTrim={(s, e) => {
-                  setTrimStart(s);
-                  setTrimEnd(e);
-                }}
-                onChangeCover={(cFile, cUrl) => {
-                  if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
-                  setCoverFile(cFile);
-                  setCoverPreviewUrl(cUrl);
-                }}
-              />
-            </div>
+              <div className="flex-1 p-5 flex flex-col justify-center space-y-5">
+                {remixedFrom && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs font-semibold flex items-center justify-between">
+                    <span>Remix with @{remixedFrom.authorUsername}</span>
+                    {audioTitle && <span className="text-[11px] text-neutral-500 truncate max-w-[160px]">{audioTitle}</span>}
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="p-6 rounded-2xl border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-950 dark:hover:border-white bg-neutral-50 dark:bg-neutral-900 flex flex-col items-center space-y-2 transition-colors cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center">
+                      <Upload size={22} />
+                    </div>
+                    <span className="text-xs font-extrabold">গ্যালারি ভিডিও</span>
+                    <span className="text-[10px] text-neutral-500">MP4, MOV, WEBM</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCameraOpen(true)}
+                    className="p-6 rounded-2xl border-2 border-dashed border-neutral-300 dark:border-neutral-700 hover:border-neutral-950 dark:hover:border-white bg-neutral-50 dark:bg-neutral-900 flex flex-col items-center space-y-2 transition-colors cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center">
+                      <Camera size={22} />
+                    </div>
+                    <span className="text-xs font-extrabold">ক্যামেরায় রেকর্ড</span>
+                    <span className="text-[10px] text-neutral-500">Front / Rear সুইচ</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : step === 'studio' ? (
+            <MediaEditPreviewStudio
+              currentUser={currentUser}
+              slides={reelStudioSlide}
+              activeIndex={0}
+              onSelectSlide={() => {}}
+              canAddMoreSlides={false}
+              selectedFilter={selectedFilter}
+              onChangeFilter={setSelectedFilter}
+              enhance={enhance}
+              onToggleEnhance={() => setEnhance((v) => !v)}
+              aspectRatio={aspectRatio}
+              onChangeAspectRatio={setAspectRatio}
+              videoFit={videoFit}
+              onChangeVideoFit={setVideoFit}
+              videoSpeed={videoSpeed}
+              onChangeVideoSpeed={setVideoSpeed}
+              videoRotation={videoRotation}
+              onRotateVideo={() => setVideoRotation((r) => (r + 90) % 360)}
+              videoFlipX={videoFlipX}
+              onToggleVideoFlipX={() => setVideoFlipX((v) => !v)}
+              onOpenImageCrop={() => {}}
+              onChangeVideoTrim={(s, e) => {
+                setTrimStart(s);
+                setTrimEnd(e);
+              }}
+              onVideoTrimModified={() => setTrimModified(true)}
+              onChangeVideoCover={(cFile, cUrl) => {
+                if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+                setCoverFile(cFile);
+                setCoverPreviewUrl(cUrl);
+              }}
+              textOverlays={textOverlays}
+              onChangeTextOverlays={setTextOverlays}
+              stickerOverlays={stickerOverlays}
+              onChangeStickerOverlays={setStickerOverlays}
+              drawStrokes={drawStrokes}
+              onChangeDrawStrokes={setDrawStrokes}
+              audioFile={audioFile}
+              audioTitle={audioTitle}
+              audioPreviewUrl={audioPreviewUrl}
+              muteOriginalAudio={muteOriginalAudio}
+              originalAudioVolume={originalAudioVolume}
+              onChangeOriginalAudioVolume={setOriginalAudioVolume}
+              addedAudioVolume={addedAudioVolume}
+              onChangeAddedAudioVolume={setAddedAudioVolume}
+              onSetAudio={(f, titleVal, preview) => {
+                if (audioPreviewUrl && audioPreviewUrl.startsWith('blob:') && audioPreviewUrl !== preview) {
+                  URL.revokeObjectURL(audioPreviewUrl);
+                }
+                setAudioFile(f);
+                setReusedAudioUrl(!f && preview ? preview : '');
+                setAudioTitle(titleVal);
+                setAudioPreviewUrl(preview);
+              }}
+              onChangeAudioTitle={setAudioTitle}
+              onToggleMuteOriginalAudio={() => setMuteOriginalAudio((m) => !m)}
+              audience={audience}
+              onChangeAudience={setAudience}
+              allowComments={allowComments}
+              onChangeAllowComments={setAllowComments}
+              hideLikesCount={hideLikesCount}
+              onChangeHideLikesCount={setHideLikesCount}
+              allowSharing={allowSharing}
+              onChangeAllowSharing={setAllowSharing}
+              preserveOriginalQuality={preserveOriginalQuality}
+              onChangePreserveOriginalQuality={setPreserveOriginalQuality}
+              onSwitchMediaMode={(target) => {
+                if (target === 'photo') {
+                  photoPickInputRef.current?.click();
+                } else {
+                  fileInputRef.current?.click();
+                }
+              }}
+              onBack={handleCloseClean}
+              onPostToStory={handlePublishToStory}
+              onNext={() => setStep('details')}
+              isPublishing={isPublishing}
+            />
           ) : (
-            <div className="h-44 rounded-2xl bg-neutral-900 border border-neutral-800 flex flex-col items-center justify-center text-neutral-500 space-y-1.5">
-              <Video size={32} />
-              <p className="text-xs">রিলস তৈরি করতে একটি ভিডিও নির্বাচন বা রেকর্ড করুন</p>
-            </div>
+            /* STEP 2: Video Upload Details Screen */
+            <TikTokPublishDetailsView
+              mode="video"
+              coverSrc={coverPreviewUrl}
+              videoPreviewSrc={videoPreviewUrl}
+              filterClass={activeFilterClass}
+              videoFit={videoFit}
+              textOverlays={textOverlays}
+              stickerOverlays={stickerOverlays}
+              drawStrokes={drawStrokes}
+              onBack={() => setStep('studio')}
+              onEditCover={() => setStep('studio')}
+              onAddMedia={() => fileInputRef.current?.click()}
+              canAddMoreMedia
+              title={title}
+              onChangeTitle={setTitle}
+              caption={caption}
+              onChangeCaption={setCaption}
+              location={location}
+              onChangeLocation={setLocation}
+              externalLink={externalLink}
+              onChangeExternalLink={setExternalLink}
+              externalLinkTitle={externalLinkTitle}
+              onChangeExternalLinkTitle={setExternalLinkTitle}
+              isPromotional={isPromotional}
+              onChangeIsPromotional={setIsPromotional}
+              isAiGenerated={isAiGenerated}
+              onChangeIsAiGenerated={setIsAiGenerated}
+              audience={audience}
+              onChangeAudience={setAudience}
+              taggedPeople={taggedPeople}
+              onChangeTaggedPeople={setTaggedPeople}
+              allowComments={allowComments}
+              onChangeAllowComments={setAllowComments}
+              hideLikesCount={hideLikesCount}
+              onChangeHideLikesCount={setHideLikesCount}
+              allowSharing={allowSharing}
+              onChangeAllowSharing={setAllowSharing}
+              preserveOriginalQuality={preserveOriginalQuality}
+              onChangePreserveOriginalQuality={setPreserveOriginalQuality}
+              audioLabel={audioFile || reusedAudioUrl ? audioTitle || 'Custom Sound' : 'Original Audio'}
+              onOpenSoundStudio={() => setStep('studio')}
+              onSaveDraft={handleSaveReelDraft}
+              hasSavedDraft={hasSavedDraft}
+              onLoadDraft={handleLoadReelDraft}
+              onPost={handlePublishReel}
+              isPublishing={isPublishing}
+              uploadPercent={uploadPercent}
+              errorMsg={errorMsg}
+            />
           )}
 
-          {/* Reel Title */}
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold text-neutral-400">
-              টাইটেল / শিরোনাম (Title)
-            </label>
-            <input
-              type="text"
-              maxLength={120}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="আপনার Reel-এর একটি আকর্ষণীয় টাইটেল লিখুন..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs font-semibold text-white placeholder-neutral-500 focus:outline-hidden focus:border-white"
-            />
-          </div>
-
-          {/* Caption & Hashtags */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-neutral-400">ক্যাপশন ও হ্যাশট্যাগ</label>
-            <textarea
-              rows={3}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="আপনার Reel সম্পর্কে লিখুন... (#Reels #SocialCity #Trending)"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs text-white placeholder-neutral-500 focus:outline-hidden focus:border-white resize-none"
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {['#Reels', '#SocialCity', '#Trending', '#BanglaReels', '#Viral'].map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setCaption((prev) => (prev ? `${prev} ${tag}` : tag))}
-                  className="px-2.5 py-1 rounded-lg bg-neutral-900 border border-neutral-800 text-[10px] font-semibold text-white hover:bg-neutral-800"
-                >
-                  {tag}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Sound / Audio Track */}
-          <div className="p-3 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Music size={14} className="text-white" />
-                <span className="text-xs font-bold">সাউন্ড / অডিও ট্র্যাক</span>
-              </div>
-              {audioFile && (
-                <button
-                  type="button"
-                  onClick={clearAudioSelection}
-                  className="text-[11px] text-rose-400 font-semibold flex items-center space-x-1"
-                >
-                  <Trash2 size={12} />
-                  <span>মুছুন</span>
-                </button>
-              )}
-            </div>
-
-            {!audioFile ? (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={isPublishing || isRecordingAudio}
-                  onClick={() => audioInputRef.current?.click()}
-                  className="py-2 px-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold flex items-center justify-center space-x-1.5"
-                >
-                  <Upload size={13} />
-                  <span>অডিও ফাইল দিন</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isPublishing}
-                  onClick={handleToggleAudioRecord}
-                  className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 ${
-                    isRecordingAudio
-                      ? 'bg-rose-600 text-white animate-pulse'
-                      : 'bg-neutral-800 hover:bg-neutral-700 text-white'
-                  }`}
-                >
-                  {isRecordingAudio ? <Square size={12} className="fill-white" /> : <Mic size={13} />}
-                  <span>{isRecordingAudio ? `থামান (0:${String(recordingSeconds).padStart(2, '0')})` : 'ভয়েস রেকর্ড'}</span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={audioTitle}
-                  onChange={(e) => setAudioTitle(e.target.value)}
-                  placeholder="সাউন্ডের নাম লিখুন..."
-                  className="w-full px-3 py-1.5 rounded-lg bg-neutral-950 border border-neutral-800 text-xs text-white placeholder-neutral-500 focus:outline-hidden"
-                />
-                {audioPreviewUrl && (
-                  <audio src={audioPreviewUrl} controls className="w-full h-8" />
-                )}
-                <button
-                  type="button"
-                  onClick={() => setMuteOriginalAudio((m) => !m)}
-                  className="w-full py-1.5 px-3 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] font-semibold flex items-center justify-between text-neutral-300"
-                >
-                  <span className="flex items-center space-x-1.5">
-                    {muteOriginalAudio ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                    <span>ভিডিওর আসল সাউন্ড মিউট রাখুন</span>
-                  </span>
-                  <span className={muteOriginalAudio ? 'text-white font-bold' : 'text-neutral-500'}>
-                    {muteOriginalAudio ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Audience & Privacy (4 Options) */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-neutral-400 block">
-              অডিয়েন্স ও প্রাইভেসি (Public / Private)
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'public', label: 'Public', sub: 'সবার জন্য উন্মুক্ত', icon: Globe },
-                { id: 'followers', label: 'Followers', sub: 'শুধু ফলোয়াররা', icon: Users },
-                { id: 'close_friends', label: 'Close Friends', sub: 'ক্লোজ ফ্রেন্ডস', icon: Star },
-                { id: 'private', label: 'Only Me', sub: 'শুধুমাত্র আপনি (Private)', icon: Lock },
-              ].map((opt) => {
-                const Icon = opt.icon;
-                const active = audience === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setAudience(opt.id as any)}
-                    className={`p-2.5 rounded-xl border text-left flex items-center space-x-2 transition-colors ${
-                      active
-                        ? 'border-white bg-white text-black'
-                        : 'border-neutral-800 bg-neutral-900 text-neutral-300'
-                    }`}
-                  >
-                    <Icon size={14} className="shrink-0" />
-                    <div className="flex flex-col">
-                      <span className="text-xs font-bold leading-tight">{opt.label}</span>
-                      <span className={`text-[9px] leading-tight ${active ? 'text-neutral-700' : 'text-neutral-500'}`}>
-                        {opt.sub}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <CameraCaptureModal
-          isOpen={cameraOpen}
-          onClose={() => setCameraOpen(false)}
-          mode="video"
-          initialCaptureType="video"
-          onCapture={handleCameraCapture}
-          onFallbackGallery={(files) => {
-            if (files[0]) loadVideoFile(files[0]);
-          }}
-        />
-      </motion.div>
+          <CameraCaptureModal
+            isOpen={cameraOpen}
+            onClose={() => setCameraOpen(false)}
+            mode="video"
+            initialCaptureType="video"
+            onCapture={handleCameraCapture}
+            onFallbackGallery={(files) => {
+              if (files[0]) loadVideoFile(files[0]);
+            }}
+          />
+        </motion.div>
+      </div>
     </AnimatePresence>
   );
 };

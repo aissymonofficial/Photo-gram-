@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { formatUserMetric } from '../../utils/metricUtils';
+import { useBackHandler } from '../../utils/backStack';
 
 interface FollowersListModalProps {
   user: UserProfile;
@@ -25,11 +26,16 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
   onClose,
   onSelectUser,
 }) => {
-  const { currentUser, followingIds, toggleFollow, removeFollower, allAccounts } = useAuth();
+  const { currentUser, firebaseUser, followingIds, toggleFollow, removeFollower, isMandatoryAdminFollow, allAccounts, usersSynced } = useAuth();
   const [activeTab, setActiveTab] = useState<'followers' | 'following'>(initialTab);
   const [search, setSearch] = useState('');
-  const [targetUids, setTargetUids] = useState<string[]>([]);
+  const [followerUids, setFollowerUids] = useState<string[]>([]);
+  const [followingUids, setFollowingUids] = useState<string[]>([]);
+  const [followersSynced, setFollowersSynced] = useState(false);
+  const [followingSynced, setFollowingSynced] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+
+  useBackHandler(isOpen, onClose);
 
   // Sync initial tab
   useEffect(() => {
@@ -40,6 +46,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
   const [realtimeUser, setRealtimeUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
+    setRealtimeUser(null);
     if (!isOpen || !user?.uid) return;
     try {
       const unsub = onSnapshot(doc(db, 'users', user.uid), (docSnap) => {
@@ -53,7 +60,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
     } catch (e) {
       console.warn('Realtime modal user sync note:', e);
     }
-  }, [isOpen, user?.uid]);
+  }, [isOpen, user?.uid, firebaseUser?.uid]);
 
   // Resolve liveUser from pool and real-time state
   const liveUser = realtimeUser || allAccounts.find(u => u.uid === user?.uid) || (currentUser?.uid === user?.uid ? currentUser : user);
@@ -65,18 +72,24 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
   // 2. OR the account is a Private Account (`isPrivate: true`) and viewer is not following them
   const isPrivateFollowLocked = !isMe && (Boolean(liveUser?.isPrivateFollow) || (Boolean(liveUser?.isPrivate) && !isFollowing));
 
-  // Handle owner removing a follower
+  // Handle owner removing a follower with rollback if backend fails
   const handleRemoveFollower = async (targetUid: string) => {
-    setTargetUids(prev => prev.filter(id => id !== targetUid));
+    const prevUids = followerUids;
+    setFollowerUids(prev => prev.filter(id => id !== targetUid));
     try {
       await removeFollower(targetUid);
     } catch (e) {
-      console.warn('Remove follower error:', e);
+      console.warn('Remove follower error, rolling back:', e);
+      setFollowerUids(prevUids);
     }
   };
 
-  // Real-time Firestore follows query based on active tab
+  // Real-time Firestore follows listeners for both followers & following tabs
   useEffect(() => {
+    setFollowerUids([]);
+    setFollowingUids([]);
+    setFollowersSynced(false);
+    setFollowingSynced(false);
     if (!isOpen || !user?.uid || isPrivateFollowLocked) {
       if (isPrivateFollowLocked) setIsLoading(false);
       return;
@@ -84,50 +97,107 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
     setIsLoading(true);
 
     try {
-      const isFollowers = activeTab === 'followers';
-      const q = query(
-        collection(db, 'follows'),
-        where(isFollowers ? 'followingId' : 'followerId', '==', user.uid)
+      let loadedCount = 0;
+      const markReady = () => {
+        loadedCount++;
+        if (loadedCount >= 2) setIsLoading(false);
+      };
+
+      const unsubFollowers = onSnapshot(
+        query(collection(db, 'follows'), where('followingId', '==', user.uid)),
+        (snapshot) => {
+          const uids = new Set<string>();
+          snapshot.forEach((docSnap) => {
+            const target = docSnap.data()?.followerId;
+            if (target && target !== user.uid) uids.add(String(target));
+          });
+          setFollowerUids(Array.from(uids));
+          setFollowersSynced(true);
+          markReady();
+        },
+        (err) => {
+          console.warn('Followers listener error:', err);
+          markReady();
+        }
       );
 
-      const unsub = onSnapshot(q, (snapshot) => {
-        const uids: string[] = [];
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          const target = isFollowers ? data.followerId : data.followingId;
-          if (target && !uids.includes(target)) {
-            uids.push(target);
-          }
-        });
-        setTargetUids(uids);
-        setIsLoading(false);
-      }, (err) => {
-        console.warn('Followers listener error:', err);
-        setIsLoading(false);
-      });
+      const unsubFollowing = onSnapshot(
+        query(collection(db, 'follows'), where('followerId', '==', user.uid)),
+        (snapshot) => {
+          const uids = new Set<string>();
+          snapshot.forEach((docSnap) => {
+            const target = docSnap.data()?.followingId;
+            if (target && target !== user.uid) uids.add(String(target));
+          });
+          setFollowingUids(Array.from(uids));
+          setFollowingSynced(true);
+          markReady();
+        },
+        (err) => {
+          console.warn('Following listener error:', err);
+          markReady();
+        }
+      );
 
-      return () => unsub();
+      return () => {
+        unsubFollowers();
+        unsubFollowing();
+      };
     } catch (e) {
       console.warn(e);
       setIsLoading(false);
     }
-  }, [isOpen, user?.uid, activeTab, isPrivateFollowLocked]);
+  }, [isOpen, user?.uid, firebaseUser?.uid, isPrivateFollowLocked]);
 
   if (!isOpen) return null;
 
-  // Resolve user objects from allAccounts
+  // Resolve user objects from live allAccounts (prevents deleted/orphaned follow docs from inflating counts)
   const userMap = new Map<string, UserProfile>();
-  allAccounts.forEach(u => userMap.set(u.uid, u));
+  allAccounts.forEach(u => {
+    if (u?.uid) userMap.set(u.uid, u);
+  });
 
-  // Determine active UIDs list
-  let activeUids = targetUids;
-  if (isMe && activeTab === 'following' && followingIds.length > 0) {
-    activeUids = Array.from(new Set([...targetUids, ...followingIds]));
-  }
+  const validFollowerUids: string[] = Array.from(
+    new Set<string>(
+      followerUids.filter(id => Boolean(id && id !== user.uid && (!usersSynced || userMap.size === 0 || userMap.has(id))))
+    )
+  );
+  const validFollowingUids: string[] = Array.from(
+    new Set<string>(
+      followingUids.filter(id => Boolean(id && id !== user.uid && (!usersSynced || userMap.size === 0 || userMap.has(id))))
+    )
+  );
+  const liveOwnFollowing: string[] = Array.from(
+    new Set<string>(
+      followingIds.filter(id => Boolean(id && id !== user.uid && (!usersSynced || userMap.size === 0 || userMap.has(id))))
+    )
+  );
 
-  const resolvedUsers: UserProfile[] = activeUids
+  const resolvedFollowerUsers: UserProfile[] = validFollowerUids
     .map(uid => userMap.get(uid))
     .filter((u): u is UserProfile => !!u && u.uid !== user.uid);
+  const resolvedFollowingUsers: UserProfile[] = (isMe ? liveOwnFollowing : validFollowingUids)
+    .map(uid => userMap.get(uid))
+    .filter((u): u is UserProfile => !!u && u.uid !== user.uid);
+
+  // Header counts strictly match the live existing accounts shown in each tab
+  const displayFollowersCount = followersSynced
+    ? usersSynced
+      ? resolvedFollowerUsers.length
+      : validFollowerUids.length
+    : Math.max(0, Number(liveUser.followersCount) || 0);
+  const displayFollowingCount = isMe
+    ? usersSynced
+      ? resolvedFollowingUsers.length
+      : liveOwnFollowing.length
+    : followingSynced
+      ? usersSynced
+        ? resolvedFollowingUsers.length
+        : validFollowingUids.length
+      : Math.max(0, Number(liveUser.followingCount) || 0);
+
+  const resolvedUsers: UserProfile[] =
+    activeTab === 'followers' ? resolvedFollowerUsers : resolvedFollowingUsers;
 
   const filtered = resolvedUsers.filter(
     u =>
@@ -137,7 +207,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 bg-white dark:bg-black flex flex-col select-none max-w-[430px] mx-auto overflow-hidden">
+      <div className="fixed inset-0 z-50 bg-white dark:bg-black flex flex-col select-none max-w-xl mx-auto overflow-hidden md:border-x md:border-neutral-200 dark:md:border-neutral-800">
         {/* Header */}
         <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2">
@@ -163,7 +233,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                 : 'text-neutral-400'
             }`}
           >
-            {formatUserMetric(liveUser.customFollowersDisplay, liveUser.followersCount ?? targetUids.length)} Followers
+            {formatUserMetric(liveUser.customFollowersDisplay, displayFollowersCount)} Followers
             {activeTab === 'followers' && (
               <motion.div
                 layoutId="followersTabIndicator"
@@ -179,7 +249,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                 : 'text-neutral-400'
             }`}
           >
-            {formatUserMetric(liveUser.customFollowingDisplay, liveUser.followingCount ?? (isMe ? followingIds.length : targetUids.length))} Following
+            {formatUserMetric(liveUser.customFollowingDisplay, displayFollowingCount)} Following
             {activeTab === 'following' && (
               <motion.div
                 layoutId="followersTabIndicator"
@@ -228,7 +298,11 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
 
             {/* Users List */}
             <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-3">
-              {isLoading ? (
+              {isLoading ||
+              (!usersSynced &&
+                ((activeTab === 'followers' && validFollowerUids.length > 0) ||
+                  (activeTab === 'following' &&
+                    (isMe ? liveOwnFollowing.length > 0 : validFollowingUids.length > 0)))) ? (
                 <div className="text-center py-10 text-neutral-400 text-xs">
                   Loading...
                 </div>
@@ -236,6 +310,12 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                 filtered.map(target => {
                   const isFollowing = followingIds.includes(target.uid);
                   const isSelf = currentUser?.uid === target.uid;
+                  const isMandatory = isMandatoryAdminFollow(target.uid);
+                  const isBlocked = Boolean(
+                    !isSelf &&
+                      (currentUser?.blockedUsers?.includes(target.uid) ||
+                        (currentUser?.uid && target.blockedUsers?.includes(currentUser.uid)))
+                  );
 
                   return (
                     <div
@@ -254,6 +334,7 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                           size="md"
                           alt={target.username}
                           hasGoldCrown={target.hasGoldCrown}
+                          hologramRingStyle={target.hologramRingStyle}
                         />
                         <div className="min-w-0">
                           <div className="flex items-center space-x-1">
@@ -270,38 +351,59 @@ export const FollowersListModal: React.FC<FollowersListModalProps> = ({
                       </div>
 
                       {isMe && activeTab === 'followers' ? (
-                        <button
-                          onClick={() => handleRemoveFollower(target.uid)}
-                          title="Remove follower"
-                          className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 active:scale-95 flex items-center space-x-1"
-                        >
-                          <UserMinus size={12} />
-                          <span>Remove</span>
-                        </button>
-                      ) : !isSelf ? (
-                        <button
-                          onClick={() => {
-                            if (!currentUser?.uid) return;
-                            toggleFollow(target.uid).catch(() => {});
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 active:scale-95 ${
-                            isFollowing
-                              ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-white'
-                              : 'bg-sky-500 hover:bg-sky-600 text-white'
-                          }`}
-                        >
-                          {isFollowing ? (
-                            <span className="flex items-center space-x-1">
-                              <Check size={12} />
-                              <span>Following</span>
-                            </span>
-                          ) : (
-                            <span className="flex items-center space-x-1">
+                        <div className="flex items-center space-x-1.5 shrink-0 ml-2">
+                          {!isFollowing && (
+                            <button
+                              onClick={() => {
+                                if (!currentUser?.uid) return;
+                                toggleFollow(target.uid).catch(() => {});
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-neutral-950 dark:bg-white text-white dark:text-black active:scale-95 flex items-center space-x-1"
+                            >
                               <UserPlus size={12} />
-                              <span>Follow</span>
-                            </span>
+                              <span>Follow back</span>
+                            </button>
                           )}
-                        </button>
+                          <button
+                            onClick={() => handleRemoveFollower(target.uid)}
+                            title="Remove follower"
+                            className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-300 active:scale-95 flex items-center space-x-1"
+                          >
+                            <UserMinus size={12} />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      ) : !isSelf ? (
+                        isBlocked ? (
+                          <span className="px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 ml-2 bg-neutral-100 dark:bg-neutral-900 text-neutral-500">
+                            Blocked
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              if (!currentUser?.uid) return;
+                              toggleFollow(target.uid).catch(() => {});
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 active:scale-95 ${
+                              isFollowing
+                                ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-800 dark:text-white'
+                                : 'bg-neutral-950 dark:bg-white hover:opacity-90 text-white dark:text-black'
+                            }`}
+                          >
+                            {isFollowing ? (
+                              <span className="flex items-center space-x-1">
+                                <Check size={12} />
+                                <span>Following</span>
+                                {isMandatory && <Lock size={10} className="opacity-70" />}
+                              </span>
+                            ) : (
+                              <span className="flex items-center space-x-1">
+                                <UserPlus size={12} />
+                                <span>Follow</span>
+                              </span>
+                            )}
+                          </button>
+                        )
                       ) : null}
                     </div>
                   );

@@ -73,13 +73,23 @@ export const AdminStoriesScreen: React.FC = () => {
                   preload="metadata"
                   className="w-full h-full object-cover"
                 />
-              ) : (
+              ) : (story.coverImageUrl || story.imageUrl) ? (
                 <img
                   src={story.coverImageUrl || story.imageUrl}
                   alt={story.caption || 'Story'}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
+              ) : story.videoUrl ? (
+                <video
+                  src={story.videoUrl}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full bg-neutral-900" />
               )}
               {story.mediaType === 'video' && (
                 <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded-full bg-black/65 text-white text-[9px] font-bold flex items-center space-x-1">
@@ -97,7 +107,7 @@ export const AdminStoriesScreen: React.FC = () => {
             {/* Stats */}
             <div className="flex items-center justify-between text-[10px] text-neutral-400">
               <span className="flex items-center space-x-1">
-                <Eye size={12} className="text-sky-500" />
+                <Eye size={12} className="text-neutral-700 dark:text-neutral-300" />
                 <span>{story.viewsCount} views</span>
               </span>
               <span className="flex items-center space-x-1">

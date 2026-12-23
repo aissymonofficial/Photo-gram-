@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { GoldCrownBadge } from './GoldCrownBadge';
+import React, { useState, useEffect } from 'react';
 import { VerifiedBadge } from './VerifiedBadge';
 import { HolographicFrame } from './HolographicFrame';
 import { HologramRingStyle } from '../../types';
+import { DEFAULT_AVATAR_URL } from '../../utils/defaultAvatars';
 
 interface AvatarProps {
   src?: string;
@@ -36,37 +36,42 @@ export const Avatar: React.FC<AvatarProps> = ({
   hasStory = false,
   isStorySeen = false,
   isVerified = false,
-  showCrownCorner = true,
   className = '',
   onClick,
 }) => {
   const [imgError, setImgError] = useState(false);
-  const cfg = sizeConfig[size] || sizeConfig.md;
-  const defaultAvatar = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
 
-  // 1. If hasGoldCrown: Render the Holographic Frame with the chosen style tier
+  useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
+  const cfg = sizeConfig[size] || sizeConfig.md;
+  const defaultAvatar = DEFAULT_AVATAR_URL;
+  const resolvedSrc = imgError || !src ? defaultAvatar : src;
+
+  // 1. If hasGoldCrown: Render the crisp 3-layer Royal VIP Frame around the sharp avatar
   if (hasGoldCrown) {
     return (
       <div
         onClick={onClick}
-        className={`relative inline-flex items-center justify-center shrink-0 select-none ${
+        className={`relative inline-flex items-center justify-center shrink-0 select-none overflow-visible ${
           onClick ? 'cursor-pointer active:scale-95 transition-transform' : ''
         } ${className}`}
       >
         <HolographicFrame size={size} style={hologramRingStyle}>
           <img
-            src={imgError || !src ? defaultAvatar : src}
+            src={resolvedSrc}
             alt={alt}
             onError={() => setImgError(true)}
-            className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900"
-            loading="lazy"
+            className="w-full h-full rounded-full object-cover block"
+            decoding="async"
             referrerPolicy="no-referrer"
           />
         </HolographicFrame>
 
         {/* Verified Badge if verified */}
         {isVerified && (size === 'xl' || size === '2xl') && (
-          <div className="absolute bottom-0 right-0 z-20 pointer-events-none">
+          <div className="absolute bottom-1 right-1 z-40 pointer-events-none">
             <VerifiedBadge size={18} />
           </div>
         )}
@@ -95,11 +100,11 @@ export const Avatar: React.FC<AvatarProps> = ({
         >
           <div className="w-full h-full rounded-full p-[2px] bg-white dark:bg-neutral-950 flex items-center justify-center">
             <img
-              src={imgError || !src ? defaultAvatar : src}
+              src={resolvedSrc}
               alt={alt}
               onError={() => setImgError(true)}
-              className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900"
-              loading="lazy"
+              className="w-full h-full rounded-full object-cover block bg-neutral-100 dark:bg-neutral-900"
+              decoding="async"
               referrerPolicy="no-referrer"
             />
           </div>
@@ -109,22 +114,22 @@ export const Avatar: React.FC<AvatarProps> = ({
         <div className="w-full h-full rounded-full p-[2px] bg-gradient-to-tr from-neutral-200 via-neutral-100 to-neutral-300 dark:from-neutral-800 dark:via-neutral-700 dark:to-neutral-850 shadow-xs ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-center">
           <div className="w-full h-full rounded-full p-[2px] bg-white dark:bg-neutral-950 flex items-center justify-center overflow-hidden">
             <img
-              src={imgError || !src ? defaultAvatar : src}
+              src={resolvedSrc}
               alt={alt}
               onError={() => setImgError(true)}
-              className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900"
-              loading="lazy"
+              className="w-full h-full rounded-full object-cover block bg-neutral-100 dark:bg-neutral-900"
+              decoding="async"
               referrerPolicy="no-referrer"
             />
           </div>
         </div>
       ) : (
         <img
-          src={imgError || !src ? defaultAvatar : src}
+          src={resolvedSrc}
           alt={alt}
           onError={() => setImgError(true)}
-          className="w-full h-full rounded-full object-cover bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/80 shadow-2xs"
-          loading="lazy"
+          className="w-full h-full rounded-full object-cover block bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/80 shadow-2xs"
+          decoding="async"
           referrerPolicy="no-referrer"
         />
       )}
@@ -138,4 +143,3 @@ export const Avatar: React.FC<AvatarProps> = ({
     </div>
   );
 };
-

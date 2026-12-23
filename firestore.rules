@@ -2,9 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // ========================================================================
+    // Core Auth & Role Helpers (Strict non-anonymous mutations & RBAC)
+    // ========================================================================
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isNonAnonymousUser() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isOwner(userId) {
@@ -12,188 +18,581 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (
+      return isNonAnonymousUser() && (
         exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid)) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin" ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "superadmin" ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "super-admin" ||
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "super_admin"
-        ))
+        (
+          request.auth.token.email != null &&
+          request.auth.token.email_verified == true &&
+          exists(/databases/$(database)/documents/adminUsers/$(request.auth.token.email.lower()))
+        ) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+            'admin', 'superadmin', 'super-admin', 'super_admin'
+          ]
+        )
       );
     }
 
-    // Users Collection & user-nested subcollections
+    function hasNoPrivilegedUserFieldsOnCreate(data) {
+      return (
+        (!('role' in data) || data.role == 'user') &&
+        (!('isVerified' in data) || data.isVerified == false) &&
+        (!('hasGoldCrown' in data) || data.hasGoldCrown == false) &&
+        (!('isMandatoryFollow' in data) || data.isMandatoryFollow == false) &&
+        (!('isMandatoryAdminFollow' in data) || data.isMandatoryAdminFollow == false) &&
+        (!('isAdmin' in data) || data.isAdmin == false) &&
+        (!('accountStatus' in data) || data.accountStatus in ['active', 'deactivated'])
+      );
+    }
+
+    function isValidCounterDelta(key) {
+      let oldVal = (key in resource.data && resource.data[key] is number) ? resource.data[key] : 0;
+      let newVal = (key in request.resource.data && request.resource.data[key] is number) ? request.resource.data[key] : 0;
+      return !(key in request.resource.data.diff(resource.data).affectedKeys()) || (
+        newVal >= 0 && (
+          newVal == oldVal + 1 ||
+          newVal == oldVal - 1 ||
+          (oldVal <= 0 && newVal == 0)
+        )
+      );
+    }
+
+    function isConversationParticipant(conversationId) {
+      return isNonAnonymousUser() &&
+        exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+    }
+
+    function isCallParticipant(callId) {
+      return isNonAnonymousUser() &&
+        exists(/databases/$(database)/documents/calls/$(callId)) && (
+          get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid ||
+          get(/databases/$(database)/documents/calls/$(callId)).data.receiverId == request.auth.uid
+        );
+    }
+
+    // ========================================================================
+    // Users & Profile Protection (Prevents Self-Verification / Counter Tampering)
+    // ========================================================================
     match /users/{userId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        isNonAnonymousUser() &&
+        hasNoPrivilegedUserFieldsOnCreate(request.resource.data)
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        isNonAnonymousUser() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'isVerified', 'hasGoldCrown', 'hologramRingStyle',
+          'isMandatoryFollow', 'isMandatoryAdminFollow', 'isAdmin', 'uid'
+        ]) &&
+        (!( 'accountStatus' in request.resource.data.diff(resource.data).affectedKeys() ) ||
+          request.resource.data.accountStatus in ['active', 'deactivated'])
+      ) || (
+        isNonAnonymousUser() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'followersCount', 'followingCount', 'totalLikesCount', 'postsCount', 'updatedAt'
+        ]) &&
+        isValidCounterDelta('followersCount') &&
+        isValidCounterDelta('followingCount') &&
+        isValidCounterDelta('totalLikesCount') &&
+        isValidCounterDelta('postsCount')
+      );
+      allow delete: if isAdmin() || (isOwner(userId) && isNonAnonymousUser());
+
+      match /profileVisitors/{visitorId} {
+        allow read, delete: if isAdmin() || isOwner(userId);
+        allow create, update: if isNonAnonymousUser() &&
+          visitorId == request.auth.uid &&
+          userId != request.auth.uid &&
+          request.resource.data.visitorId == request.auth.uid &&
+          request.resource.data.username is string &&
+          request.resource.data.username.size() > 0 &&
+          request.resource.data.username.size() <= 40;
+      }
+
       match /{allSubcollections=**} {
-        allow read, write: if true;
+        allow read: if isAdmin() || isOwner(userId);
+        allow write: if isAdmin() || (isOwner(userId) && isNonAnonymousUser());
       }
     }
 
-    // Posts Collection & all subcollections (likes, comments, media)
+    // ========================================================================
+    // Posts, Comments, Likes, Polls & Views
+    // ========================================================================
     match /posts/{postId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.authorId == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isNonAnonymousUser() && resource.data.authorId == request.auth.uid) ||
+        (
+          isNonAnonymousUser() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'likesCount', 'commentsCount', 'viewsCount', 'sharesCount', 'repostsCount', 'savesCount', 'updatedAt'
+          ]) &&
+          isValidCounterDelta('likesCount') &&
+          isValidCounterDelta('commentsCount') &&
+          isValidCounterDelta('viewsCount') &&
+          isValidCounterDelta('sharesCount') &&
+          isValidCounterDelta('repostsCount') &&
+          isValidCounterDelta('savesCount')
+        ) ||
+        (
+          isSignedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewsCount', 'updatedAt']) &&
+          isValidCounterDelta('viewsCount') &&
+          request.resource.data.viewsCount >= (('viewsCount' in resource.data && resource.data.viewsCount is number) ? resource.data.viewsCount : 0)
+        );
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.authorId == request.auth.uid);
+
       match /{allSubcollections=**} {
-        allow read, write: if true;
+        allow read: if true;
+        allow write: if isAdmin() || (
+          isNonAnonymousUser() &&
+          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid
+        );
       }
     }
 
-    // Comments & Replies
     match /comments/{commentId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
-    }
-
-    match /commentReplies/{replyId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+      allow read: if true;
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.authorId == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isNonAnonymousUser() && resource.data.authorId == request.auth.uid) ||
+        (
+          isNonAnonymousUser() &&
+          exists(/databases/$(database)/documents/posts/$(resource.data.postId)) &&
+          get(/databases/$(database)/documents/posts/$(resource.data.postId)).data.authorId == request.auth.uid &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'isLikedByCreator', 'isPinned', 'updatedAt'
+          ])
+        ) ||
+        (
+          isNonAnonymousUser() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'likesCount', 'repliesCount', 'poll', 'pollOptions', 'pollTotalVotes', 'updatedAt'
+          ]) &&
+          isValidCounterDelta('likesCount') &&
+          isValidCounterDelta('repliesCount') &&
+          (
+            !('poll' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            (
+              'poll' in resource.data &&
+              request.resource.data.poll is map &&
+              request.resource.data.poll.question == resource.data.poll.question &&
+              request.resource.data.poll.durationHours == resource.data.poll.durationHours
+            )
+          )
+        );
+      allow delete: if isAdmin() || (
+        isNonAnonymousUser() && (
+          resource.data.authorId == request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/posts/$(resource.data.postId)) &&
+            get(/databases/$(database)/documents/posts/$(resource.data.postId)).data.authorId == request.auth.uid
+          )
+        )
+      );
     }
 
     match /commentLikes/{likeId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if isNonAnonymousUser() && request.resource.data.userId == request.auth.uid;
+      allow update: if isNonAnonymousUser() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
     }
 
-    // Likes Collection
+    match /commentPollVotes/{voteId} {
+      allow read: if true;
+      allow create: if isNonAnonymousUser() && request.resource.data.userId == request.auth.uid;
+      allow update: if isNonAnonymousUser() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+    }
+
     match /likes/{likeId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.postId is string &&
+        likeId == request.auth.uid + '_' + request.resource.data.postId;
+      allow update: if isNonAnonymousUser() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
     }
 
-    // Follows & Follow Requests
+    // ========================================================================
+    // Follows & Follow Requests (Protects Mandatory Admin Follow Invariant)
+    // ========================================================================
     match /follows/{followId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow create: if isAdmin() || (
+        isNonAnonymousUser() &&
+        request.resource.data.followerId == request.auth.uid &&
+        request.resource.data.followingId is string &&
+        request.resource.data.followingId != request.auth.uid &&
+        followId == request.auth.uid + '_' + request.resource.data.followingId &&
+        request.resource.data.isMandatoryAdminFollow != true
+      );
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (
+        isNonAnonymousUser() &&
+        (resource.data.followerId == request.auth.uid || resource.data.followingId == request.auth.uid) &&
+        resource.data.isMandatoryAdminFollow != true
+      );
     }
 
     match /followRequests/{requestId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.requesterId == request.auth.uid || resource.data.targetId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && (resource.data.requesterId == request.auth.uid || resource.data.targetId == request.auth.uid));
+      allow create: if isNonAnonymousUser() && request.resource.data.requesterId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && (resource.data.requesterId == request.auth.uid || resource.data.targetId == request.auth.uid));
     }
 
-    // Stories & Story Views
+    // ========================================================================
+    // Stories, Story Views & Saved Posts
+    // ========================================================================
     match /stories/{storyId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+      allow read: if true;
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.authorId == request.auth.uid);
+      allow update: if isAdmin() ||
+        (isNonAnonymousUser() && resource.data.authorId == request.auth.uid) ||
+        (
+          isNonAnonymousUser() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'viewsCount', 'viewersCount', 'reactionsCount', 'updatedAt'
+          ]) &&
+          isValidCounterDelta('viewsCount') &&
+          isValidCounterDelta('viewersCount') &&
+          isValidCounterDelta('reactionsCount')
+        );
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.authorId == request.auth.uid);
     }
 
     match /storyViews/{viewId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow create, update: if isNonAnonymousUser() && request.resource.data.viewerId == request.auth.uid;
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.viewerId == request.auth.uid);
     }
 
-    // Saved Posts & Collections
     match /savedPosts/{saveId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.postId is string &&
+        saveId == request.auth.uid + '_' + request.resource.data.postId;
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
     }
 
     match /collections/{collectionId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+      allow create: if isNonAnonymousUser() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
     }
 
-    // Notifications
+    // ========================================================================
+    // Notifications, Conversations & Direct Messages (Strict Participant Privacy)
+    // ========================================================================
     match /notifications/{notificationId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.recipientId == request.auth.uid || resource.data.senderId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && (resource.data.recipientId == request.auth.uid || resource.data.senderId == request.auth.uid));
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.senderId == request.auth.uid);
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && (resource.data.recipientId == request.auth.uid || resource.data.senderId == request.auth.uid));
     }
 
-    // Conversations & Messages (Top level and recursive subcollections)
     match /conversations/{conversationId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || request.auth.uid in resource.data.participants));
+      allow list: if isAdmin() || (isNonAnonymousUser() && request.auth.uid in resource.data.participants);
+      allow create: if isAdmin() || (
+        isNonAnonymousUser() &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() >= 2 &&
+        request.auth.uid in request.resource.data.participants
+      );
+      allow update: if isAdmin() || (
+        isNonAnonymousUser() &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.participants.size() == resource.data.participants.size() &&
+        request.resource.data.participants.hasAll(resource.data.participants)
+      );
+      allow delete: if isAdmin() || (isNonAnonymousUser() && request.auth.uid in resource.data.participants);
+
+      match /messages/{messageId} {
+        allow read: if isAdmin() || isConversationParticipant(conversationId) || (isNonAnonymousUser() && resource != null && resource.data.senderId == request.auth.uid);
+        allow create: if isAdmin() || (
+          isNonAnonymousUser() &&
+          request.resource.data.senderId == request.auth.uid &&
+          isConversationParticipant(conversationId)
+        );
+        allow update: if isAdmin() || (
+          isNonAnonymousUser() &&
+          resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderId == resource.data.senderId
+        ) || (
+          isConversationParticipant(conversationId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'deliveredTo', 'readBy', 'reactions', 'liked'
+          ])
+        );
+        allow delete: if isAdmin() || (
+          isNonAnonymousUser() &&
+          resource.data.senderId == request.auth.uid
+        );
       }
     }
 
     match /messages/{messageId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+      allow read, write: if isAdmin();
     }
 
-    // WebRTC Signaling Calls & ICE Candidates
+    match /notes/{noteId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() || (isOwner(noteId) && isNonAnonymousUser() && request.resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin() || (isNonAnonymousUser() && (isOwner(noteId) || resource.data.userId == request.auth.uid));
+    }
+
+    // ========================================================================
+    // WebRTC Calls & ICE Candidates (Caller & Receiver Only)
+    // ========================================================================
     match /calls/{callId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.callerId == request.auth.uid || resource.data.receiverId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && (resource.data.callerId == request.auth.uid || resource.data.receiverId == request.auth.uid));
+      allow create: if isNonAnonymousUser() && request.resource.data.callerId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && (resource.data.callerId == request.auth.uid || resource.data.receiverId == request.auth.uid));
+
+      match /callerCandidates/{candidateId} {
+        allow read, write: if isAdmin() || isCallParticipant(callId);
+      }
+      match /receiverCandidates/{candidateId} {
+        allow read, write: if isAdmin() || isCallParticipant(callId);
       }
     }
 
-    // Reports & Verification
+    // ========================================================================
+    // Live Streams & Broadcast Rooms
+    // ========================================================================
+    match /live_streams/{roomId} {
+      allow read: if true;
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.hostId == request.auth.uid);
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && resource.data.hostId == request.auth.uid);
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isNonAnonymousUser() && request.resource.data.userId == request.auth.uid;
+        allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+      }
+      match /reactions/{reactionId} {
+        allow read: if true;
+        allow create: if isNonAnonymousUser() && request.resource.data.userId == request.auth.uid;
+        allow delete: if isAdmin();
+      }
+      match /viewers/{viewerId} {
+        allow read: if true;
+        allow create, update, delete: if isAdmin() || (isOwner(viewerId) && isNonAnonymousUser());
+      }
+    }
+
+    // ========================================================================
+    // Reports, Verification & Gold Crown Billing Requests (No Tampering / No Auto-Approve)
+    // ========================================================================
     match /reports/{reportId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.reporterId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.reporterId == request.auth.uid);
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
     }
 
     match /verificationRequests/{reqId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
     }
 
-    // Gold Crown Purchase Requests
     match /goldCrownRequests/{reqId} {
-      allow read, write: if true;
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.userId == request.auth.uid);
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
     }
 
-    // Payment Gateway & Pricing Configuration
-    match /paymentSettings/{settingId} {
-      allow read, write: if true;
+    // ========================================================================
+    // Shop Products & Orders
+    // ========================================================================
+    match /shopProducts/{productId} {
+      allow read: if true;
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.sellerUid == request.auth.uid);
+      allow update, delete: if isAdmin() || (isNonAnonymousUser() && resource.data.sellerUid == request.auth.uid);
     }
 
-    match /countAdjustmentLogs/{logId} {
-      allow read, write: if true;
+    match /shopOrders/{orderId} {
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.buyerUid == request.auth.uid || resource.data.sellerUid == request.auth.uid || (resource.data.sellerIds is list && request.auth.uid in resource.data.sellerIds)));
+      allow list: if isAdmin() || (isNonAnonymousUser() && (resource.data.buyerUid == request.auth.uid || resource.data.sellerUid == request.auth.uid || (resource.data.sellerIds is list && request.auth.uid in resource.data.sellerIds)));
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.buyerUid == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update: if isAdmin() || (
+        isNonAnonymousUser() && (
+          (resource.data.sellerUid == request.auth.uid || (resource.data.sellerIds is list && request.auth.uid in resource.data.sellerIds)) ||
+          (
+            resource.data.buyerUid == request.auth.uid &&
+            resource.data.status == 'pending' &&
+            request.resource.data.status == 'cancelled' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        )
+      );
+      allow delete: if isAdmin();
     }
 
-    // Admin Specific Collections
-    match /adminUsers/{adminId} {
-      allow read, write: if true;
-    }
-
-    match /adminAuditLogs/{logId} {
-      allow read, write: if true;
-    }
-
+    // ========================================================================
+    // Platform Settings, Announcements & Admin Security (Strict RBAC)
+    // ========================================================================
     match /platformSettings/{settingId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /paymentSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     match /announcements/{announcementId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /adminUsers/{adminId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow read, write: if isAdmin();
     }
 
     match /moderationActions/{actionId} {
-      allow read, write: if true;
+      allow read, write: if isAdmin();
     }
 
-    // Shop Products (Creator Marketplace)
-    match /shopProducts/{productId} {
-      allow read, write: if true;
+    match /countAdjustmentLogs/{logId} {
+      allow read, write: if isAdmin();
     }
 
-    // Connection testing
-    match /_connection_test/{docId} {
-      allow read, write: if true;
+    match /adminSecurity/{adminUid} {
+      allow read, write: if isOwner(adminUid) && isAdmin();
     }
 
-    // Live Streams & Broadcast Rooms (Real-time comments, reactions, viewers)
-    match /live_streams/{roomId} {
-      allow read, write: if true;
-      match /{allSubcollections=**} {
-        allow read, write: if true;
-      }
+    // ========================================================================
+    // Boost Marketplace (Settings, Orders & Anti-Duplicate TrxID Registry)
+    // ========================================================================
+    match /boostSettings/{settingId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
-    // Notes collection
-    match /notes/{noteId} {
-      allow read, write: if true;
+    match /boostOrders/{orderId} {
+      allow get: if isAdmin() || (isNonAnonymousUser() && (resource == null || resource.data.customerId == request.auth.uid));
+      allow list: if isAdmin() || (isNonAnonymousUser() && resource.data.customerId == request.auth.uid);
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.paymentStatus == 'Payment Verification Pending' &&
+        request.resource.data.fulfillmentStatus == 'Pending' &&
+        request.resource.data.totalAmount is number &&
+        request.resource.data.totalAmount > 0 &&
+        request.resource.data.services is list &&
+        request.resource.data.services.size() > 0 &&
+        request.resource.data.services.size() <= 5 &&
+        request.resource.data.paymentMethod in ['bkash', 'nagad', 'rocket'] &&
+        request.resource.data.trxId is string &&
+        request.resource.data.trxId.size() >= 4 &&
+        request.resource.data.trxId.size() <= 64 &&
+        request.resource.data.trxIdUpper is string &&
+        request.resource.data.trxIdUpper.matches('^[A-Z0-9_-]{4,64}$') &&
+        request.resource.data.screenshotUrl is string &&
+        request.resource.data.screenshotUrl.size() > 0 &&
+        request.resource.data.targetPostId is string &&
+        request.resource.data.targetPostId.size() > 0 &&
+        existsAfter(/databases/$(database)/documents/boostTrxRegistry/$(request.resource.data.paymentMethod + '_' + request.resource.data.trxIdUpper));
+      allow update: if isAdmin() || (
+        isNonAnonymousUser() &&
+        resource.data.customerId == request.auth.uid &&
+        resource.data.paymentStatus == 'Additional Info Requested' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'customerResponseNote', 'paymentStatus', 'history', 'updatedAt'
+        ]) &&
+        request.resource.data.paymentStatus == 'Payment Verification Pending'
+      );
+      allow delete: if isAdmin();
     }
 
-    // Catch-all rule ensuring uninterrupted real-time sync across any subcollection or document
+    match /boostTrxRegistry/{trxKey} {
+      allow get: if isAdmin() || isNonAnonymousUser();
+      allow list: if isAdmin();
+      allow create: if isNonAnonymousUser() &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.orderId is string &&
+        request.resource.data.paymentMethod in ['bkash', 'nagad', 'rocket'] &&
+        request.resource.data.trxIdUpper is string &&
+        request.resource.data.trxIdUpper.matches('^[A-Z0-9_-]{4,64}$') &&
+        trxKey == request.resource.data.paymentMethod + '_' + request.resource.data.trxIdUpper;
+      allow update, delete: if isAdmin();
+    }
+
+    match /boostInternalNotes/{orderId} {
+      allow read, write: if isAdmin();
+    }
+
+    // ========================================================================
+    // Public Android App (APK) Release Metadata (Admin-managed, Telegram-backed)
+    // ========================================================================
+    match /appSettings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ========================================================================
+    // Private Videos (Owner & Admin Only)
+    // ========================================================================
+    match /privateVideos/{videoId} {
+      allow read: if isAdmin() || (isNonAnonymousUser() && resource.data.authorId == request.auth.uid);
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.authorId == request.auth.uid);
+      allow update: if isAdmin() || (isNonAnonymousUser() && resource.data.authorId == request.auth.uid && request.resource.data.authorId == request.auth.uid);
+      allow delete: if isAdmin() || (isNonAnonymousUser() && resource.data.authorId == request.auth.uid);
+    }
+
+    // ========================================================================
+    // Deleted Video Archive & Audit Logs (Telegram Media Retained; Admin Read)
+    // ========================================================================
+    match /deletedVideoArchives/{archiveId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || (
+        isNonAnonymousUser() &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.deletionStatus == 'deleted' &&
+        request.resource.data.storageRetentionStatus == 'retained'
+      );
+    }
+
+    match /videoArchiveAuditLogs/{logId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isAdmin() || (isNonAnonymousUser() && request.resource.data.actorUid == request.auth.uid);
+    }
+
+    // ========================================================================
+    // Default Deny Catch-All (Zero Unintended Collection Access)
+    // ========================================================================
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

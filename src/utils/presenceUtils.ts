@@ -11,16 +11,7 @@ export const isUserOnline = (user?: Partial<UserProfile> | null): boolean => {
 
   // If user explicitly navigated away or logged out
   if (user.isOnline === false) {
-    if (!user.lastActive) return false;
-    try {
-      const timeMs = user.lastActive?.toDate 
-        ? user.lastActive.toDate().getTime() 
-        : new Date(user.lastActive).getTime();
-      // Only keep online if there was an active event within the last 15s
-      return !isNaN(timeMs) && (Date.now() - timeMs < 15_000);
-    } catch {
-      return false;
-    }
+    return false;
   }
 
   // If user is marked online or boolean was true

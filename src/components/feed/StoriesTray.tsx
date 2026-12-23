@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Avatar } from '../common/Avatar';
 import { Story, UserProfile } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { parseFirestoreDate } from '../../utils/firestoreUtils';
 
 interface StoriesTrayProps {
   stories: Story[];
@@ -17,15 +18,15 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
   onCreateStory,
   onViewProfile,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, allAccounts } = useAuth();
 
   // Filter active (non-expired) stories: created within last 24 hours or expiresAt > now
   const activeStories = React.useMemo(() => {
     const now = Date.now();
     return (stories || []).filter(s => {
       if (!s) return false;
-      const createdTime = s.createdAt ? new Date(s.createdAt).getTime() : 0;
-      const expiresTime = s.expiresAt ? new Date(s.expiresAt).getTime() : createdTime + 86400000;
+      const createdTime = s.createdAt ? parseFirestoreDate(s.createdAt, 0).getTime() : 0;
+      const expiresTime = s.expiresAt ? parseFirestoreDate(s.expiresAt, createdTime + 86400000).getTime() : createdTime + 86400000;
       return expiresTime > now || (now - createdTime < 86400000);
     });
   }, [stories]);
@@ -47,15 +48,16 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
   }, [activeStories, currentUser?.uid]);
 
   return (
-    <div className="w-full py-2 px-2.5 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-center space-x-2.5 bg-white dark:bg-black select-none shrink-0">
+    <div className="w-full py-2.5 px-3 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-center space-x-2.5 bg-white dark:bg-black select-none shrink-0">
       {/* 1. Current User's Story Item */}
-      <div className="flex flex-col items-center space-y-1 shrink-0 w-[56px]">
-        <div className="relative">
+      <div className="flex flex-col items-center space-y-1 shrink-0 w-[66px]">
+        <div className="relative overflow-visible">
           <Avatar
             src={currentUser?.photoURL}
             alt={currentUser?.username || 'Your story'}
             size="lg"
             hasGoldCrown={currentUser?.hasGoldCrown}
+            hologramRingStyle={currentUser?.hologramRingStyle}
             hasStory={!!myStory}
             isStorySeen={false}
             onClick={() => {
@@ -72,7 +74,7 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
               e.stopPropagation();
               onCreateStory();
             }}
-            className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-sky-500 hover:bg-sky-400 text-white flex items-center justify-center border-2 border-white dark:border-black shadow-xs active:scale-90 transition-transform cursor-pointer"
+            className="absolute bottom-0.5 right-0.5 z-30 w-4 h-4 rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black flex items-center justify-center border-2 border-white dark:border-black shadow-xs active:scale-90 transition-transform cursor-pointer"
             aria-label="Add to Story"
             title="Add to Story"
           >
@@ -85,27 +87,31 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
       </div>
 
       {/* 2. Other Users' Stories */}
-      {otherStories.map((story) => (
-        <div
-          key={story.id}
-          onClick={() => onOpenStory(story)}
-          className="flex flex-col items-center space-y-1 shrink-0 w-[56px] cursor-pointer group"
-        >
-          <div className="transform group-active:scale-95 transition-transform">
-            <Avatar
-              src={story.authorPhotoURL}
-              alt={story.authorUsername}
-              size="lg"
-              hasGoldCrown={story.authorHasGoldCrown}
-              hasStory={true}
-              isStorySeen={false}
-            />
+      {otherStories.map((story) => {
+        const liveAuthor = allAccounts.find(u => u.uid === story.authorId);
+        return (
+          <div
+            key={story.id}
+            onClick={() => onOpenStory(story)}
+            className="flex flex-col items-center space-y-1 shrink-0 w-[66px] cursor-pointer group"
+          >
+            <div className="transform group-active:scale-95 transition-transform overflow-visible">
+              <Avatar
+                src={liveAuthor?.photoURL || story.authorPhotoURL}
+                alt={liveAuthor?.username || story.authorUsername}
+                size="lg"
+                hasGoldCrown={liveAuthor?.hasGoldCrown ?? story.authorHasGoldCrown}
+                hologramRingStyle={liveAuthor?.hologramRingStyle}
+                hasStory={true}
+                isStorySeen={false}
+              />
+            </div>
+            <span className="text-[10px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
+              {liveAuthor?.username || story.authorUsername}
+            </span>
           </div>
-          <span className="text-[10px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
-            {story.authorUsername}
-          </span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

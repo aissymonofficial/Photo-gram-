@@ -99,10 +99,10 @@ export const AdminAutoFollowScreen: React.FC = () => {
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-28 text-neutral-900 dark:text-neutral-100">
       
       {/* 1. Feature Status Banner */}
-      <div className="p-3 rounded-2xl bg-purple-600/10 border border-purple-500/25 space-y-2.5">
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center space-x-2 min-w-0">
-            <div className="p-2 rounded-xl bg-purple-600 text-white shrink-0">
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black shrink-0">
               <Lock size={17} />
             </div>
             <div className="min-w-0">
@@ -119,8 +119,8 @@ export const AdminAutoFollowScreen: React.FC = () => {
             onClick={handleToggleAutoFollow}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
               autoFollowConfig.enabled
-                ? 'bg-emerald-500 text-white'
-                : 'bg-neutral-300 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-neutral-200 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
             }`}
           >
             {autoFollowConfig.enabled ? 'চালু' : 'বন্ধ'}
@@ -141,8 +141,10 @@ export const AdminAutoFollowScreen: React.FC = () => {
           <button
             onClick={handleApplyToAll}
             disabled={isApplying || !autoFollowConfig.enabled}
-            className={`py-2 px-3 rounded-xl text-white text-xs font-bold active:scale-95 flex items-center justify-center space-x-1.5 disabled:opacity-40 transition-colors ${
-              confirmApplyAll ? 'bg-amber-600' : 'bg-purple-600 hover:bg-purple-700'
+            className={`py-2 px-3 rounded-xl text-xs font-bold active:scale-95 flex items-center justify-center space-x-1.5 disabled:opacity-40 transition-colors ${
+              confirmApplyAll
+                ? 'bg-amber-500 text-black'
+                : 'bg-neutral-950 dark:bg-white text-white dark:text-black hover:opacity-90'
             }`}
           >
             <RefreshCw size={13} className={isApplying ? 'animate-spin' : ''} />
@@ -197,19 +199,19 @@ export const AdminAutoFollowScreen: React.FC = () => {
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider flex items-center space-x-1.5">
-            <Lock size={12} className="text-purple-500" />
+            <Lock size={12} className="text-neutral-900 dark:text-white" />
             <span>লক করা আইডি তালিকা ({lockedUsers.length})</span>
           </span>
-          <span className="text-[11px] text-purple-500 font-semibold">
+          <span className="text-[11px] text-neutral-700 dark:text-neutral-300 font-semibold">
             আনফলো নিষিদ্ধ
           </span>
         </div>
 
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {lockedUsers.map(user => (
             <div
               key={user.uid}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-purple-500/30 shadow-xs flex items-center justify-between"
+              className="p-3 rounded-2xl bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 flex items-center justify-between"
             >
               <div className="flex items-center space-x-3 min-w-0">
                 <Avatar
@@ -225,7 +227,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
                     {user.hasGoldCrown && <GoldCrownBadge size={13} />}
                   </div>
                   <span className="text-[11px] text-neutral-500 truncate">{user.displayName}</span>
-                  <span className="text-[10px] text-purple-500 font-bold flex items-center space-x-1 mt-0.5">
+                  <span className="text-[10px] text-neutral-700 dark:text-neutral-300 font-bold flex items-center space-x-1 mt-0.5">
                     <Lock size={10} />
                     <span>ফলো লক কার্যকর (Mandatory Follow Lock)</span>
                   </span>
@@ -260,7 +262,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
             placeholder="ইউজারনেম, নাম বা ইমেইল দিয়ে খুঁজুন..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl pl-9 pr-3.5 py-2 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-purple-500"
+            className="w-full bg-neutral-100 dark:bg-neutral-900 rounded-xl pl-9 pr-3.5 py-2 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden focus:ring-1 focus:ring-neutral-900 dark:focus:ring-white"
           />
         </div>
 
@@ -274,7 +276,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
             availableUsers.map(user => (
               <div
                 key={user.uid}
-                className="p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/60 flex items-center justify-between"
+                className="p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 flex items-center justify-between"
               >
                 <div className="flex items-center space-x-2.5 min-w-0">
                   <Avatar
@@ -294,7 +296,7 @@ export const AdminAutoFollowScreen: React.FC = () => {
 
                 <button
                   onClick={() => toggleFollowLockUser(user.uid, true)}
-                  className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0"
+                  className="px-2.5 py-1 rounded-lg bg-neutral-950 dark:bg-white hover:opacity-90 text-white dark:text-black text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0"
                 >
                   <Plus size={12} />
                   <span>যুক্ত করুন</span>
@@ -319,10 +321,10 @@ export const AdminAutoFollowScreen: React.FC = () => {
             autoFollowAuditLogs.map(log => (
               <div
                 key={log.id}
-                className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 text-xs space-y-1"
+                className="p-3 rounded-2xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-xs space-y-1"
               >
                 <div className="flex items-center justify-between font-bold">
-                  <span className="text-purple-500">{log.action}</span>
+                  <span className="text-neutral-900 dark:text-white">{log.action}</span>
                   <span className="text-[10px] text-neutral-400">
                     {new Date(log.timestamp).toLocaleDateString()}
                   </span>

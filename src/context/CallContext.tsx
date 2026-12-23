@@ -1,7 +1,26 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { doc, setDoc, onSnapshot, updateDoc, deleteDoc, serverTimestamp, collection, query, where } from 'firebase/firestore';
+import {
+  doc,
+  setDoc,
+  addDoc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+  collection,
+  query,
+  where,
+} from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { CallSession, UserProfile } from '../types';
+import { getDefaultAvatar } from '../utils/defaultAvatars';
+import {
+  requestCallMediaStream,
+  requestCameraPreviewStream,
+  stopMediaStream,
+} from '../utils/mediaPermissions';
 import { useAuth } from './AuthContext';
 
 interface CallContextType {
@@ -12,6 +31,8 @@ interface CallContextType {
   isVideoOff: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  callError: string | null;
+  clearCallError: () => void;
   startCall: (targetUser: UserProfile, type: 'audio' | 'video') => Promise<void>;
   acceptCall: () => Promise<void>;
   rejectCall: () => Promise<void>;
@@ -39,29 +60,62 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isVideoOff, setIsVideoOff] = useState<boolean>(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [callError, setCallError] = useState<string | null>(null);
 
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
 
-  const pcRef = useRef<RTCPeerConnection | null>(null);
-  const timerRef = useRef<any>(null);
+  const clearCallError = () => setCallError(null);
 
-  // Clean local media tracks
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const candidateUnsubsRef = useRef<Array<() => void>>([]);
+  const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const remoteAnswerAppliedRef = useRef<boolean>(false);
+  const callSessionSeqRef = useRef<number>(0);
+
+  const clearCandidateListeners = () => {
+    candidateUnsubsRef.current.forEach((unsub) => {
+      try {
+        unsub();
+      } catch {}
+    });
+    candidateUnsubsRef.current = [];
+    pendingIceCandidatesRef.current = [];
+    remoteAnswerAppliedRef.current = false;
+  };
+
+  const flushPendingIceCandidates = async (pc: RTCPeerConnection) => {
+    const queued = [...pendingIceCandidatesRef.current];
+    pendingIceCandidatesRef.current = [];
+    for (const candidateInit of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidateInit));
+      } catch {}
+    }
+  };
+
   const cleanupMedia = () => {
-    if (localStream) {
-      localStream.getTracks().forEach(track => {
-        try { track.stop(); } catch (e) {}
-      });
+    callSessionSeqRef.current += 1;
+    clearCandidateListeners();
+    if (localStreamRef.current) {
+      stopMediaStream(localStreamRef.current);
+      localStreamRef.current = null;
       setLocalStream(null);
     }
-    if (remoteStream) {
-      remoteStream.getTracks().forEach(track => {
-        try { track.stop(); } catch (e) {}
-      });
+    if (remoteStreamRef.current) {
+      stopMediaStream(remoteStreamRef.current);
+      remoteStreamRef.current = null;
       setRemoteStream(null);
     }
     if (pcRef.current) {
-      try { pcRef.current.close(); } catch (e) {}
+      try {
+        pcRef.current.ontrack = null;
+        pcRef.current.onicecandidate = null;
+        pcRef.current.close();
+      } catch {}
       pcRef.current = null;
     }
     if (timerRef.current) {
@@ -75,28 +129,32 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Real-time listener for incoming calls for the logged-in user
   useEffect(() => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid) {
+      setIncomingCall(null);
+      return;
+    }
 
     try {
       const callsRef = collection(db, 'calls');
-      const q = query(
-        callsRef,
-        where('receiverId', '==', currentUser.uid)
-      );
+      const q = query(callsRef, where('receiverId', '==', currentUser.uid));
 
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const callingDocs = snapshot.docs
-          .map(d => ({ ...d.data(), id: d.id } as CallSession))
-          .filter(c => c.status === 'calling');
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          const callingDocs = snapshot.docs
+            .map((d) => ({ ...d.data(), id: d.id } as CallSession))
+            .filter((c) => c.status === 'calling');
 
-        if (callingDocs.length > 0) {
-          setIncomingCall(callingDocs[0]);
-        } else {
-          setIncomingCall(null);
+          if (callingDocs.length > 0) {
+            setIncomingCall(callingDocs[0]);
+          } else {
+            setIncomingCall(null);
+          }
+        },
+        (err) => {
+          console.warn('Call listener note:', err);
         }
-      }, (err) => {
-        console.warn('Call listener note:', err);
-      });
+      );
 
       return () => unsubscribe();
     } catch (err) {
@@ -104,146 +162,257 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [currentUser?.uid]);
 
-  // Real-time listener on the active call document
+  // Real-time listener on the active call document (status + caller receiving SDP answer)
   useEffect(() => {
     if (!activeCall?.id) return;
 
     try {
       const callDocRef = doc(db, 'calls', activeCall.id);
-      const unsubscribe = onSnapshot(callDocRef, (snap) => {
-        if (snap.exists()) {
+      const unsubscribe = onSnapshot(
+        callDocRef,
+        async (snap) => {
+          if (!snap.exists()) {
+            setActiveCall(null);
+            setIncomingCall(null);
+            cleanupMedia();
+            return;
+          }
           const data = snap.data() as CallSession;
           if (data.status === 'rejected' || data.status === 'ended') {
             setActiveCall(null);
             setIncomingCall(null);
             cleanupMedia();
-          } else if (data.status === 'connected' && activeCall.status !== 'connected') {
-            setActiveCall(prev => prev ? { ...prev, status: 'connected' } : null);
+            return;
           }
+
+          if (data.status === 'connected') {
+            setActiveCall((prev) => (prev && prev.status !== 'connected' ? { ...prev, status: 'connected' } : prev));
+          }
+
+          const pc = pcRef.current;
+          if (
+            pc &&
+            currentUser?.uid === data.callerId &&
+            data.answer &&
+            !remoteAnswerAppliedRef.current &&
+            !pc.currentRemoteDescription
+          ) {
+            try {
+              remoteAnswerAppliedRef.current = true;
+              await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+              await flushPendingIceCandidates(pc);
+            } catch (err) {
+              remoteAnswerAppliedRef.current = false;
+              console.warn('Set remote answer error:', err);
+            }
+          }
+        },
+        (err) => {
+          console.warn('Active call listener note:', err);
         }
-      }, (err) => {
-        console.warn('Active call listener note:', err);
-      });
+      );
 
       return () => unsubscribe();
     } catch (e) {
       console.warn(e);
     }
-  }, [activeCall?.id, activeCall?.status]);
+  }, [activeCall?.id, currentUser?.uid]);
 
   // Duration timer
   useEffect(() => {
     if (activeCall?.status === 'connected') {
       timerRef.current = setInterval(() => {
-        setCallDuration(prev => prev + 1);
+        setCallDuration((prev) => prev + 1);
       }, 1000);
-    } else {
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    return () => {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [activeCall?.status]);
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      cleanupMedia();
+    };
+  }, []);
+
+  const createPeerConnection = (callId: string, localCandidatesCollection: 'callerCandidates' | 'receiverCandidates', remoteCandidatesCollection: 'callerCandidates' | 'receiverCandidates', stream: MediaStream) => {
+    const pc = new RTCPeerConnection(rtcConfig);
+    pcRef.current = pc;
+
+    stream.getTracks().forEach((track) => {
+      pc.addTrack(track, stream);
+    });
+
+    const inboundStream = new MediaStream();
+    remoteStreamRef.current = inboundStream;
+    setRemoteStream(inboundStream);
+
+    pc.ontrack = (event) => {
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach((t) => {
+          if (!inboundStream.getTracks().some((existing) => existing.id === t.id)) {
+            inboundStream.addTrack(t);
+          }
+        });
+      } else if (event.track) {
+        if (!inboundStream.getTracks().some((existing) => existing.id === event.track.id)) {
+          inboundStream.addTrack(event.track);
+        }
+      }
+      setRemoteStream(new MediaStream(inboundStream.getTracks()));
+    };
+
+    const localCandidatesRef = collection(db, 'calls', callId, localCandidatesCollection);
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        addDoc(localCandidatesRef, event.candidate.toJSON()).catch(() => {});
+      }
+    };
+
+    const remoteCandidatesRef = collection(db, 'calls', callId, remoteCandidatesCollection);
+    const unsubRemoteCandidates = onSnapshot(
+      remoteCandidatesRef,
+      (snapshot) => {
+        snapshot.docChanges().forEach(async (change) => {
+          if (change.type === 'added') {
+            const candidateData = change.doc.data() as RTCIceCandidateInit;
+            if (pc.remoteDescription) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(candidateData));
+              } catch {}
+            } else {
+              pendingIceCandidatesRef.current.push(candidateData);
+            }
+          }
+        });
+      },
+      () => {}
+    );
+    candidateUnsubsRef.current.push(unsubRemoteCandidates);
+
+    return pc;
+  };
+
+  const acquireUserMedia = async (type: 'audio' | 'video'): Promise<MediaStream> => {
+    const res = await requestCallMediaStream(type, facingMode);
+    if (!res.stream) {
+      throw new Error(
+        res.error ||
+          (type === 'audio'
+            ? 'কল করতে মাইক্রোফোনের অনুমতি (Allow) দিন।'
+            : 'ভিডিও কল করতে ক্যামেরা ও মাইক্রোফোনের অনুমতি (Allow) দিন।')
+      );
+    }
+    return res.stream;
+  };
+
   const startCall = async (targetUser: UserProfile, type: 'audio' | 'video') => {
-    if (!currentUser) return;
+    if (!currentUser?.uid) return;
+    cleanupMedia();
+    setCallError(null);
 
     const callId = `call_${Date.now()}_${currentUser.uid}`;
-    const newCall: CallSession = {
+    const callRef = doc(db, 'calls', callId);
+    const baseCall: CallSession = {
       id: callId,
       callerId: currentUser.uid,
       callerName: currentUser.displayName || currentUser.username,
-      callerPhoto: currentUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
+      callerPhoto: currentUser.photoURL || getDefaultAvatar(currentUser.uid),
       callerHasGoldCrown: !!currentUser.hasGoldCrown,
       receiverId: targetUser.uid,
       receiverName: targetUser.displayName || targetUser.username,
-      receiverPhoto: targetUser.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
-      type: type,
+      receiverPhoto: targetUser.photoURL || getDefaultAvatar(targetUser.uid),
+      type,
       status: 'calling',
       createdAt: serverTimestamp(),
     };
 
-    setActiveCall(newCall);
+    setActiveCall(baseCall);
+    const mySeq = ++callSessionSeqRef.current;
 
     try {
-      // 1. Write call session to Firestore for real-time signaling
-      const callRef = doc(db, 'calls', callId);
-      await setDoc(callRef, {
-        ...newCall,
-        createdAt: serverTimestamp(),
-      });
-
-      // 2. Request user media with crystal-clear HD audio and video constraints
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: type === 'video' ? {
-            facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30 }
-          } : false,
-        }).catch((err) => {
-          console.warn('Microphone/Camera permission prompt note:', err);
-          return new MediaStream();
-        });
-
-        setLocalStream(stream);
-
-        const pc = new RTCPeerConnection(rtcConfig);
-        pcRef.current = pc;
-
-        stream.getTracks().forEach(track => {
-          pc.addTrack(track, stream);
-        });
-
-        pc.ontrack = (event) => {
-          if (event.streams && event.streams[0]) {
-            setRemoteStream(event.streams[0]);
-          }
-        };
+      const stream = await acquireUserMedia(type);
+      // If user hung up while browser permission dialog was open, immediately release tracks
+      if (mySeq !== callSessionSeqRef.current) {
+        stopMediaStream(stream);
+        return;
       }
-    } catch (err) {
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+
+      // Write base call doc before ICE candidate subcollections
+      await setDoc(callRef, baseCall);
+
+      const pc = createPeerConnection(callId, 'callerCandidates', 'receiverCandidates', stream);
+      const offerDesc = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: type === 'video',
+      });
+      await pc.setLocalDescription(offerDesc);
+
+      await updateDoc(callRef, {
+        offer: {
+          type: offerDesc.type,
+          sdp: offerDesc.sdp,
+        },
+      });
+    } catch (err: any) {
       console.warn('Call initiation note:', err);
+      setCallError(err?.message || 'কল সংযোগ শুরু করা যায়নি।');
     }
   };
 
   const acceptCall = async () => {
     if (!incomingCall) return;
-    const callData = { ...incomingCall, status: 'connected' as const };
+    setCallError(null);
+    const callTarget = incomingCall;
+    const callData: CallSession = { ...callTarget, status: 'connected' };
     setActiveCall(callData);
     setIncomingCall(null);
+    const mySeq = ++callSessionSeqRef.current;
 
     try {
-      // Update Firestore document to notify caller in real-time
-      const callDoc = doc(db, 'calls', incomingCall.id);
-      await updateDoc(callDoc, { status: 'connected' }).catch(() => {});
-
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: callData.type === 'video' ? {
-            facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          } : false,
-        }).catch(() => new MediaStream());
-
-        setLocalStream(stream);
+      const stream = await acquireUserMedia(callData.type);
+      if (mySeq !== callSessionSeqRef.current) {
+        stopMediaStream(stream);
+        return;
       }
-    } catch (e) {
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+
+      const pc = createPeerConnection(callData.id, 'receiverCandidates', 'callerCandidates', stream);
+      const callDocRef = doc(db, 'calls', callData.id);
+      const snap = await getDoc(callDocRef);
+      const latestData = snap.exists() ? (snap.data() as CallSession) : callTarget;
+
+      if (latestData.offer) {
+        await pc.setRemoteDescription(new RTCSessionDescription(latestData.offer));
+        await flushPendingIceCandidates(pc);
+
+        const answerDesc = await pc.createAnswer();
+        await pc.setLocalDescription(answerDesc);
+
+        await updateDoc(callDocRef, {
+          status: 'connected',
+          answer: {
+            type: answerDesc.type,
+            sdp: answerDesc.sdp,
+          },
+        });
+      } else {
+        await updateDoc(callDocRef, { status: 'connected' });
+      }
+    } catch (e: any) {
       console.warn('Accept call stream note:', e);
+      setCallError(e?.message || 'কল গ্রহণ করতে সমস্যা হয়েছে।');
     }
   };
 
@@ -260,61 +429,89 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const endCall = async () => {
-    if (activeCall) {
+    const endingCallId = activeCall?.id;
+    setActiveCall(null);
+    setIncomingCall(null);
+    cleanupMedia();
+
+    if (endingCallId) {
       try {
-        const callDoc = doc(db, 'calls', activeCall.id);
+        const callDoc = doc(db, 'calls', endingCallId);
         await updateDoc(callDoc, { status: 'ended' }).catch(() => {});
+        const [callerCands, receiverCands] = await Promise.all([
+          getDocs(collection(db, 'calls', endingCallId, 'callerCandidates')).catch(() => null),
+          getDocs(collection(db, 'calls', endingCallId, 'receiverCandidates')).catch(() => null),
+        ]);
+        const deletions: Promise<void>[] = [];
+        callerCands?.forEach((d) => deletions.push(deleteDoc(d.ref).catch(() => {})));
+        receiverCands?.forEach((d) => deletions.push(deleteDoc(d.ref).catch(() => {})));
+        await Promise.allSettled(deletions);
         await deleteDoc(callDoc).catch(() => {});
       } catch (e) {
         console.warn(e);
       }
     }
-    setActiveCall(null);
-    setIncomingCall(null);
-    cleanupMedia();
   };
 
   const toggleMute = () => {
-    if (localStream) {
-      const audioTracks = localStream.getAudioTracks();
-      audioTracks.forEach(track => {
+    const stream = localStreamRef.current;
+    if (stream) {
+      stream.getAudioTracks().forEach((track) => {
         track.enabled = isMuted;
       });
     }
-    setIsMuted(prev => !prev);
+    setIsMuted((prev) => !prev);
   };
 
   const toggleVideo = () => {
-    if (localStream) {
-      const videoTracks = localStream.getVideoTracks();
-      videoTracks.forEach(track => {
+    const stream = localStreamRef.current;
+    if (stream) {
+      stream.getVideoTracks().forEach((track) => {
         track.enabled = isVideoOff;
       });
     }
-    setIsVideoOff(prev => !prev);
+    setIsVideoOff((prev) => !prev);
   };
 
   const switchCamera = async () => {
-    if (!localStream || activeCall?.type !== 'video') return;
+    const stream = localStreamRef.current;
+    if (!stream || activeCall?.type !== 'video') return;
     const newFacing = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(newFacing);
 
+    const reqSeq = callSessionSeqRef.current;
     try {
-      localStream.getVideoTracks().forEach(t => t.stop());
-      const newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: newFacing },
-        audio: !isMuted,
-      });
+      const existingAudioTracks = stream.getAudioTracks();
+      const camRes = await requestCameraPreviewStream(newFacing);
+      if (!camRes.stream) {
+        if (camRes.error && reqSeq === callSessionSeqRef.current) setCallError(camRes.error);
+        return;
+      }
+      const newVideoStream = camRes.stream;
 
-      const newVideoTrack = newStream.getVideoTracks()[0];
-      if (pcRef.current && newVideoTrack) {
+      const newVideoTrack = newVideoStream.getVideoTracks()[0];
+      if (!newVideoTrack) {
+        stopMediaStream(newVideoStream);
+        return;
+      }
+
+      if (reqSeq !== callSessionSeqRef.current || localStreamRef.current !== stream || activeCall?.type !== 'video') {
+        stopMediaStream(newVideoStream);
+        return;
+      }
+
+      stream.getVideoTracks().forEach((t) => t.stop());
+
+      if (pcRef.current) {
         const senders = pcRef.current.getSenders();
-        const videoSender = senders.find(s => s.track?.kind === 'video');
+        const videoSender = senders.find((s) => s.track?.kind === 'video');
         if (videoSender) {
-          videoSender.replaceTrack(newVideoTrack);
+          await videoSender.replaceTrack(newVideoTrack);
         }
       }
-      setLocalStream(newStream);
+      const nextStream = new MediaStream([newVideoTrack, ...existingAudioTracks]);
+      localStreamRef.current = nextStream;
+      setLocalStream(nextStream);
     } catch (e) {
       console.warn('Switch camera error:', e);
     }
@@ -330,6 +527,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isVideoOff,
         localStream,
         remoteStream,
+        callError,
+        clearCallError,
         startCall,
         acceptCall,
         rejectCall,

@@ -135,10 +135,10 @@ export const AdminSettingsScreen: React.FC = () => {
       </div>
 
       {/* Telegram Storage Status Card */}
-      <div className="p-3.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 space-y-2.5">
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 space-y-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <div className="p-1.5 rounded-lg bg-sky-500/15 text-sky-500">
+            <div className="p-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-neutral-950 dark:text-white">
               <HardDrive size={15} />
             </div>
             <div>
@@ -160,10 +160,10 @@ export const AdminSettingsScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-[11px] bg-neutral-50 dark:bg-neutral-800/60 p-2.5 rounded-xl border border-neutral-100 dark:border-neutral-800">
+        <div className="grid grid-cols-2 gap-2 text-[11px] bg-neutral-50 dark:bg-neutral-900 p-2.5 rounded-xl border border-neutral-100 dark:border-neutral-800">
           <div>
             <span className="text-neutral-400 block text-[9px] uppercase font-bold">Channel Username</span>
-            <span className="font-bold text-sky-500">{telegramStatus?.channelUsername || '@aissocialcity'}</span>
+            <span className="font-bold text-neutral-950 dark:text-white">{telegramStatus?.channelUsername || '@aissocialcity'}</span>
           </div>
           <div>
             <span className="text-neutral-400 block text-[9px] uppercase font-bold">Channel ID</span>
@@ -176,7 +176,7 @@ export const AdminSettingsScreen: React.FC = () => {
             href={telegramStatus?.channelLink || 'https://t.me/aissocialcity'}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sky-500 hover:underline font-semibold flex items-center space-x-1 shrink-0"
+            className="text-neutral-950 dark:text-white hover:underline font-semibold flex items-center space-x-1 shrink-0"
           >
             <span>t.me/aissocialcity</span>
             <ExternalLink size={10} />
@@ -185,7 +185,7 @@ export const AdminSettingsScreen: React.FC = () => {
             type="button"
             onClick={handleVerifyTelegram}
             disabled={verifyingTelegram}
-            className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 font-bold flex items-center space-x-1 transition-colors disabled:opacity-60"
+            className="px-2.5 py-1 rounded-lg bg-neutral-950 dark:bg-white text-white dark:text-black font-bold flex items-center space-x-1 transition-colors disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw size={11} className={verifyingTelegram ? 'animate-spin' : ''} />
             <span>{verifyingTelegram ? 'যাচাই হচ্ছে...' : 'সংযোগ যাচাই করুন'}</span>
@@ -268,7 +268,7 @@ export const AdminSettingsScreen: React.FC = () => {
           {/* Telegram Channel / Group */}
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300 flex items-center space-x-1.5">
-              <Send size={13} className="text-sky-400" />
+              <Send size={13} className="text-neutral-950 dark:text-white" />
               <span>Telegram Channel URL</span>
             </label>
             <input
@@ -276,7 +276,7 @@ export const AdminSettingsScreen: React.FC = () => {
               value={telegramUrl}
               onChange={e => setTelegramUrl(e.target.value)}
               placeholder="https://t.me/aissocialcity"
-              className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full bg-neutral-100 dark:bg-neutral-900 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-400"
             />
           </div>
 
@@ -291,14 +291,14 @@ export const AdminSettingsScreen: React.FC = () => {
               value={whatsappUrl}
               onChange={e => setWhatsappUrl(e.target.value)}
               placeholder="https://wa.me/8801700000000"
-              className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full bg-neutral-100 dark:bg-neutral-900 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
           {/* Facebook Page */}
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300 flex items-center space-x-1.5">
-              <LinkIcon size={13} className="text-blue-500" />
+              <LinkIcon size={13} className="text-neutral-950 dark:text-white" />
               <span>Facebook Page URL</span>
             </label>
             <input
@@ -306,14 +306,14 @@ export const AdminSettingsScreen: React.FC = () => {
               value={facebookUrl}
               onChange={e => setFacebookUrl(e.target.value)}
               placeholder="https://facebook.com/AiSSYMON"
-              className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full bg-neutral-100 dark:bg-neutral-900 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-400"
             />
           </div>
 
           {/* Support Email */}
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300 flex items-center space-x-1.5">
-              <Mail size={13} className="text-purple-400" />
+              <Mail size={13} className="text-neutral-950 dark:text-white" />
               <span>Official Support Email</span>
             </label>
             <input
@@ -321,7 +321,7 @@ export const AdminSettingsScreen: React.FC = () => {
               value={supportEmail}
               onChange={e => setSupportEmail(e.target.value)}
               placeholder="support@aissymon.com"
-              className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full bg-neutral-100 dark:bg-neutral-900 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-white placeholder-neutral-400 border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-400"
             />
           </div>
 
@@ -413,11 +413,13 @@ export const AdminSettingsScreen: React.FC = () => {
           <button
             onClick={() => handleToggle('allowVerificationRequests')}
             className={`w-12 h-6 rounded-full transition-colors relative p-0.5 ${
-              platformSettings.allowVerificationRequests ? 'bg-sky-500' : 'bg-neutral-300 dark:bg-neutral-700'
+              platformSettings.allowVerificationRequests ? 'bg-neutral-950 dark:bg-white' : 'bg-neutral-300 dark:bg-neutral-700'
             }`}
           >
-            <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
-              platformSettings.allowVerificationRequests ? 'translate-x-6' : 'translate-x-0'
+            <div className={`w-5 h-5 rounded-full transition-transform ${
+              platformSettings.allowVerificationRequests
+                ? 'translate-x-6 bg-white dark:bg-black'
+                : 'translate-x-0 bg-white'
             }`} />
           </button>
         </div>

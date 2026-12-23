@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Flag, CheckCircle2, ChevronRight, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Flag, CheckCircle2, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAdmin } from '../../context/AdminContext';
 
@@ -46,6 +46,14 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   const handleSubmit = async () => {
     if (!selectedReason) return;
+    if (!currentUser?.uid) {
+      setErrorText('রিপোর্ট পাঠাতে অনুগ্রহ করে প্রথমে লগইন করুন।');
+      return;
+    }
+    if (targetType === 'user' && targetId === currentUser.uid) {
+      setErrorText('আপনি নিজের অ্যাকাউন্টে রিপোর্ট করতে পারবেন না।');
+      return;
+    }
     setIsSubmitting(true);
     setErrorText(null);
     try {
@@ -53,8 +61,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         await submitReport({
           targetId,
           targetType,
-          reporterId: currentUser?.uid || 'anonymous',
-          reporterUsername: currentUser?.username || 'anonymous_user',
+          reporterId: currentUser.uid,
+          reporterUsername: currentUser.username,
           reason: selectedReason,
           details: details.trim() || undefined,
           targetAuthorUsername,
@@ -63,7 +71,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       }
       setIsSuccess(true);
     } catch (err: any) {
-      setErrorText('Failed to submit report. Please try again.');
+      setErrorText(err?.message || 'Failed to submit report. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -79,29 +87,24 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl overflow-hidden shadow-2xl border border-neutral-200 dark:border-neutral-800 select-none flex flex-col max-h-[85vh]"
-        >
-          {/* Header */}
-          <div className="h-12 px-4 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between shrink-0">
-            <div className="flex items-center space-x-2">
-              <Flag size={18} className="text-rose-500" />
-              <h2 className="font-bold text-sm text-neutral-900 dark:text-white">Report</h2>
-            </div>
-            <button
-              onClick={handleClose}
-              className="p-1 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 active:scale-90"
-            >
-              <X size={20} />
-            </button>
-          </div>
+      <div className="fixed inset-0 z-[70] w-full h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white select-none flex flex-col overflow-hidden">
+        {/* Full-Screen Top Header */}
+        <div className="h-12 px-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center space-x-2.5 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+          <button
+            type="button"
+            onClick={handleClose}
+            className="min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+            aria-label="Back"
+          >
+            <ArrowLeft size={21} />
+          </button>
+          <Flag size={17} className="text-rose-500" />
+          <h2 className="font-bold text-sm tracking-tight">Report</h2>
+        </div>
 
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto p-4 no-scrollbar">
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="w-full max-w-2xl mx-auto p-4 pb-20">
             {isSuccess ? (
               <div className="py-8 px-4 text-center space-y-4">
                 <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
@@ -193,7 +196,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               </div>
             )}
           </div>
-        </motion.div>
+        </div>
       </div>
     </AnimatePresence>
   );

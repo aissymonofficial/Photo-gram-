@@ -130,8 +130,8 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
                   {currentValue.toLocaleString()}
                 </span>
               </div>
-              <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800">
-                <span className="text-[10px] text-sky-600 dark:text-sky-400 block font-medium">New Value</span>
+              <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-950 border border-neutral-900 dark:border-white">
+                <span className="text-[10px] text-neutral-600 dark:text-neutral-300 block font-medium">New Value</span>
                 <input
                   type="number"
                   min="0"
@@ -139,7 +139,7 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
                   placeholder="Enter value..."
                   value={newValue}
                   onChange={e => setNewValue(e.target.value)}
-                  className="w-full bg-transparent text-sm font-bold text-sky-600 dark:text-sky-400 focus:outline-hidden"
+                  className="w-full bg-transparent text-sm font-bold text-neutral-950 dark:text-white focus:outline-hidden"
                 />
               </div>
             </div>
@@ -154,7 +154,7 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
                 placeholder="e.g. Legacy follower sync correction"
                 value={reason}
                 onChange={e => setReason(e.target.value)}
-                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs focus:outline-hidden focus:border-sky-500"
+                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs focus:outline-hidden focus:border-neutral-900 dark:focus:border-white"
               />
             </div>
 
@@ -176,7 +176,7 @@ export const AdminCountCorrectionModal: React.FC<AdminCountCorrectionModalProps>
               <button
                 type="submit"
                 disabled={isSubmitting || !newValue || !reason.trim()}
-                className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-bold shadow-md disabled:opacity-40"
+                className="flex-1 py-2 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold disabled:opacity-40"
               >
                 {isSubmitting ? 'Recording...' : 'Apply Correction'}
               </button>

@@ -16,6 +16,7 @@ import { VerificationRequest } from '../../types';
 import { useAdmin } from '../../context/AdminContext';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
+import { sanitizeExternalUrl } from '../../utils/urlUtils';
 
 export const AdminVerificationScreen: React.FC = () => {
   const { 
@@ -63,14 +64,14 @@ export const AdminVerificationScreen: React.FC = () => {
   return (
     <div className="w-full flex-1 p-3.5 space-y-4 overflow-y-auto no-scrollbar pb-24 text-neutral-900 dark:text-neutral-100">
       {/* Header Banner */}
-      <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-between gap-2">
-        <div className="flex items-center space-x-2 min-w-0">
-          <div className="p-2 rounded-xl bg-sky-500 text-white shrink-0">
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-black border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+        <div className="flex items-center space-x-2.5 min-w-0">
+          <div className="p-2 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black shrink-0">
             <CheckCircle2 size={18} />
           </div>
           <div className="min-w-0">
             <h2 className="text-xs font-extrabold truncate">ভেরিফিকেশন কন্ট্রোল</h2>
-            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 block truncate">
+            <span className="text-[10px] text-neutral-500 block truncate">
               {verifiedUsers.length} জন ভেরিফাইড ইউজার
             </span>
           </div>
@@ -78,7 +79,7 @@ export const AdminVerificationScreen: React.FC = () => {
 
         <button
           onClick={() => setShowDirectVerifyModal(true)}
-          className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0"
+          className="px-3 py-1.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black text-[11px] font-bold active:scale-95 flex items-center space-x-1 shrink-0 cursor-pointer"
         >
           <Plus size={13} />
           <span>ব্যাজ দিন</span>
@@ -86,7 +87,7 @@ export const AdminVerificationScreen: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-neutral-100 dark:border-neutral-800 text-[11px] font-bold">
+      <div className="flex border-b border-neutral-200 dark:border-neutral-800 text-[11px] font-bold">
         {[
           { id: 'pending', label: `পেন্ডিং (${verificationRequests.filter(r => r.status === 'pending').length})` },
           { id: 'approved', label: `ভেরিফাইড (${verifiedUsers.length})` },
@@ -95,10 +96,10 @@ export const AdminVerificationScreen: React.FC = () => {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={`flex-1 pb-2 text-center border-b-2 transition-colors ${
+            className={`flex-1 pb-2 text-center border-b-2 transition-colors cursor-pointer ${
               activeTab === tab.id
-                ? 'border-sky-500 text-sky-500'
-                : 'border-transparent text-neutral-400 hover:text-neutral-200'
+                ? 'border-neutral-950 dark:border-white text-neutral-950 dark:text-white'
+                : 'border-transparent text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
             }`}
           >
             {tab.label}
@@ -156,7 +157,7 @@ export const AdminVerificationScreen: React.FC = () => {
                   <span className="font-bold text-xs">@{req.username}</span>
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                     req.status === 'pending'
-                      ? 'bg-sky-50 dark:bg-sky-950 text-sky-500 border border-sky-200 dark:border-sky-800'
+                      ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-950 dark:text-white border border-neutral-300 dark:border-neutral-700'
                       : req.status === 'approved'
                       ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-500'
                       : 'bg-red-50 dark:bg-red-950 text-red-500'
@@ -190,7 +191,7 @@ export const AdminVerificationScreen: React.FC = () => {
           <div className="w-full max-w-sm bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-3xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
               <div className="flex items-center space-x-1.5 font-bold text-sm">
-                <CheckCircle2 size={16} className="text-sky-500" />
+                <VerifiedBadge size={16} />
                 <span>Review Request: @{selectedReq.username}</span>
               </div>
               <button onClick={() => setSelectedReq(null)} className="p-1 rounded-full text-neutral-400">
@@ -198,7 +199,7 @@ export const AdminVerificationScreen: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 text-xs space-y-1.5">
+            <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-900 text-xs space-y-1.5">
               <div>
                 <span className="text-[10px] text-neutral-400 block font-bold uppercase">Full Name</span>
                 <span className="font-semibold">{selectedReq.fullName}</span>
@@ -209,15 +210,24 @@ export const AdminVerificationScreen: React.FC = () => {
               </div>
               <div>
                 <span className="text-[10px] text-neutral-400 block font-bold uppercase">Submitted Proof / Portfolio</span>
-                <a
-                  href={selectedReq.documentProofUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sky-500 font-bold flex items-center space-x-1 pt-0.5 truncate"
-                >
-                  <span className="truncate">{selectedReq.documentProofUrl}</span>
-                  <ExternalLink size={12} className="shrink-0" />
-                </a>
+                {(() => {
+                  const safeProofHref = sanitizeExternalUrl(selectedReq.documentProofUrl);
+                  return safeProofHref ? (
+                    <a
+                      href={safeProofHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neutral-950 dark:text-white underline font-bold flex items-center space-x-1 pt-0.5 truncate"
+                    >
+                      <span className="truncate">{selectedReq.documentProofUrl}</span>
+                      <ExternalLink size={12} className="shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="text-neutral-500 text-xs block pt-0.5 truncate">
+                      {selectedReq.documentProofUrl || 'Invalid proof link'}
+                    </span>
+                  );
+                })()}
               </div>
             </div>
 
@@ -243,7 +253,7 @@ export const AdminVerificationScreen: React.FC = () => {
               </button>
               <button
                 onClick={() => handleReview(true)}
-                className="flex-1 py-2.5 rounded-xl bg-sky-500 text-white text-xs font-bold shadow-md active:scale-95 flex items-center justify-center space-x-1"
+                className="flex-1 py-2.5 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold shadow-md active:scale-95 flex items-center justify-center space-x-1"
               >
                 <Check size={14} />
                 <span>Approve & Verify</span>
@@ -295,7 +305,7 @@ export const AdminVerificationScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!directUserUid}
-                  className="flex-1 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold shadow-md disabled:opacity-40"
+                  className="flex-1 py-2 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold shadow-md disabled:opacity-40"
                 >
                   Grant Badge
                 </button>

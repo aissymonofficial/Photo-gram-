@@ -11,20 +11,47 @@ interface LoginModalProps {
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenSignup, initialEmail }) => {
-  const { loginWithEmail } = useAuth();
+  const { loginWithEmail, resetPassword } = useAuth();
   const [email, setEmail] = useState(initialEmail || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
   const [loading, setLoading] = useState(false);
 
   React.useEffect(() => {
     if (initialEmail) {
       setEmail(initialEmail);
     }
+    if (isOpen) {
+      setError(null);
+      setResetNotice(null);
+    }
   }, [initialEmail, isOpen]);
 
   if (!isOpen) return null;
+
+  const handleForgotPassword = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      setError('পাসওয়ার্ড রিসেট করতে উপরে আপনার সঠিক ইমেইল ঠিকানা লিখুন।');
+      setResetNotice(null);
+      return;
+    }
+    setError(null);
+    setResetNotice(null);
+    setResetting(true);
+    try {
+      await resetPassword(cleanEmail, '');
+      setResetNotice(`পাসওয়ার্ড রিসেট লিংক ${cleanEmail} ঠিকানায় পাঠানো হয়েছে। ইনবক্স বা স্প্যাম ফোল্ডার দেখুন।`);
+    } catch (err: any) {
+      setError(err?.message || 'পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি।');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,6 +74,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
     }
 
     setError(null);
+    setResetNotice(null);
     setLoading(true);
 
     try {
@@ -107,6 +135,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
             </div>
           )}
 
+          {resetNotice && (
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs leading-snug">
+              {resetNotice}
+            </div>
+          )}
+
           {/* Login Form: Strictly Email & Password */}
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
@@ -127,9 +161,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onOpenS
             </div>
 
             <div>
-              <label className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400 block mb-1">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  disabled={resetting}
+                  className="text-[11px] font-semibold text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  {resetting ? 'Sending...' : 'Forgot Password?'}
+                </button>
+              </div>
               <div className="relative flex items-center">
                 <input
                   type={showPassword ? 'text' : 'password'}

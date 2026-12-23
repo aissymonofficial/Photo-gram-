@@ -169,7 +169,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[135] bg-black/95 flex flex-col justify-between max-w-[430px] mx-auto text-white">
+    <div className="fixed inset-0 z-[135] bg-black/95 flex flex-col justify-between max-w-2xl mx-auto text-white">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-800">
         <button onClick={onClose} className="p-1.5 text-neutral-300 hover:text-white">
@@ -179,7 +179,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         <button
           onClick={handleExport}
           disabled={isApplying}
-          className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center space-x-1 disabled:opacity-50"
+          className="px-3 py-1.5 rounded-lg bg-white hover:bg-neutral-200 text-black text-xs font-bold flex items-center space-x-1 disabled:opacity-50"
         >
           <Check size={14} />
           <span>{isApplying ? 'প্রসেস...' : 'প্রয়োগ'}</span>
@@ -233,7 +233,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   onClick={() => setAspectRatio(ratio)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                     aspectRatio === ratio
-                      ? 'bg-sky-500 border-sky-500 text-white'
+                      ? 'bg-white border-white text-black'
                       : 'bg-neutral-800 border-neutral-700 text-neutral-300'
                   }`}
                 >
@@ -273,7 +273,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             step={0.05}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="flex-1 accent-sky-500 h-1.5"
+            className="flex-1 accent-white h-1.5"
           />
           <span className="text-[11px] font-mono text-neutral-300 w-10 text-right">{zoom.toFixed(1)}x</span>
         </div>

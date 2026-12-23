@@ -1,124 +1,157 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, QrCode, Share2, Copy, Check, Sparkles, Camera } from 'lucide-react';
+import { ArrowLeft, Share2, Copy, Check, Sparkles, Loader2 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { useAuth } from '../../context/AuthContext';
-import { Avatar } from '../common/Avatar';
-import { VerifiedBadge } from '../common/VerifiedBadge';
-import { GoldCrownBadge } from '../common/GoldCrownBadge';
+import { DEFAULT_AVATAR_URL } from '../../utils/defaultAvatars';
+import { copyToClipboardSafe } from '../../utils/clipboardUtils';
 
 interface QrCodeModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const GRADIENTS = [
-  'from-pink-500 via-purple-500 to-indigo-600',
-  'from-amber-400 via-rose-500 to-purple-600',
-  'from-emerald-400 via-teal-500 to-sky-600',
-  'from-neutral-900 via-neutral-800 to-neutral-700',
+const CARD_STYLES = [
+  'bg-black text-white border border-neutral-800',
+  'bg-neutral-900 text-white border border-neutral-700',
+  'bg-white text-black border border-neutral-200',
+  'bg-neutral-100 text-black border border-neutral-300',
 ];
 
 export const QrCodeModal: React.FC<QrCodeModalProps> = ({ isOpen, onClose }) => {
   const { currentUser } = useAuth();
-  const [gradientIdx, setGradientIdx] = useState(0);
+  const [styleIdx, setStyleIdx] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrError, setQrError] = useState<string | null>(null);
+
+  const username = currentUser?.username || '';
+  const profileUrl =
+    typeof window !== 'undefined' && username
+      ? `${window.location.origin}/#@${username}`
+      : username
+        ? `/#@${username}`
+        : '';
+
+  useEffect(() => {
+    if (!isOpen || !profileUrl) return;
+    let cancelled = false;
+    setQrError(null);
+    QRCode.toDataURL(profileUrl, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: 'H',
+      color: {
+        dark: '#171717ff',
+        light: '#ffffffff',
+      },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setQrDataUrl('');
+          setQrError('Unable to generate QR code');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, profileUrl]);
 
   if (!isOpen || !currentUser) return null;
 
-  const handleCopyLink = () => {
-    navigator.clipboard?.writeText(`https://aissymon.app/@${currentUser.username}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const isLightCard = styleIdx >= 2;
+
+  const handleCopyLink = async () => {
+    if (!profileUrl) return;
+    const ok = await copyToClipboardSafe(profileUrl);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleShareProfile = async () => {
+    if (!profileUrl) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `@${currentUser.username} on Social City`,
+          text: `Check out @${currentUser.username} on Social City`,
+          url: profileUrl,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard when native share is dismissed or unavailable
+      }
+    }
+    await handleCopyLink();
   };
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm select-none p-3">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0"
-        />
-
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0, y: 15 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.95, opacity: 0, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="w-full max-w-sm bg-neutral-950 text-white rounded-3xl p-5 border border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between">
+      <div className="fixed inset-0 z-[60] w-full h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white flex flex-col overflow-hidden select-none">
+        {/* Full-Screen Top Header */}
+        <div className="h-12 px-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+          <div className="flex items-center space-x-2.5">
             <button
-              onClick={() => setGradientIdx((gradientIdx + 1) % GRADIENTS.length)}
-              className="text-xs font-semibold text-neutral-300 hover:text-white flex items-center space-x-1 px-2.5 py-1 rounded-full bg-neutral-800/80 border border-neutral-700"
-            >
-              <Sparkles size={12} className="text-amber-400" />
-              <span>Tap to Change Color</span>
-            </button>
-            <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-full text-neutral-400 hover:text-white"
+              className="min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              aria-label="Back"
             >
-              <X size={20} />
+              <ArrowLeft size={21} />
             </button>
+            <span className="font-bold text-sm tracking-tight">QR code</span>
           </div>
+          <button
+            type="button"
+            onClick={() => setStyleIdx((styleIdx + 1) % CARD_STYLES.length)}
+            className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white flex items-center space-x-1 px-2.5 py-1 rounded-full bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 cursor-pointer"
+          >
+            <Sparkles size={12} />
+            <span>Switch Style</span>
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto no-scrollbar flex items-center justify-center">
+          <div className="w-full max-w-sm mx-auto p-4 pb-20 space-y-5">
 
           {/* QR Code Banner Container */}
           <div
-            onClick={() => setGradientIdx((gradientIdx + 1) % GRADIENTS.length)}
-            className={`cursor-pointer rounded-3xl p-6 bg-gradient-to-br ${GRADIENTS[gradientIdx]} flex flex-col items-center justify-center space-y-4 shadow-xl transition-all duration-300`}
+            onClick={() => setStyleIdx((styleIdx + 1) % CARD_STYLES.length)}
+            className={`cursor-pointer rounded-3xl p-6 ${CARD_STYLES[styleIdx]} flex flex-col items-center justify-center space-y-4 shadow-xl transition-all duration-300`}
           >
-            {/* Embedded QR Visual */}
-            <div className="bg-white p-4 rounded-2xl shadow-lg flex flex-col items-center justify-center relative">
+            {/* Scannable QR Visual */}
+            <div className="bg-white p-4 rounded-2xl shadow-lg border border-neutral-200 flex flex-col items-center justify-center relative">
               <div className="w-40 h-40 bg-white flex items-center justify-center relative">
-                {/* Visual stylized QR pattern */}
-                <svg viewBox="0 0 100 100" className="w-full h-full fill-neutral-900">
-                  <rect x="5" y="5" width="25" height="25" rx="4" />
-                  <rect x="10" y="10" width="15" height="15" fill="white" rx="2" />
-                  <rect x="13" y="13" width="9" height="9" rx="1" />
-
-                  <rect x="70" y="5" width="25" height="25" rx="4" />
-                  <rect x="75" y="10" width="15" height="15" fill="white" rx="2" />
-                  <rect x="78" y="13" width="9" height="9" rx="1" />
-
-                  <rect x="5" y="70" width="25" height="25" rx="4" />
-                  <rect x="10" y="75" width="15" height="15" fill="white" rx="2" />
-                  <rect x="13" y="78" width="9" height="9" rx="1" />
-
-                  {/* Data blocks */}
-                  <rect x="35" y="8" width="8" height="8" rx="1" />
-                  <rect x="48" y="8" width="12" height="8" rx="1" />
-                  <rect x="35" y="22" width="15" height="8" rx="1" />
-                  <rect x="55" y="22" width="8" height="8" rx="1" />
-
-                  <rect x="8" y="38" width="8" height="12" rx="1" />
-                  <rect x="22" y="38" width="18" height="8" rx="1" />
-                  <rect x="8" y="54" width="14" height="8" rx="1" />
-
-                  <rect x="44" y="44" width="12" height="12" rx="2" />
-                  <rect x="62" y="38" width="12" height="8" rx="1" />
-                  <rect x="80" y="38" width="12" height="12" rx="1" />
-
-                  <rect x="38" y="68" width="12" height="8" rx="1" />
-                  <rect x="55" y="62" width="8" height="14" rx="1" />
-                  <rect x="68" y="68" width="18" height="8" rx="1" />
-                  <rect x="38" y="82" width="18" height="10" rx="1" />
-                  <rect x="62" y="82" width="12" height="10" rx="1" />
-                  <rect x="80" y="82" width="12" height="10" rx="1" />
-                </svg>
-
-                {/* Center mini avatar */}
-                <div className="absolute inset-0 m-auto w-10 h-10 rounded-full border-2 border-white shadow-md overflow-hidden flex items-center justify-center bg-white">
+                {qrDataUrl ? (
                   <img
-                    src={currentUser.photoURL}
-                    alt={currentUser.username}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
+                    src={qrDataUrl}
+                    alt={`QR code for @${currentUser.username}`}
+                    className="w-full h-full object-contain rounded-lg"
                   />
-                </div>
+                ) : qrError ? (
+                  <span className="text-[11px] text-rose-500 text-center px-2 font-semibold">
+                    {qrError}
+                  </span>
+                ) : (
+                  <Loader2 size={24} className="animate-spin text-neutral-400" />
+                )}
+
+                {/* Center mini avatar (safe with Error Correction Level H) */}
+                {qrDataUrl && (
+                  <div className="absolute inset-0 m-auto w-8 h-8 rounded-full border-2 border-white shadow-md overflow-hidden flex items-center justify-center bg-white">
+                    <img
+                      src={currentUser.photoURL || DEFAULT_AVATAR_URL}
+                      alt={currentUser.username}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                )}
               </div>
 
               <span className="font-bold text-neutral-900 text-xs mt-2 font-mono">
@@ -126,7 +159,7 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({ isOpen, onClose }) => 
               </span>
             </div>
 
-            <div className="text-center text-white drop-shadow-md">
+            <div className={`text-center ${isLightCard ? 'text-black' : 'text-white'}`}>
               <span className="text-xs font-bold uppercase tracking-wider">
                 Social City Profile QR
               </span>
@@ -136,22 +169,25 @@ export const QrCodeModal: React.FC<QrCodeModalProps> = ({ isOpen, onClose }) => 
           {/* Action Buttons */}
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
+              type="button"
               onClick={handleCopyLink}
-              className="py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors"
+              className="py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-neutral-950 dark:text-white text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
             >
-              {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+              {copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
               <span>{copied ? 'Copied!' : 'Copy Link'}</span>
             </button>
 
             <button
-              onClick={handleCopyLink}
-              className="py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors shadow-md shadow-sky-500/20"
+              type="button"
+              onClick={handleShareProfile}
+              className="py-2.5 rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
             >
               <Share2 size={14} />
               <span>Share Profile</span>
             </button>
           </div>
-        </motion.div>
+          </div>
+        </div>
       </div>
     </AnimatePresence>
   );

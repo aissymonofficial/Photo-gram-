@@ -1,13 +1,13 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  X, 
-  ShieldCheck, 
-  Key, 
-  User, 
-  Lock, 
-  CreditCard, 
-  Sparkles, 
+import {
+  ArrowLeft,
+  ShieldCheck,
+  Key,
+  User,
+  Lock,
+  CreditCard,
+  Sparkles,
   ChevronRight,
   Smartphone,
   CheckCircle2
@@ -37,42 +37,38 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs select-none p-3">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="absolute inset-0"
-        />
+      <motion.div
+        initial={{ x: '100%' }}
+        animate={{ x: 0 }}
+        exit={{ x: '100%' }}
+        transition={{ type: 'spring', damping: 30, stiffness: 320 }}
+        className="fixed inset-0 z-[60] w-full h-[100dvh] bg-white dark:bg-black text-neutral-950 dark:text-white flex flex-col overflow-hidden select-none"
+      >
+        {/* Full-Screen Top Header */}
+        <div className="h-12 px-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center space-x-2.5 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[40px] min-h-[40px] -ml-1.5 flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+            aria-label="Back"
+          >
+            <ArrowLeft size={21} />
+          </button>
+          <span className="font-bold text-sm tracking-tight">Accounts Center</span>
+        </div>
 
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0, y: 15 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.95, opacity: 0, y: 15 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-          className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar text-neutral-900 dark:text-neutral-100"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-1.5">
-              <span className="font-extrabold text-xs tracking-wider uppercase text-sky-500">Social City</span>
-              <span className="text-xs text-neutral-400">• Accounts Center</span>
+        {/* Full-Screen Scrollable Content */}
+        <div className="flex-1 overflow-y-auto no-scrollbar">
+          <div className="w-full max-w-2xl mx-auto p-4 pb-20 space-y-5">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-1.5">
+                <span className="font-extrabold text-xs tracking-wider uppercase text-neutral-950 dark:text-white">Social City</span>
+                <span className="text-xs text-neutral-400">• Accounts Center</span>
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                Manage your connected experiences, account security, personal info, and ad settings across Social City.
+              </p>
             </div>
-            <button
-              onClick={onClose}
-              className="p-1 rounded-full text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            <h2 className="font-bold text-lg">Accounts Center</h2>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Manage your connected experiences, account security, personal info, and ad settings across Social City.
-            </p>
-          </div>
 
           {/* Connected Profiles Card */}
           <div className="bg-neutral-50 dark:bg-neutral-800/60 rounded-2xl p-3 border border-neutral-200/70 dark:border-neutral-800 flex items-center justify-between">
@@ -181,13 +177,14 @@ export const AccountCenterModal: React.FC<AccountCenterModalProps> = ({
           <div className="pt-2 text-center">
             <button
               onClick={onClose}
-              className="w-full py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-xs font-bold transition-colors"
+              className="w-full py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-xs font-bold transition-colors cursor-pointer"
             >
               Done
             </button>
           </div>
-        </motion.div>
-      </div>
+          </div>
+        </div>
+      </motion.div>
     </AnimatePresence>
   );
 };

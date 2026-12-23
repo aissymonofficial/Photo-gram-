@@ -12,6 +12,7 @@ import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../uti
 import { CameraCaptureModal } from '../media/CameraCaptureModal';
 import { ImageEditorModal } from '../media/ImageEditorModal';
 import { uploadMediaToTelegram } from '../../utils/telegramMedia';
+import { DEFAULT_AVATAR_PRESETS } from '../../utils/defaultAvatars';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -20,14 +21,7 @@ interface AuthModalProps {
   promptMessage?: string;
 }
 
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80',
-];
+const AVATAR_PRESETS = DEFAULT_AVATAR_PRESETS;
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
@@ -311,7 +305,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.94, opacity: 0, y: 15 }}
             transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-            className="w-full max-w-sm bg-white dark:bg-neutral-950 rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-3.5 max-h-[92vh] overflow-y-auto no-scrollbar text-neutral-950 dark:text-white"
+            className="w-full max-w-sm bg-white dark:bg-black rounded-3xl p-5 border border-neutral-200 dark:border-neutral-800 shadow-2xl z-10 overflow-hidden flex flex-col space-y-3.5 max-h-[92vh] overflow-y-auto no-scrollbar text-neutral-950 dark:text-white"
           >
             {/* Header */}
             <div className="flex items-center justify-between">

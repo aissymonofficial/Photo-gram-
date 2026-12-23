@@ -6,6 +6,7 @@ import { Avatar } from '../common/Avatar';
 import { CameraCaptureModal } from '../media/CameraCaptureModal';
 import { ImageEditorModal } from '../media/ImageEditorModal';
 import { uploadMediaToTelegram } from '../../utils/telegramMedia';
+import { DEFAULT_AVATAR_PRESETS } from '../../utils/defaultAvatars';
 
 interface SignupModalProps {
   isOpen: boolean;
@@ -13,13 +14,7 @@ interface SignupModalProps {
   onOpenLogin: (prefillEmail?: string) => void;
 }
 
-const AVATAR_PRESETS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
-];
+const AVATAR_PRESETS = DEFAULT_AVATAR_PRESETS;
 
 export const SignupModal: React.FC<SignupModalProps> = ({ isOpen, onClose, onOpenLogin }) => {
   const { signupWithEmail, loginWithEmail, checkUsernameAvailability, updateUserProfile, allAccounts } = useAuth();

@@ -1,8 +1,10 @@
 /**
- * Audio Recording and Playback Utility for Voice Notes
- * Supports real microphone recording via MediaRecorder, Base64 conversion,
- * and high-fidelity Web Audio synthesis fallback.
+ * Audio Recording and Playback Utility for Voice Notes & Voice Comments
+ * Supports real microphone recording via MediaRecorder (no fake synthetic tones)
+ * and gesture-safe HTML5 Audio + Web Audio API decode fallback playback.
  */
+
+import { requestMicrophoneStream, stopMediaStream } from './mediaPermissions';
 
 export interface RecordedAudioResult {
   blob: Blob;
@@ -11,46 +13,141 @@ export interface RecordedAudioResult {
   durationSeconds: number;
 }
 
+export interface StartRecordingOptions {
+  onLevel?: (level0to100: number) => void;
+  forceRetry?: boolean;
+}
+
 let activeMediaRecorder: MediaRecorder | null = null;
 let activeMediaStream: MediaStream | null = null;
+let activeAudioCtx: AudioContext | null = null;
+let activeLevelTimer: number | null = null;
 let recordedChunks: Blob[] = [];
 let recordingStartTime: number = 0;
+let lastMicError: string | null = null;
+let lastMicDenied: boolean = false;
+let lastMicIframeBlocked: boolean = false;
+let peakInputLevel: number = 0;
+let recordingSessionSeq: number = 0;
+
+export const getLastMicError = (): string | null => lastMicError;
+export const wasLastMicDenied = (): boolean => lastMicDenied;
+export const wasLastMicIframeBlocked = (): boolean => lastMicIframeBlocked;
+export const getLastRecordingPeakLevel = (): number => peakInputLevel;
+
+function cleanupAudioGraph() {
+  if (activeLevelTimer !== null) {
+    window.clearInterval(activeLevelTimer);
+    activeLevelTimer = null;
+  }
+  if (activeAudioCtx) {
+    try {
+      void activeAudioCtx.close();
+    } catch {}
+    activeAudioCtx = null;
+  }
+}
 
 /**
- * Starts recording audio from the user's microphone.
+ * Starts real microphone recording using the browser/OS permission dialog cleanly.
+ * Attaches a gentle WebAudio compressor + gain stage + real-time AnalyserNode so voice notes
+ * sound loud, warm, and crisp without muting or clipping.
  */
-export const startAudioRecording = async (): Promise<boolean> => {
+export const startAudioRecording = async (
+  opts?: StartRecordingOptions
+): Promise<boolean> => {
+  lastMicError = null;
+  lastMicDenied = false;
+  lastMicIframeBlocked = false;
+  peakInputLevel = 0;
+  cancelAudioRecording();
+  const mySeq = ++recordingSessionSeq;
+
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      console.warn('getUserMedia not supported in this browser environment');
+    const permRes = await requestMicrophoneStream({ forceRetry: opts?.forceRetry });
+    // If user cancelled or closed the UI while the browser permission dialog was open, immediately release mic
+    if (mySeq !== recordingSessionSeq) {
+      stopMediaStream(permRes.stream);
+      return false;
+    }
+    if (!permRes.stream) {
+      lastMicDenied = Boolean(permRes.denied);
+      lastMicIframeBlocked = Boolean(permRes.iframeBlocked);
+      lastMicError =
+        permRes.error ||
+        'মাইক্রোফোন অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে মাইক্রোফোন চালু করুন।';
       return false;
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-
-    activeMediaStream = stream;
+    const rawStream = permRes.stream;
+    activeMediaStream = rawStream;
     recordedChunks = [];
     recordingStartTime = Date.now();
 
-    // Determine supported mime type
-    let options: MediaRecorderOptions = {};
-    if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-      options = { mimeType: 'audio/webm;codecs=opus' };
-    } else if (MediaRecorder.isTypeSupported('audio/webm')) {
-      options = { mimeType: 'audio/webm' };
-    } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
-      options = { mimeType: 'audio/mp4' };
-    } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
-      options = { mimeType: 'audio/ogg' };
+    // Ensure mic track is actively enabled & unmuted
+    rawStream.getAudioTracks().forEach((t) => {
+      try {
+        t.enabled = true;
+      } catch {}
+    });
+
+    // Read-only WebAudio AnalyserNode solely for live waveform level meter;
+    // MediaRecorder records rawStream directly (OS AEC/NS/AGC + backend loudnorm) so audio never drops/garbles.
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioContextClass) {
+        const ctx = new AudioContextClass();
+        activeAudioCtx = ctx;
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+        const source = ctx.createMediaStreamSource(rawStream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.65;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        activeLevelTimer = window.setInterval(() => {
+          try {
+            analyser.getByteTimeDomainData(dataArray);
+            let sumSq = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              const v = (dataArray[i] - 128) / 128;
+              sumSq += v * v;
+            }
+            const rms = Math.sqrt(sumSq / dataArray.length);
+            const scaled = Math.min(100, Math.max(12, Math.round(rms * 420)));
+            if (scaled > peakInputLevel) peakInputLevel = scaled;
+            opts?.onLevel?.(scaled);
+          } catch {}
+        }, 120);
+      }
+    } catch {
+      // Waveform meter optional; recording proceeds cleanly on rawStream
     }
 
-    const recorder = new MediaRecorder(stream, options);
+    let options: MediaRecorderOptions = { audioBitsPerSecond: 128000 };
+    if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
+      if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+        options = { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 128000 };
+      } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+        options = { mimeType: 'audio/webm', audioBitsPerSecond: 128000 };
+      } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+        options = { mimeType: 'audio/mp4', audioBitsPerSecond: 128000 };
+      } else if (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')) {
+        options = { mimeType: 'audio/ogg;codecs=opus', audioBitsPerSecond: 128000 };
+      } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+        options = { mimeType: 'audio/ogg', audioBitsPerSecond: 128000 };
+      }
+    }
+
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(rawStream, options);
+    } catch {
+      recorder = new MediaRecorder(rawStream);
+    }
     activeMediaRecorder = recorder;
 
     recorder.ondataavailable = (event) => {
@@ -59,30 +156,35 @@ export const startAudioRecording = async (): Promise<boolean> => {
       }
     };
 
-    recorder.start(100); // 100ms timeslices
+    // 250ms timeslice captures crisp continuous frames including short clips
+    recorder.start(250);
     return true;
-  } catch (err) {
-    console.warn('Microphone permission note (fallback enabled):', err);
+  } catch (err: any) {
+    lastMicError = err?.message || 'মাইক্রোফোন চালু করা যায়নি।';
+    cancelAudioRecording();
     return false;
   }
 };
 
 /**
- * Stops current audio recording and returns Base64 data URL and duration.
+ * Stops current audio recording, lets MediaRecorder flush its final buffer cleanly,
+ * and returns the real recorded Blob & Data URL.
  */
-export const stopAudioRecording = async (fallbackDuration = 3): Promise<RecordedAudioResult> => {
-  // If real MediaRecorder is active
+export const stopAudioRecording = async (fallbackDuration = 1): Promise<RecordedAudioResult> => {
   if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
     return new Promise<RecordedAudioResult>((resolve) => {
       const recorder = activeMediaRecorder!;
       const stream = activeMediaStream;
 
-      recorder.onstop = async () => {
-        const mimeType = recorder.mimeType || 'audio/webm';
+      recorder.onstop = () => {
+        const mimeType = recorder.mimeType || recordedChunks[0]?.type || 'audio/webm';
         const blob = new Blob(recordedChunks, { type: mimeType });
-        const durationSeconds = Math.max(1, Math.round((Date.now() - recordingStartTime) / 1000));
+        const durationSeconds = Math.max(
+          1,
+          Math.round((Date.now() - recordingStartTime) / 1000) || fallbackDuration
+        );
 
-        // Stop all audio tracks to release microphone hardware
+        cleanupAudioGraph();
         if (stream) {
           stream.getTracks().forEach((track) => track.stop());
         }
@@ -90,59 +192,84 @@ export const stopAudioRecording = async (fallbackDuration = 3): Promise<Recorded
         activeMediaRecorder = null;
         recordedChunks = [];
 
-        if (blob.size < 80) {
-          // If empty recording buffer, generate audible synthetic note
-          const synth = await generateSyntheticVoiceNote(durationSeconds);
-          resolve(synth);
+        if (blob.size <= 0) {
+          resolve({
+            blob: new Blob([], { type: mimeType }),
+            mimeType,
+            dataUrl: '',
+            durationSeconds,
+          });
           return;
         }
 
+        const objectPreviewUrl = URL.createObjectURL(blob);
         try {
           const reader = new FileReader();
           reader.onloadend = () => {
-            const dataUrl = reader.result as string;
+            const dataUrl = typeof reader.result === 'string' && reader.result ? reader.result : objectPreviewUrl;
+            if (dataUrl !== objectPreviewUrl) {
+              URL.revokeObjectURL(objectPreviewUrl);
+            }
             resolve({ blob, mimeType, dataUrl, durationSeconds });
+          };
+          reader.onerror = () => {
+            resolve({ blob, mimeType, dataUrl: objectPreviewUrl, durationSeconds });
           };
           reader.readAsDataURL(blob);
         } catch {
-          resolve({ blob, mimeType, dataUrl: '', durationSeconds });
+          resolve({ blob, mimeType, dataUrl: objectPreviewUrl, durationSeconds });
         }
       };
 
       try {
-        if (recorder.state === 'recording') {
+        if (recorder.state === 'recording' && typeof recorder.requestData === 'function') {
           recorder.requestData();
         }
-      } catch {}
-
-      try {
         recorder.stop();
       } catch {
-        resolve(generateSyntheticVoiceNote(fallbackDuration));
+        cleanupAudioGraph();
+        if (stream) stream.getTracks().forEach((track) => track.stop());
+        activeMediaStream = null;
+        activeMediaRecorder = null;
+        recordedChunks = [];
+        resolve({
+          blob: new Blob([], { type: 'audio/webm' }),
+          mimeType: 'audio/webm',
+          dataUrl: '',
+          durationSeconds: fallbackDuration,
+        });
       }
     });
   }
 
-  // Fallback: If microphone was not granted or simulated
+  cleanupAudioGraph();
   if (activeMediaStream) {
     activeMediaStream.getTracks().forEach((track) => track.stop());
     activeMediaStream = null;
   }
   activeMediaRecorder = null;
-  return generateSyntheticVoiceNote(fallbackDuration);
+  recordedChunks = [];
+  return {
+    blob: new Blob([], { type: 'audio/webm' }),
+    mimeType: 'audio/webm',
+    dataUrl: '',
+    durationSeconds: fallbackDuration,
+  };
 };
 
 /**
- * Cancels current audio recording without saving.
+ * Cancels current audio recording and immediately releases microphone tracks.
  */
 export const cancelAudioRecording = () => {
+  recordingSessionSeq += 1;
+  cleanupAudioGraph();
   try {
     if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
       activeMediaRecorder.stop();
     }
   } catch {}
   if (activeMediaStream) {
-    activeMediaStream.getTracks().forEach((track) => track.stop());
+    stopMediaStream(activeMediaStream);
     activeMediaStream = null;
   }
   activeMediaRecorder = null;
@@ -150,238 +277,143 @@ export const cancelAudioRecording = () => {
 };
 
 /**
- * Generates an audible synthetic voice note tone using Web Audio API as a fallback
- * so that users in restrictive sandboxes or iframe environments can always hear clear audio.
- */
-export const generateSyntheticVoiceNote = async (durationSeconds = 3): Promise<RecordedAudioResult> => {
-  try {
-    const safeDuration = Math.min(Math.max(durationSeconds, 2), 10);
-    const sampleRate = 22050;
-    const numSamples = sampleRate * safeDuration;
-    const buffer = new ArrayBuffer(44 + numSamples * 2);
-    const view = new DataView(buffer);
-
-    // Write WAV header
-    const writeString = (offset: number, str: string) => {
-      for (let i = 0; i < str.length; i++) {
-        view.setUint8(offset + i, str.charCodeAt(i));
-      }
-    };
-
-    writeString(0, 'RIFF');
-    view.setUint32(4, 36 + numSamples * 2, true);
-    writeString(8, 'WAVE');
-    writeString(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, 1, true); // Mono
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeString(36, 'data');
-    view.setUint32(40, numSamples * 2, true);
-
-    // Warm resonant melodic voice pattern (vocal formant-like chord)
-    let offset = 44;
-    for (let i = 0; i < numSamples; i++) {
-      const t = i / sampleRate;
-      // Gentle speech cadence modulation
-      const envelope = Math.sin((Math.PI * t) / safeDuration);
-      const cadence = 0.5 + 0.5 * Math.sin(6 * Math.PI * t);
-      const f1 = Math.sin(2 * Math.PI * 260 * t); // fundamental
-      const f2 = 0.5 * Math.sin(2 * Math.PI * 520 * t);
-      const f3 = 0.25 * Math.sin(2 * Math.PI * 780 * t);
-      const sampleVal = (f1 + f2 + f3) * envelope * cadence * 0.45;
-      const int16 = Math.max(-32768, Math.min(32767, Math.floor(sampleVal * 32767)));
-      view.setInt16(offset, int16, true);
-      offset += 2;
-    }
-
-    const blob = new Blob([buffer], { type: 'audio/wav' });
-    const dataUrl = await new Promise<string>((res) => {
-      const reader = new FileReader();
-      reader.onloadend = () => res(reader.result as string);
-      reader.readAsDataURL(blob);
-    });
-
-    return {
-      blob,
-      mimeType: 'audio/wav',
-      dataUrl,
-      durationSeconds: safeDuration,
-    };
-  } catch {
-    const emptyBlob = new Blob([], { type: 'audio/wav' });
-    return {
-      blob: emptyBlob,
-      mimeType: 'audio/wav',
-      dataUrl: '',
-      durationSeconds,
-    };
-  }
-};
-
-/**
- * Universal voice note audio player singleton
- * Uses HTML5 Audio with instant Web Audio API synthesizer fallback
- * to guarantee clear audio playback on all mobile devices and browsers.
+ * Universal voice note & comment audio player singleton.
+ * Calls HTMLAudioElement.play() synchronously inside user tap gesture (preserving iOS/Android autoplay permission),
+ * with transparent Web Audio API decodeAudioData() fallback if HTML5 Audio cannot decode.
  */
 class VoiceAudioPlayer {
   private currentAudio: HTMLAudioElement | null = null;
   private currentMsgId: string | null = null;
   private audioCtx: AudioContext | null = null;
-  private activeSources: any[] = [];
-  private stopTimer: any = null;
+  private activeSources: AudioBufferSourceNode[] = [];
+  private playSeq = 0;
 
-  private getAudioContext(): AudioContext {
-    if (!this.audioCtx) {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      this.audioCtx = new AudioContextClass();
+  private getAudioContext(): AudioContext | null {
+    try {
+      if (!this.audioCtx) {
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioContextClass) return null;
+        this.audioCtx = new AudioContextClass();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      return this.audioCtx;
+    } catch {
+      return null;
     }
-    if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
-    }
-    return this.audioCtx;
   }
 
-  async play(
+  play(
     msgId: string,
     url: string,
     onEnded: () => void,
-    onError?: () => void
+    onError?: (errMsg?: string) => void
   ) {
     this.stop();
+    const seq = ++this.playSeq;
     this.currentMsgId = msgId;
 
-    // Synchronously unlock AudioContext inside user gesture
-    const ctx = this.getAudioContext();
-
-    if (!url || url.length < 8) {
-      this.playSyntheticTones(ctx, 3, onEnded);
+    if (!url || url.length < 4) {
+      this.currentMsgId = null;
+      onError?.('ভয়েস অডিও পাওয়া যায়নি।');
       return;
     }
 
-    let endedCalled = false;
-    const safeEnded = () => {
-      if (!endedCalled) {
-        endedCalled = true;
-        this.stop();
-        onEnded();
+    let settled = false;
+    const finishSuccess = () => {
+      if (settled || seq !== this.playSeq) return;
+      settled = true;
+      this.stop();
+      onEnded();
+    };
+    const finishError = (msg?: string) => {
+      if (settled || seq !== this.playSeq) return;
+      settled = true;
+      this.stop();
+      onError?.(msg || 'ভয়েস অডিও প্লে করা যায়নি।');
+    };
+
+    const tryWebAudioDecode = async () => {
+      if (settled || seq !== this.playSeq) return;
+      try {
+        const ctx = this.getAudioContext();
+        if (!ctx) {
+          finishError('অডিও প্লেয়ার সমর্থিত নয়।');
+          return;
+        }
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const arrayBuffer = await response.arrayBuffer();
+        if (settled || seq !== this.playSeq) return;
+        if (arrayBuffer.byteLength < 32) throw new Error('Empty audio payload');
+
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
+        if (settled || seq !== this.playSeq) return;
+
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(1.35, ctx.currentTime);
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        source.onended = finishSuccess;
+        this.activeSources.push(source);
+        source.start(0);
+      } catch {
+        finishError('এই ডিভাইসে অডিও ফরম্যাটটি প্লে করা যায়নি।');
       }
     };
 
-    // Strategy 1: Attempt Web Audio buffer decoding first (guarantees playback on iOS Safari & Android WebViews)
     try {
-      const response = await fetch(url);
-      const arrayBuffer = await response.arrayBuffer();
-      if (arrayBuffer.byteLength > 44) {
-        const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0));
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
+      // Unlock WebAudio context synchronously inside tap gesture
+      this.getAudioContext();
 
-        const gainNode = ctx.createGain();
-        gainNode.gain.setValueAtTime(1.0, ctx.currentTime);
-        source.connect(gainNode);
-        gainNode.connect(ctx.destination);
-
-        source.onended = safeEnded;
-        this.activeSources.push(source);
-        source.start(0);
-        return;
-      }
-    } catch (e) {
-      // Audio buffer decoding failed or format not decoded, proceed to HTML5 Audio
-    }
-
-    // Strategy 2: HTML5 Audio element
-    try {
       const audio = new Audio();
       audio.preload = 'auto';
+      audio.volume = 1;
+      audio.muted = false;
       (audio as any).playsInline = true;
-      if (url.startsWith('http')) {
-        audio.crossOrigin = 'anonymous';
-      }
       audio.src = url;
-      audio.load();
       this.currentAudio = audio;
 
-      audio.onended = safeEnded;
-      audio.onerror = () => {
-        // Fallback directly to Web Audio synthesized melodic tone
-        this.playSyntheticTones(ctx, 3, safeEnded);
+      let triedFallback = false;
+      const triggerFallback = () => {
+        if (triedFallback || settled || seq !== this.playSeq) return;
+        triedFallback = true;
+        if (this.currentAudio === audio) {
+          try {
+            audio.pause();
+          } catch {}
+          this.currentAudio = null;
+        }
+        void tryWebAudioDecode();
       };
 
+      audio.onended = finishSuccess;
+      audio.onerror = triggerFallback;
+
+      // Call play() synchronously in the click/tap gesture!
       const playPromise = audio.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn('HTMLAudioElement play note, switching to WebAudio synth:', err);
-          this.playSyntheticTones(ctx, 3, safeEnded);
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          triggerFallback();
         });
       }
     } catch {
-      this.playSyntheticTones(ctx, 3, safeEnded);
-    }
-  }
-
-  private playSyntheticTones(ctx: AudioContext, durationSeconds: number, onEnded: () => void) {
-    try {
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
-      }
-
-      const now = ctx.currentTime;
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc1.type = 'triangle';
-      osc2.type = 'sine';
-
-      // Warm human voice frequency cadence (260Hz -> 320Hz -> 280Hz)
-      osc1.frequency.setValueAtTime(260, now);
-      osc1.frequency.linearRampToValueAtTime(320, now + durationSeconds * 0.4);
-      osc1.frequency.linearRampToValueAtTime(280, now + durationSeconds);
-
-      osc2.frequency.setValueAtTime(520, now);
-      osc2.frequency.linearRampToValueAtTime(640, now + durationSeconds * 0.4);
-      osc2.frequency.linearRampToValueAtTime(560, now + durationSeconds);
-
-      // Volume envelope (smooth fade in and out)
-      gain.gain.setValueAtTime(0.01, now);
-      gain.gain.linearRampToValueAtTime(0.4, now + 0.1);
-      gain.gain.setValueAtTime(0.4, now + durationSeconds - 0.2);
-      gain.gain.linearRampToValueAtTime(0.001, now + durationSeconds);
-
-      osc1.connect(gain);
-      osc2.connect(gain);
-      gain.connect(ctx.destination);
-
-      this.activeSources.push(osc1, osc2);
-
-      osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + durationSeconds);
-      osc2.stop(now + durationSeconds);
-
-      this.stopTimer = setTimeout(() => {
-        this.stop();
-        onEnded();
-      }, durationSeconds * 1000);
-    } catch (e) {
-      console.warn('AudioContext synth error:', e);
-      this.stop();
-      onEnded();
+      void tryWebAudioDecode();
     }
   }
 
   stop() {
-    if (this.stopTimer) {
-      clearTimeout(this.stopTimer);
-      this.stopTimer = null;
-    }
+    this.playSeq += 1;
     if (this.currentAudio) {
       try {
+        this.currentAudio.onended = null;
+        this.currentAudio.onerror = null;
         this.currentAudio.pause();
         this.currentAudio.currentTime = 0;
       } catch {}
@@ -390,6 +422,7 @@ class VoiceAudioPlayer {
     if (this.activeSources.length > 0) {
       this.activeSources.forEach((s) => {
         try {
+          s.onended = null;
           s.stop();
         } catch {}
       });

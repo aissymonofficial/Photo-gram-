@@ -57,7 +57,7 @@ export const AdminUsersScreen: React.FC = () => {
             placeholder="Search username, name, email..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-white dark:bg-neutral-900 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-amber-500 border border-neutral-200 dark:border-neutral-800 shadow-xs"
+            className="w-full bg-white dark:bg-neutral-950 rounded-2xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 dark:text-white placeholder-neutral-400 focus:outline-hidden focus:ring-1 focus:ring-neutral-900 dark:focus:ring-white border border-neutral-200 dark:border-neutral-800"
           />
         </div>
 
@@ -76,8 +76,8 @@ export const AdminUsersScreen: React.FC = () => {
               onClick={() => setFilterType(tab.id as any)}
               className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all text-[11px] shrink-0 ${
                 filterType === tab.id
-                  ? 'bg-amber-500 text-black'
-                  : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800'
+                  ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
+                  : 'bg-white dark:bg-neutral-950 text-neutral-600 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-800'
               }`}
             >
               {tab.label}
@@ -87,9 +87,9 @@ export const AdminUsersScreen: React.FC = () => {
       </div>
 
       {/* User Cards List */}
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
         {filteredUsers.length === 0 ? (
-          <div className="text-center py-12 text-neutral-400 text-xs">
+          <div className="col-span-full text-center py-12 text-neutral-400 text-xs">
             No users match the search criteria.
           </div>
         ) : (
@@ -97,7 +97,7 @@ export const AdminUsersScreen: React.FC = () => {
             <div
               key={user.uid}
               onClick={() => setSelectedUser(user)}
-              className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs flex items-center justify-between cursor-pointer active:scale-98 transition-all"
+              className="p-3 rounded-2xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex items-center justify-between cursor-pointer active:scale-98 hover:border-neutral-400 dark:hover:border-neutral-600 transition-all"
             >
               <div className="flex items-center space-x-3 min-w-0">
                 <Avatar
@@ -124,7 +124,7 @@ export const AdminUsersScreen: React.FC = () => {
               {/* Status & Action */}
               <div className="flex items-center space-x-2 shrink-0">
                 {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300 text-[9px] font-extrabold uppercase">
+                  <span className="px-1.5 py-0.5 rounded-md bg-neutral-900 dark:bg-white text-white dark:text-black text-[9px] font-extrabold uppercase">
                     ADMIN
                   </span>
                 )}

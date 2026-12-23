@@ -15,12 +15,10 @@ export const OwnerBadge: React.FC<OwnerBadgeProps> = ({
   className = '',
   showIcon = true,
 }) => {
-  // If user prop is passed, only show if account has admin or mandatory authority
-  if (user) {
-    const role = (user.role || '').toLowerCase().trim();
-    const isAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role) || Boolean(user.isMandatoryFollow);
-    if (!isAdmin) return null;
-  }
+  if (!user) return null;
+  const role = (user.role || '').toLowerCase().trim();
+  const isAdmin = ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
+  if (!isAdmin) return null;
 
   // Size scale
   const sizeClasses = {

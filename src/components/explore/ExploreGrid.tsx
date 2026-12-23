@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Search, Play, Layers } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, Play, Layers, X } from 'lucide-react';
 import { Post } from '../../types';
 
 const EXPLORE_CATEGORIES = ['For You', 'Reels', 'Photography', 'Design', 'Architecture', 'Travel', 'Art'];
@@ -9,16 +9,47 @@ interface ExploreGridProps {
   onOpenPost: (post: Post) => void;
   onOpenSearch: () => void;
   onCategorySelect?: (cat: string) => void;
+  selectedTag?: string | null;
+  onClearTag?: () => void;
 }
 
 export const ExploreGrid: React.FC<ExploreGridProps> = ({
   posts,
   onOpenPost,
   onOpenSearch,
+  selectedTag,
+  onClearTag,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('For You');
 
-  const safePosts = (posts || []).filter((p) => !p.isArchived);
+  useEffect(() => {
+    if (selectedTag && selectedTag.trim()) {
+      const normalized = `#${selectedTag.trim().replace(/^#/, '')}`;
+      setSelectedCategory(normalized);
+    }
+  }, [selectedTag]);
+
+  const categories = useMemo(() => {
+    if (
+      selectedCategory !== 'For You' &&
+      !EXPLORE_CATEGORIES.some((c) => c.toLowerCase() === selectedCategory.toLowerCase())
+    ) {
+      return ['For You', selectedCategory, ...EXPLORE_CATEGORIES.slice(1)];
+    }
+    return EXPLORE_CATEGORIES;
+  }, [selectedCategory]);
+
+  const safePosts = (posts || []).filter(
+    (p) =>
+      p &&
+      !p.isArchived &&
+      p.deletionStatus !== 'deleted' &&
+      (p as any).deletion_status !== 'deleted' &&
+      p.audience !== 'private' &&
+      p.privacyStatus !== 'private'
+  );
+
+  const normalizedTerm = selectedCategory.replace(/^#/, '').toLowerCase();
 
   const filteredPosts =
     selectedCategory === 'For You'
@@ -28,11 +59,20 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
       : safePosts.filter(
           (p) =>
             p &&
-            (p.caption?.toLowerCase().includes(selectedCategory.toLowerCase()) ||
-              p.hashtags?.some((h) => h.toLowerCase().includes(selectedCategory.toLowerCase())))
+            (p.caption?.toLowerCase().includes(normalizedTerm) ||
+              p.title?.toLowerCase().includes(normalizedTerm) ||
+              p.location?.toLowerCase().includes(normalizedTerm) ||
+              p.hashtags?.some((h) => h.replace(/^#/, '').toLowerCase().includes(normalizedTerm)))
         );
 
   const displayPosts = selectedCategory === 'For You' ? safePosts : filteredPosts;
+
+  const handleSelectCat = (cat: string) => {
+    setSelectedCategory(cat);
+    if (cat === 'For You' || EXPLORE_CATEGORIES.includes(cat)) {
+      onClearTag?.();
+    }
+  };
 
   return (
     <div className="w-full flex-1 flex flex-col overflow-y-auto no-scrollbar bg-white dark:bg-black select-none">
@@ -40,7 +80,7 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
       <div className="p-3 pb-2 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
         <div
           onClick={onOpenSearch}
-          className="w-full h-9 px-3.5 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2.5 text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-99 transition-transform border border-transparent dark:border-neutral-800"
+          className="w-full h-10 px-3.5 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2.5 text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-99 transition-transform border border-transparent dark:border-neutral-800"
         >
           <Search size={16} />
           <span className="text-xs font-normal">Search photos, reels, accounts, #hashtags...</span>
@@ -49,19 +89,32 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
 
       {/* 2. Horizontal Category Buttons */}
       <div className="px-3 pb-2 overflow-x-auto no-scrollbar flex items-center space-x-1.5 shrink-0">
-        {EXPLORE_CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all ${
-              selectedCategory === cat
-                ? 'bg-neutral-900 text-white dark:bg-white dark:text-black'
-                : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const isCustomTag = cat.startsWith('#') && !EXPLORE_CATEGORIES.includes(cat);
+          return (
+            <button
+              key={cat}
+              onClick={() => handleSelectCat(cat)}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all flex items-center space-x-1 cursor-pointer ${
+                selectedCategory === cat
+                  ? 'bg-neutral-900 text-white dark:bg-white dark:text-black'
+                  : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800'
+              }`}
+            >
+              <span>{cat}</span>
+              {isCustomTag && selectedCategory === cat && (
+                <X
+                  size={12}
+                  className="ml-0.5 opacity-80"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectCat('For You');
+                  }}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* 3. Instagram-style 3-Column Explore Grid */}
@@ -82,12 +135,24 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
                   isFeatured ? 'col-span-2 row-span-2 aspect-square' : 'aspect-square'
                 }`}
               >
-                <img
-                  src={thumbSrc}
-                  alt={post.caption || 'Explore item'}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  loading="lazy"
-                />
+                {thumbSrc ? (
+                  <img
+                    src={thumbSrc}
+                    alt={post.caption || 'Explore item'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                ) : post.videoUrl ? (
+                  <video
+                    src={post.videoUrl}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
+                )}
 
                 {isVideo && (
                   <span className="absolute top-2 right-2 p-1 rounded-full bg-black/55 text-white backdrop-blur-xs">
@@ -126,7 +191,7 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
           {selectedCategory !== 'For You' && (
             <button
               type="button"
-              onClick={() => setSelectedCategory('For You')}
+              onClick={() => handleSelectCat('For You')}
               className="px-3.5 py-1.5 rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-black text-[11px] font-semibold cursor-pointer active:scale-95 transition-transform"
             >
               Show All (For You)

@@ -11,6 +11,7 @@ import {
   UserPlus,
   LogOut,
   X,
+  ArrowLeft,
   ChevronRight,
   Sun,
   Moon,
@@ -33,7 +34,8 @@ import {
   Flag,
   Bell,
   UserCog,
-  Settings
+  Settings,
+  TrendingUp
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -45,6 +47,8 @@ import { PrivacyDetailModal, PrivacySectionType } from './PrivacyDetailModal';
 import { AccountCenterModal } from './AccountCenterModal';
 import { ReportModal } from '../common/ReportModal';
 import { sanitizeExternalUrl } from '../../utils/urlUtils';
+import { safeLocalStorageSet } from '../../utils/safeStorage';
+import { useBackHandler } from '../../utils/backStack';
 
 export interface ProfileThreeLineSheetProps {
   isOpen: boolean;
@@ -61,6 +65,7 @@ export interface ProfileThreeLineSheetProps {
   onOpenTwoFactor: () => void;
   onOpenDataStorage: () => void;
   onOpenPayments: () => void;
+  onOpenBoostOrders?: () => void;
   onOpenCreatorTools: () => void;
   onOpenHelpCenter: () => void;
   onOpenReport?: () => void;
@@ -76,9 +81,9 @@ export interface ProfileThreeLineSheetProps {
 const SheetSwitch: React.FC<{
   checked: boolean;
   onChange: (val: boolean) => void;
-  accent?: 'sky' | 'amber';
+  accent?: 'mono' | 'amber';
   label: string;
-}> = ({ checked, onChange, accent = 'sky', label }) => (
+}> = ({ checked, onChange, accent = 'mono', label }) => (
   <button
     type="button"
     role="switch"
@@ -89,13 +94,17 @@ const SheetSwitch: React.FC<{
       checked
         ? accent === 'amber'
           ? 'bg-amber-500'
-          : 'bg-sky-500'
+          : 'bg-neutral-950 dark:bg-white'
         : 'bg-neutral-300 dark:bg-neutral-700'
     }`}
   >
     <span
-      className={`block w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
-        checked ? 'translate-x-4' : 'translate-x-0'
+      className={`block w-4 h-4 rounded-full shadow-xs transition-transform ${
+        checked
+          ? accent === 'amber'
+            ? 'translate-x-4 bg-white'
+            : 'translate-x-4 bg-white dark:bg-black'
+          : 'translate-x-0 bg-white'
       }`}
     />
   </button>
@@ -115,6 +124,7 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
   onOpenTwoFactor,
   onOpenDataStorage,
   onOpenPayments,
+  onOpenBoostOrders,
   onOpenCreatorTools,
   onOpenHelpCenter,
   onOpenLive,
@@ -130,31 +140,81 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isPrivateAccount, setIsPrivateAccount] = useState(currentUser?.isPrivate || false);
   const [isPrivateFollow, setIsPrivateFollow] = useState(currentUser?.isPrivateFollow || false);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
+    if (typeof currentUser?.preferences?.notificationsEnabled === 'boolean') {
+      return currentUser.preferences.notificationsEnabled;
+    }
+    return localStorage.getItem('social_city_notifications_enabled') !== 'false';
+  });
 
   const [privacySection, setPrivacySection] = useState<PrivacySectionType | null>(null);
   const [showAccountCenter, setShowAccountCenter] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+
+  const hasLocalSubScreen = Boolean(showAccountCenter || privacySection || showReportModal);
+  useBackHandler(isOpen && hasLocalSubScreen, () => {
+    if (showAccountCenter) { setShowAccountCenter(false); return; }
+    if (privacySection) { setPrivacySection(null); return; }
+    if (showReportModal) { setShowReportModal(false); }
+  });
 
   React.useEffect(() => {
     if (currentUser) {
       setIsPrivateAccount(currentUser.isPrivate || false);
       setIsPrivateFollow(currentUser.isPrivateFollow || false);
+      if (typeof currentUser.preferences?.notificationsEnabled === 'boolean') {
+        setNotificationsEnabled(currentUser.preferences.notificationsEnabled);
+      }
     }
   }, [currentUser]);
 
-  const role = currentUser?.role?.toLowerCase()?.trim() || '';
-  const isAuthorizedAdmin = isAdmin || ['admin', 'superadmin', 'super-admin', 'super_admin'].includes(role);
-  const pendingCrownRequests = goldCrownRequests.filter(r => r.status === 'pending').length;
+  const isAuthorizedAdmin = isAdmin;
+  const pendingCrownRequests = isAuthorizedAdmin
+    ? goldCrownRequests.filter(r => r.status === 'pending').length
+    : 0;
 
   const handleTogglePrivate = async (val: boolean) => {
+    setSheetError(null);
+    const prev = isPrivateAccount;
     setIsPrivateAccount(val);
-    await updateUserProfile({ isPrivate: val });
+    try {
+      await updateUserProfile({ isPrivate: val });
+    } catch (err: any) {
+      setIsPrivateAccount(prev);
+      setSheetError(err?.message || 'প্রাইভেসি সেটিংস আপডেট করা যায়নি।');
+    }
   };
 
   const handleTogglePrivateFollow = async (val: boolean) => {
+    setSheetError(null);
+    const prev = isPrivateFollow;
     setIsPrivateFollow(val);
-    await updateUserProfile({ isPrivateFollow: val });
+    try {
+      await updateUserProfile({ isPrivateFollow: val });
+    } catch (err: any) {
+      setIsPrivateFollow(prev);
+      setSheetError(err?.message || 'প্রাইভেট ফলো সেটিংস আপডেট করা যায়নি।');
+    }
+  };
+
+  const handleToggleNotifications = async (val: boolean) => {
+    setSheetError(null);
+    const prev = notificationsEnabled;
+    setNotificationsEnabled(val);
+    safeLocalStorageSet('social_city_notifications_enabled', String(val));
+    try {
+      await updateUserProfile({
+        preferences: {
+          ...(currentUser?.preferences || {}),
+          notificationsEnabled: val,
+        },
+      });
+    } catch (err: any) {
+      setNotificationsEnabled(prev);
+      safeLocalStorageSet('social_city_notifications_enabled', String(prev));
+      setSheetError(err?.message || 'নোটিফিকেশন সেটিংস সংরক্ষণ করা যায়নি।');
+    }
   };
 
   const matchesSearch = (text: string) => {
@@ -185,31 +245,41 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="w-full max-w-[330px] sm:max-w-[360px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 h-full border-l border-neutral-200 dark:border-neutral-800 z-10 flex flex-col shadow-2xl overflow-hidden"
+            className="w-full md:max-w-[440px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 h-full md:border-l border-neutral-200 dark:border-neutral-800 z-10 flex flex-col shadow-2xl overflow-hidden"
           >
-            {/* Dark Top Bar (TikTok / Instagram style) */}
-            <div className="h-11 px-3.5 bg-neutral-950 text-white border-b border-neutral-800/80 flex items-center justify-between shrink-0">
-              <span className="font-bold text-sm tracking-tight">
-                Settings and activity
-              </span>
+            {/* Pure B&W Top Bar */}
+            <div className="h-12 px-3.5 bg-white dark:bg-black text-neutral-950 dark:text-white border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between shrink-0">
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-w-[38px] min-h-[38px] -ml-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 flex items-center justify-center active:scale-90 transition-transform cursor-pointer"
+                  aria-label="Back"
+                >
+                  <ArrowLeft size={20} />
+                </button>
+                <span className="font-bold text-sm tracking-tight">
+                  Settings and activity
+                </span>
+              </div>
               <div className="flex items-center space-x-1">
                 <button
                   id="sheet-theme-toggle-btn"
                   onClick={toggleTheme}
                   title="Toggle Theme"
-                  className="p-1.5 rounded-full hover:bg-white/10 text-neutral-200 transition-colors active:scale-95"
+                  className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-700 dark:text-neutral-200 transition-colors active:scale-95 cursor-pointer"
                   aria-label="Toggle Theme"
                 >
                   {theme === 'dark' ? (
                     <Sun size={16} className="text-amber-400" />
                   ) : (
-                    <Moon size={16} className="text-sky-400" />
+                    <Moon size={16} className="text-neutral-700" />
                   )}
                 </button>
                 <button
                   id="sheet-close-btn"
                   onClick={onClose}
-                  className="p-1.5 rounded-full hover:bg-white/10 text-neutral-300 hover:text-white active:scale-95 transition-all"
+                  className="hidden md:flex p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white active:scale-95 transition-all cursor-pointer"
                   aria-label="Close Menu"
                 >
                   <X size={18} />
@@ -219,6 +289,14 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
 
             {/* Scrollable Flat List Body */}
             <div className="flex-1 overflow-y-auto no-scrollbar pb-14 divide-y divide-neutral-100 dark:divide-neutral-900">
+              {sheetError && (
+                <div className="mx-3.5 mt-2.5 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold flex items-center justify-between">
+                  <span>{sheetError}</span>
+                  <button type="button" onClick={() => setSheetError(null)} className="ml-2 font-bold cursor-pointer">
+                    ✕
+                  </button>
+                </div>
+              )}
               {/* Compact Profile Strip & Search */}
               <div className="px-3.5 py-3 space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -433,7 +511,7 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                     </div>
                     <SheetSwitch
                       checked={notificationsEnabled}
-                      onChange={setNotificationsEnabled}
+                      onChange={handleToggleNotifications}
                       label="Notifications"
                     />
                   </div>
@@ -727,6 +805,24 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                   </button>
                 )}
 
+                {onOpenBoostOrders &&
+                  matchesSearch('boost promote orders likes followers saves reposts bkash nagad rocket') && (
+                    <button
+                      id="menu-boost-orders-btn"
+                      onClick={() => {
+                        onClose();
+                        onOpenBoostOrders();
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <TrendingUp size={18} className="text-amber-500 stroke-[1.8]" />
+                        <span className="text-xs font-semibold">My Boost Orders</span>
+                      </div>
+                      <ChevronRight size={15} className="text-neutral-400" />
+                    </button>
+                  )}
+
                 {(onOpenLive || onOpenShop) && matchesSearch('live studio shop market products broadcast stream') && (
                   <>
                     {onOpenLive && (
@@ -831,7 +927,7 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                         className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors"
                       >
                         <div className="flex items-center space-x-3">
-                          <Send size={17} className="text-sky-400 stroke-[1.7]" />
+                          <Send size={17} className="text-neutral-700 dark:text-neutral-300 stroke-[1.7]" />
                           <span className="text-xs font-semibold">Telegram Community</span>
                         </div>
                         <ExternalLink size={13} className="text-neutral-400" />
@@ -868,7 +964,7 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                       onClose();
                       onOpenSwitchAccounts();
                     }}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors text-sky-500"
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors text-neutral-950 dark:text-white cursor-pointer"
                   >
                     <span className="text-xs font-semibold">Switch accounts</span>
                     <ChevronRight size={15} className="text-neutral-400" />
@@ -880,7 +976,7 @@ export const ProfileThreeLineSheet: React.FC<ProfileThreeLineSheetProps> = ({
                       onClose();
                       onOpenLogin();
                     }}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors text-sky-500"
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-neutral-900/70 text-left transition-colors text-neutral-950 dark:text-white cursor-pointer"
                   >
                     <span className="text-xs font-semibold">Add account</span>
                     <ChevronRight size={15} className="text-neutral-400" />

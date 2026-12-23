@@ -32,10 +32,16 @@ import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { db } from '../../firebase/config';
-import { collection, doc, setDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { DEFAULT_AVATAR_URL } from '../../utils/defaultAvatars';
 import { uploadMediaToTelegram, deleteTelegramMedia } from '../../utils/telegramMedia';
 import { CameraCaptureModal } from '../media/CameraCaptureModal';
 import { ImageEditorModal } from '../media/ImageEditorModal';
+import { safeLocalStorageSet } from '../../utils/safeStorage';
+import { copyToClipboardSafe } from '../../utils/clipboardUtils';
+import { useBackHandler } from '../../utils/backStack';
+import { sanitizeFirestoreData } from '../../utils/firestoreUtils';
+import { ShopOrder } from '../../types';
 
 export interface ShopProduct {
   id: string;
@@ -65,102 +71,15 @@ export interface ShopProduct {
   isUserListing?: boolean;
 }
 
-const DEFAULT_PRODUCTS: ShopProduct[] = [
-  {
-    id: 'prod_seed_001',
-    title: 'Social City VIP Gold Crown Oversized Hoodie (Black Edition)',
-    price: 1850,
-    originalPrice: 2400,
-    currency: 'BDT',
-    description: 'প্রিমিয়াম ভারী কটন কাপড়ের আরামদায়ক হুডি। গোল্ডেন ক্রাউন এমব্রয়ডারি করা বিশেষ এডিশন। ফ্রি হোম ডেলিভারি।',
-    seller: 'aissymon_official',
-    sellerDisplayName: 'Social City Official',
-    sellerAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
-    sellerIsVerified: true,
-    sellerHasGoldCrown: true,
-    imageUrl: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80',
-    category: 'Fashion',
-    inStock: true,
-    rating: 4.9,
-    bkashNumber: '01700000000',
-    nagadNumber: '01800000000',
-    contactNumber: '+8801700000000',
-    createdAt: new Date().toISOString(),
-    isUserListing: false
-  },
-  {
-    id: 'prod_seed_002',
-    title: 'Cinematic Moody Lightroom Presets Pack (15 DNG + XMP)',
-    price: 499,
-    originalPrice: 1200,
-    currency: 'BDT',
-    description: 'মোবাইল ও পিসির জন্য লাইটরুমের বেস্ট সিনেমাটিক কালার গ্রেডিং প্রিসেট। ১-ক্লিকে ইনস্টাগ্রাম রেডি ছবি তৈরি করুন।',
-    seller: 'official_creator',
-    sellerDisplayName: 'Official Studio',
-    sellerAvatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80',
-    sellerIsVerified: true,
-    sellerHasGoldCrown: true,
-    imageUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80',
-    category: 'Presets',
-    inStock: true,
-    rating: 5.0,
-    bkashNumber: '01912345678',
-    nagadNumber: '01712345678',
-    createdAt: new Date().toISOString(),
-    isUserListing: false
-  },
-  {
-    id: 'prod_seed_003',
-    title: 'Handcrafted Genuine Leather Camera Neck Strap',
-    price: 1250,
-    originalPrice: 1600,
-    currency: 'BDT',
-    description: 'আসল চামড়ার টেকসই ও আরামদায়ক ক্যামেরা বেল্ট। ডিএসএলআর ও মিররলেস ক্যামেরার সাথে ব্যবহারযোগ্য।',
-    seller: 'wander_lens',
-    sellerDisplayName: 'Wander Lens Studio',
-    sellerAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80',
-    sellerIsVerified: false,
-    sellerHasGoldCrown: false,
-    imageUrl: 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=600&q=80',
-    category: 'Camera Gear',
-    inStock: true,
-    rating: 4.8,
-    bkashNumber: '01898765432',
-    nagadNumber: '01698765432',
-    createdAt: new Date().toISOString(),
-    isUserListing: false
-  },
-  {
-    id: 'prod_seed_004',
-    title: 'Aurora Night Sky Limited Fine Art Canvas Print (24x36)',
-    price: 3200,
-    originalPrice: 4500,
-    currency: 'BDT',
-    description: 'উচ্চমানের ফ্রেম সহ ক্যানভাস প্রিন্ট। ড্রয়িং রুম বা স্টুডিও সাজানোর জন্য অনবদ্য পেইন্টিং।',
-    seller: 'aurora_art',
-    sellerDisplayName: 'Aurora Gallery',
-    sellerAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
-    sellerIsVerified: true,
-    sellerHasGoldCrown: false,
-    imageUrl: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=600&q=80',
-    category: 'Prints',
-    inStock: true,
-    rating: 4.9,
-    bkashNumber: '01711223344',
-    nagadNumber: '01511223344',
-    createdAt: new Date().toISOString(),
-    isUserListing: false
-  }
-];
-
 const CATEGORIES = ['All', 'Fashion', 'Presets', 'Camera Gear', 'Electronics', 'Prints', 'Art & Crafts', 'Others'];
 
 interface ShopScreenProps {
   onBack?: () => void;
-  onOpenDirectMessage?: (username: string) => void;
+  onOpenDirectMessage?: (username: string, sellerUid?: string) => void;
+  onRequireAuth?: (message?: string) => void;
 }
 
-export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMessage }) => {
+export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMessage, onRequireAuth }) => {
   const { currentUser } = useAuth();
   const { startUpload, updateProgress, finishUpload, resetUpload } = useUploadProgress();
   const [products, setProducts] = useState<ShopProduct[]>(() => {
@@ -168,22 +87,50 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       const stored = localStorage.getItem('aissymon_user_shop_products');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
     } catch (e) {
       console.error(e);
     }
-    return DEFAULT_PRODUCTS;
+    return [];
   });
 
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [wishlist, setWishlist] = useState<string[]>([]);
-  const [cartItems, setCartItems] = useState<ShopProduct[]>([]);
+  const [wishlist, setWishlist] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('aissymon_shop_wishlist');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch {}
+    return [];
+  });
+  const [cartItems, setCartItems] = useState<ShopProduct[]>(() => {
+    try {
+      const saved = localStorage.getItem('aissymon_shop_cart');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch {}
+    return [];
+  });
   const [cartOpen, setCartOpen] = useState(false);
+  const [isCheckoutStep, setIsCheckoutStep] = useState(false);
   const [checkoutSuccess, setCartCheckoutSuccess] = useState(false);
+  const [confirmedOrderId, setConfirmedOrderId] = useState<string | null>(null);
+  const [orderBuyerName, setOrderBuyerName] = useState(currentUser?.displayName || '');
+  const [orderBuyerPhone, setOrderBuyerPhone] = useState('');
+  const [orderAddress, setOrderAddress] = useState('');
+  const [orderPaymentMethod, setOrderPaymentMethod] = useState<'bkash' | 'nagad'>('bkash');
+  const [orderSenderNumber, setOrderSenderNumber] = useState('');
+  const [orderTrxId, setOrderTrxId] = useState('');
+  const [orderError, setOrderError] = useState('');
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -216,6 +163,15 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     };
   }, [productPreviewUrl]);
 
+  useBackHandler(
+    Boolean(!showCameraModal && !editorFile && (cartOpen || selectedProduct || isAddModalOpen)),
+    () => {
+      if (cartOpen) { setCartOpen(false); return; }
+      if (selectedProduct) { setSelectedProduct(null); return; }
+      if (isAddModalOpen) { setIsAddModalOpen(false); }
+    }
+  );
+
   // Real-time Firestore sync for shop products
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'shopProducts'), (snapshot) => {
@@ -226,37 +182,36 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       
       // Sort newest first
       firestoreProds.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-      
-      // Combine firestore user products with default preset products if not already included
-      const combined = [...firestoreProds];
-      DEFAULT_PRODUCTS.forEach(dp => {
-        if (!combined.some(p => p.id === dp.id)) {
-          combined.push(dp);
-        }
-      });
-      setProducts(combined);
+      setProducts(firestoreProds);
+      safeLocalStorageSet('aissymon_user_shop_products', JSON.stringify(firestoreProds.slice(0, 40)));
     }, (err) => {
-      console.warn('Firestore shopProducts snapshot error (offline fallback):', err);
+      console.warn('Firestore shopProducts snapshot error:', err);
     });
 
     return () => unsub();
   }, []);
 
-  // Sync to local storage as offline cache
+  // Persist wishlist & cart to localStorage
   useEffect(() => {
-    try {
-      localStorage.setItem('aissymon_user_shop_products', JSON.stringify(products));
-    } catch (e) {
-      console.error(e);
+    safeLocalStorageSet('aissymon_shop_wishlist', JSON.stringify(wishlist.slice(0, 100)));
+  }, [wishlist]);
+
+  useEffect(() => {
+    safeLocalStorageSet('aissymon_shop_cart', JSON.stringify(cartItems.slice(0, 50)));
+  }, [cartItems]);
+
+  useEffect(() => {
+    if (currentUser?.displayName && !orderBuyerName) {
+      setOrderBuyerName(currentUser.displayName);
     }
-  }, [products]);
+  }, [currentUser?.displayName]);
 
   const filteredProducts = products.filter(p => {
     const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
     const q = searchQuery.toLowerCase();
     const matchesSearch = 
       (p.title || '').toLowerCase().includes(q) || 
-      (p.seller || '').toLowerCase().includes(q) ||
+      (p.seller || '').toLowerCase().includes(q) || 
       (p.description && p.description.toLowerCase().includes(q));
     return matchesCat && matchesSearch;
   });
@@ -273,12 +228,114 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     setCartItems(prev => [...prev, product]);
   };
 
-  const handleCopyNumber = (number: string, label: string) => {
-    navigator.clipboard.writeText(number);
-    setCopiedText(label);
-    setTimeout(() => {
-      setCopiedText(null);
-    }, 2000);
+  const handleCopyNumber = async (number: string, label: string) => {
+    const ok = await copyToClipboardSafe(number);
+    if (ok) {
+      setCopiedText(label);
+      setTimeout(() => {
+        setCopiedText(null);
+      }, 2000);
+    }
+  };
+
+  const handlePlaceOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingOrder) return;
+    setOrderError('');
+
+    if (!currentUser?.uid) {
+      setOrderError('অর্ডার সম্পন্ন করতে অনুগ্রহ করে লগইন করুন।');
+      return;
+    }
+    if (cartItems.length === 0) {
+      setOrderError('আপনার কার্ট খালি রয়েছে।');
+      return;
+    }
+    if (!orderBuyerName.trim() || !orderBuyerPhone.trim() || !orderAddress.trim()) {
+      setOrderError('অনুগ্রহ করে নাম, মোবাইল নম্বর এবং ডেলিভারি ঠিকানা দিন।');
+      return;
+    }
+    if (!orderSenderNumber.trim() || !orderTrxId.trim()) {
+      setOrderError('পেমেন্ট প্রেরক নম্বর এবং ট্রানজেকশন আইডি (TrxID) দিন।');
+      return;
+    }
+
+    setIsSubmittingOrder(true);
+    try {
+      const orderId = `order_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const sellerIds: string[] = Array.from(
+        new Set<string>(
+          cartItems
+            .map((item) => item.sellerUid)
+            .filter((uid): uid is string => typeof uid === 'string' && Boolean(uid))
+        )
+      );
+      const currency = cartItems[0]?.currency || 'BDT';
+      const orderPayload: ShopOrder = {
+        id: orderId,
+        buyerUid: currentUser.uid,
+        buyerUsername: currentUser.username,
+        buyerName: orderBuyerName.trim(),
+        buyerPhone: orderBuyerPhone.trim(),
+        shippingAddress: orderAddress.trim(),
+        paymentMethod: orderPaymentMethod,
+        senderNumber: orderSenderNumber.trim(),
+        trxId: orderTrxId.trim().toUpperCase(),
+        totalAmount: totalPrice,
+        currency,
+        items: cartItems.map((item) => ({
+          productId: item.id,
+          title: item.title,
+          price: item.price,
+          currency: item.currency,
+          seller: item.seller,
+          sellerUid: item.sellerUid,
+          imageUrl: item.imageUrl,
+        })),
+        sellerUid: sellerIds[0] || '',
+        sellerIds,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      };
+
+      await setDoc(doc(db, 'shopOrders', orderId), sanitizeFirestoreData(orderPayload));
+
+      // Notify sellers via real Firestore notifications
+      await Promise.allSettled(
+        sellerIds
+          .filter((sid) => sid !== currentUser.uid)
+          .map((sid) => {
+            const notifId = `notif_order_${orderId}_${sid}`;
+            return setDoc(
+              doc(db, 'notifications', notifId),
+              sanitizeFirestoreData({
+                id: notifId,
+                recipientId: sid,
+                senderId: currentUser.uid,
+                senderUsername: currentUser.username,
+                senderPhotoURL: currentUser.photoURL || DEFAULT_AVATAR_URL,
+                senderIsVerified: !!currentUser.isVerified,
+                senderHasGoldCrown: !!currentUser.hasGoldCrown,
+                type: 'shop_order',
+                commentText: `New shop order (${orderId.slice(-6).toUpperCase()}) • ${orderPaymentMethod.toUpperCase()} TrxID: ${orderTrxId.trim().toUpperCase()}`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+              })
+            );
+          })
+      );
+
+      setConfirmedOrderId(orderId);
+      setIsCheckoutStep(false);
+      setCartCheckoutSuccess(true);
+      setCartItems([]);
+      setOrderSenderNumber('');
+      setOrderTrxId('');
+    } catch (err: any) {
+      setOrderError(err?.message || 'অর্ডার জমা দিতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+    } finally {
+      setIsSubmittingOrder(false);
+    }
   };
 
   const handleSelectProductFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,6 +354,11 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     if (isPublishing) return;
     setFormError('');
 
+    if (!currentUser?.uid) {
+      setFormError('পণ্য প্রকাশ করতে অনুগ্রহ করে লগইন করুন।');
+      onRequireAuth?.('শপে পণ্য বিক্রি করতে অনুগ্রহ করে লগইন করুন।');
+      return;
+    }
     if (!newTitle.trim()) {
       setFormError('পণ্যের নাম প্রদান করুন (Title is required)');
       return;
@@ -315,15 +377,15 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     }
 
     setIsPublishing(true);
-    startUpload('শপের পণ্যের ছবি আপলোড হচ্ছে...');
+    startUpload('আপলোড হচ্ছে');
 
     try {
       const uploaded = await uploadMediaToTelegram(productFile, {
         category: 'shop_media',
-        username: currentUser?.username,
+        username: currentUser.username,
         caption: newTitle.trim(),
         mediaType: 'image',
-        onProgress: (pct, stage) => updateProgress(pct, stage),
+        onProgress: (pct, stage) => updateProgress(Math.min(92, pct), stage),
       });
 
       const createdProduct: ShopProduct = {
@@ -332,13 +394,13 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
         price: Number(newPrice),
         originalPrice: newOriginalPrice ? Number(newOriginalPrice) : undefined,
         currency: newCurrency,
-        description: newDescription.trim() || 'উচ্চমানের অরিজিনাল পণ্য। সরাসরি বিক্রেতার বিকাশ/নগদে পেমেন্ট করে অর্ডার কনফার্ম করুন।',
-        seller: currentUser?.username || 'user_seller',
-        sellerUid: currentUser?.uid,
-        sellerDisplayName: currentUser?.displayName || currentUser?.username || 'Seller',
-        sellerAvatar: currentUser?.photoURL || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
-        sellerIsVerified: currentUser?.isVerified || false,
-        sellerHasGoldCrown: currentUser?.hasGoldCrown || false,
+        description: newDescription.trim() || 'সরাসরি বিক্রেতার বিকাশ/নগদে পেমেন্ট করে অর্ডার কনফার্ম করুন।',
+        seller: currentUser.username,
+        sellerUid: currentUser.uid,
+        sellerDisplayName: currentUser.displayName || currentUser.username,
+        sellerAvatar: currentUser.photoURL || DEFAULT_AVATAR_URL,
+        sellerIsVerified: currentUser.isVerified || false,
+        sellerHasGoldCrown: currentUser.hasGoldCrown || false,
         imageUrl: uploaded.url,
         telegramFileId: uploaded.telegramFileId,
         telegramMessageId: uploaded.telegramMessageId,
@@ -354,11 +416,8 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
         isUserListing: true,
       };
 
-      if (currentUser?.uid) {
-        await setDoc(doc(db, 'shopProducts', createdProduct.id), createdProduct).catch((err) => {
-          console.warn('Could not write product to Firestore:', err);
-        });
-      }
+      updateProgress(96, 'সংরক্ষণ হচ্ছে...');
+      await setDoc(doc(db, 'shopProducts', createdProduct.id), sanitizeFirestoreData(createdProduct));
 
       finishUpload('✓ পণ্যের ছবি ও তথ্য প্রকাশিত হয়েছে!');
       setProducts(prev => [createdProduct, ...prev.filter(p => p.id !== createdProduct.id)]);
@@ -380,7 +439,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
       }, 1200);
     } catch (err: any) {
       resetUpload();
-      setFormError(err?.message || 'ছবি আপলোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+      setFormError(err?.message || 'পণ্য প্রকাশ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
     } finally {
       setIsPublishing(false);
     }
@@ -398,8 +457,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
     const target = products.find(p => p.id === productId);
     try {
       await deleteDoc(doc(db, 'shopProducts', productId));
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Could not delete product from Firestore:', err);
+      setOrderError(err?.message || 'পণ্যটি মুছে ফেলা যায়নি।');
+      return;
     }
     if (target?.telegramMessageId || target?.uniqueMediaId) {
       deleteTelegramMedia({
@@ -415,17 +476,18 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
   const totalPrice = cartItems.reduce((sum, item) => sum + item.price, 0);
 
   return (
-    <div id="shop-screen-root" className="w-full h-full flex flex-col bg-neutral-50 dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-hidden">
+    <div id="shop-screen-root" className="w-full h-full flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-hidden">
       {/* Top Shop Header */}
-      <header id="shop-header" className="w-full h-11 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30">
+      <header id="shop-header" className="w-full h-12 px-3 shrink-0 flex items-center justify-between border-b border-neutral-100 dark:border-neutral-900 bg-white/95 dark:bg-black/95 backdrop-blur-md z-30">
         <div className="flex items-center space-x-1.5 min-w-0">
           {onBack && (
             <button 
               id="shop-back-btn" 
               onClick={onBack} 
-              className="p-1 -ml-1 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-full"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center -ml-1.5 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 rounded-full cursor-pointer"
+              aria-label="Back"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={20} />
             </button>
           )}
           <div className="flex flex-col min-w-0">
@@ -444,7 +506,13 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
           {/* + Sell Product Button */}
           <button
             id="open-sell-product-modal-btn"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => {
+              if (!currentUser?.uid) {
+                onRequireAuth?.('শপে পণ্য বিক্রি করতে অনুগ্রহ করে লগইন করুন।');
+                return;
+              }
+              setIsAddModalOpen(true);
+            }}
             className="flex items-center space-x-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[10px] shadow-2xs active:scale-95 transition-all cursor-pointer"
           >
             <Plus size={13} className="stroke-[3]" />
@@ -516,8 +584,14 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               <p className="text-xs">আপনি চাইলে প্রথম পণ্যটি আপলোড করতে পারেন!</p>
             </div>
             <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-amber-500 text-black font-extrabold text-xs"
+              onClick={() => {
+                if (!currentUser?.uid) {
+                  onRequireAuth?.('শপে পণ্য বিক্রি করতে অনুগ্রহ করে লগইন করুন।');
+                  return;
+                }
+                setIsAddModalOpen(true);
+              }}
+              className="px-4 py-2 rounded-xl bg-amber-500 text-black font-extrabold text-xs cursor-pointer"
             >
               + নতুন পণ্য আপলোড করুন
             </button>
@@ -537,12 +611,16 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               >
                 {/* Product Thumbnail */}
                 <div className="relative w-full aspect-square bg-neutral-200 dark:bg-neutral-800 overflow-hidden">
-                  <img 
-                    src={product.imageUrl} 
-                    alt={product.title} 
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
+                  {product.imageUrl ? (
+                    <img 
+                      src={product.imageUrl} 
+                      alt={product.title} 
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
+                  )}
                   
                   {/* Wishlist Button */}
                   <button
@@ -556,7 +634,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                   {/* Badge: User Listing or Sale */}
                   <div className="absolute bottom-2 left-2 flex flex-col space-y-1">
                     {product.isUserListing && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-sky-500/90 text-white text-[9px] font-black backdrop-blur-xs">
+                      <span className="px-1.5 py-0.5 rounded-md bg-neutral-950/90 dark:bg-white/95 text-white dark:text-black text-[9px] font-black backdrop-blur-xs">
                         User Listing
                       </span>
                     )}
@@ -623,7 +701,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="w-full max-w-[480px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
+              className="w-full max-w-[480px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
@@ -638,9 +716,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                 </div>
                 <button 
                   onClick={() => setIsAddModalOpen(false)}
-                  className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-400 cursor-pointer"
+                  aria-label="Close"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
@@ -750,7 +829,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                         onClick={() => productFileInputRef.current?.click()}
                         className="py-2.5 px-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 border border-neutral-200 dark:border-neutral-700 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
                       >
-                        <Upload size={14} className="text-sky-500" />
+                        <Upload size={14} className="text-neutral-950 dark:text-white" />
                         <span>গ্যালারি থেকে নিন</span>
                       </button>
                       <button
@@ -886,7 +965,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-              className="w-full max-w-[460px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
+              className="w-full max-w-[460px] bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 rounded-t-[32px] sm:rounded-[28px] border border-neutral-200 dark:border-neutral-800 p-4.5 pb-8 max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl flex flex-col space-y-4"
             >
               {/* Top Modal Nav */}
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
@@ -895,19 +974,24 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                 </span>
                 <button 
                   onClick={() => setSelectedProduct(null)}
-                  className="p-1.5 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 text-neutral-400 cursor-pointer"
+                  aria-label="Close"
                 >
-                  <X size={18} />
+                  <X size={20} />
                 </button>
               </div>
 
               {/* Product Big Image */}
               <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-neutral-200 dark:bg-neutral-800 shadow-xs">
-                <img 
-                  src={selectedProduct.imageUrl} 
-                  alt={selectedProduct.title} 
-                  className="w-full h-full object-cover"
-                />
+                {selectedProduct.imageUrl ? (
+                  <img 
+                    src={selectedProduct.imageUrl} 
+                    alt={selectedProduct.title} 
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
+                )}
                 <button
                   onClick={(e) => toggleWishlist(selectedProduct.id, e)}
                   className="absolute top-2.5 right-2.5 p-2 rounded-full bg-black/50 backdrop-blur-md text-white hover:scale-110 active:scale-95 transition-transform"
@@ -960,10 +1044,10 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                 {onOpenDirectMessage && (
                   <button
                     onClick={() => {
-                      onOpenDirectMessage(selectedProduct.seller);
+                      onOpenDirectMessage(selectedProduct.seller, selectedProduct.sellerUid);
                       setSelectedProduct(null);
                     }}
-                    className="px-2.5 py-1 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20 font-bold text-xs flex items-center space-x-1"
+                    className="px-2.5 py-1 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black hover:opacity-90 font-bold text-xs flex items-center space-x-1 cursor-pointer"
                   >
                     <MessageCircle size={13} />
                     <span>Chat</span>
@@ -1121,15 +1205,24 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="fixed bottom-0 left-0 right-0 max-w-[440px] mx-auto bg-white dark:bg-neutral-900 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 z-50 p-4 max-h-[82vh] flex flex-col shadow-2xl"
+              className="fixed bottom-0 left-0 right-0 max-w-[440px] mx-auto bg-white dark:bg-black rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 z-50 p-4 max-h-[82vh] flex flex-col shadow-2xl"
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center space-x-2">
                   <ShoppingBag size={20} className="text-amber-500" />
-                  <span className="font-bold text-sm">আপনার শপিং কার্ট ({cartItems.length})</span>
+                  <span className="font-bold text-sm">
+                    {isCheckoutStep ? 'অর্ডার ও পেমেন্ট তথ্য' : `আপনার শপিং কার্ট (${cartItems.length})`}
+                  </span>
                 </div>
-                <button onClick={() => setCartOpen(false)} className="p-1 text-neutral-400">
-                  <X size={18} />
+                <button
+                  onClick={() => {
+                    setIsCheckoutStep(false);
+                    setCartOpen(false);
+                  }}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+                  aria-label="Close Cart"
+                >
+                  <X size={19} />
                 </button>
               </div>
 
@@ -1138,17 +1231,23 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                   <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center">
                     <Check size={28} />
                   </div>
-                  <h4 className="font-bold text-base">অর্ডার সফলভাবে প্রক্রিয়াধীন রয়েছে!</h4>
+                  <h4 className="font-bold text-base">অর্ডার সফলভাবে জমা হয়েছে!</h4>
+                  {confirmedOrderId && (
+                    <p className="text-[11px] font-mono text-amber-500 font-bold">
+                      Order ID: #{confirmedOrderId.slice(-8).toUpperCase()}
+                    </p>
+                  )}
                   <p className="text-xs text-neutral-400">
-                    বিক্রেতার সাথে যোগাযোগ এবং ডিজিটাল পণ্য আপনার মেসেজে পাঠিয়ে দেওয়া হচ্ছে।
+                    আপনার অর্ডার ও TrxID বিক্রেতার কাছে পাঠানো হয়েছে। প্রোফাইলের Orders &amp; Payments থেকে স্ট্যাটাস দেখতে পারবেন।
                   </p>
                   <button
                     onClick={() => {
                       setCartCheckoutSuccess(false);
-                      setCartItems([]);
+                      setConfirmedOrderId(null);
+                      setIsCheckoutStep(false);
                       setCartOpen(false);
                     }}
-                    className="px-4 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-black font-bold text-xs"
+                    className="px-4 py-2 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-black font-bold text-xs cursor-pointer"
                   >
                     শপিং চালিয়ে যান
                   </button>
@@ -1158,13 +1257,131 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                   <ShoppingBag size={32} className="mx-auto opacity-30" />
                   <p>আপনার কার্ট বর্তমানে খালি রয়েছে।</p>
                 </div>
+              ) : isCheckoutStep ? (
+                <form onSubmit={handlePlaceOrder} className="flex-1 flex flex-col overflow-y-auto no-scrollbar space-y-3 pt-3">
+                  {orderError && (
+                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center space-x-2">
+                      <AlertCircle size={15} className="shrink-0" />
+                      <span>{orderError}</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-neutral-500 block mb-1">আপনার নাম *</label>
+                      <input
+                        type="text"
+                        required
+                        value={orderBuyerName}
+                        onChange={(e) => setOrderBuyerName(e.target.value)}
+                        placeholder="পূর্ণ নাম"
+                        className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-neutral-500 block mb-1">যোগাযোগ নম্বর *</label>
+                      <input
+                        type="tel"
+                        required
+                        value={orderBuyerPhone}
+                        onChange={(e) => setOrderBuyerPhone(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-neutral-500 block mb-1">ডেলিভারি / ইমেইল ঠিকানা *</label>
+                    <input
+                      type="text"
+                      required
+                      value={orderAddress}
+                      onChange={(e) => setOrderAddress(e.target.value)}
+                      placeholder="বাড়ি নং, রোড, এলাকা বা ডিজিটাল ডেলিভারি ইমেইল"
+                      className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOrderPaymentMethod('bkash')}
+                      className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                        orderPaymentMethod === 'bkash'
+                          ? 'border-pink-500 bg-pink-500/10 text-pink-500'
+                          : 'border-neutral-200 dark:border-neutral-800 text-neutral-500'
+                      }`}
+                    >
+                      bKash Personal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderPaymentMethod('nagad')}
+                      className={`py-2 rounded-xl border text-xs font-bold cursor-pointer ${
+                        orderPaymentMethod === 'nagad'
+                          ? 'border-amber-500 bg-amber-500/10 text-amber-500'
+                          : 'border-neutral-200 dark:border-neutral-800 text-neutral-500'
+                      }`}
+                    >
+                      Nagad Personal
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-neutral-500 block mb-1">প্রেরক নম্বর *</label>
+                      <input
+                        type="tel"
+                        required
+                        value={orderSenderNumber}
+                        onChange={(e) => setOrderSenderNumber(e.target.value)}
+                        placeholder="017XXXXXXXX"
+                        className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-neutral-500 block mb-1">TrxID *</label>
+                      <input
+                        type="text"
+                        required
+                        value={orderTrxId}
+                        onChange={(e) => setOrderTrxId(e.target.value)}
+                        placeholder="9J4K8L2M"
+                        className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs font-mono uppercase focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800 flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsCheckoutStep(false)}
+                      className="px-4 py-3 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-xs font-bold cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingOrder}
+                      className="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 text-black font-black text-xs flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSubmittingOrder ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+                      <span>{isSubmittingOrder ? 'জমা হচ্ছে...' : `অর্ডার নিশ্চিত করুন (৳${totalPrice})`}</span>
+                    </button>
+                  </div>
+                </form>
               ) : (
                 <div className="flex-1 flex flex-col overflow-hidden pt-2">
                   <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2">
                     {cartItems.map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-2 rounded-xl bg-neutral-100 dark:bg-neutral-800">
+                      <div key={idx} className="flex items-center justify-between p-2 rounded-xl bg-neutral-100 dark:bg-neutral-900">
                         <div className="flex items-center space-x-2">
-                          <img src={item.imageUrl} alt={item.title} className="w-10 h-10 rounded-lg object-cover" />
+                          {item.imageUrl ? (
+                            <img src={item.imageUrl} alt={item.title} className="w-10 h-10 rounded-lg object-cover" />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-neutral-200 dark:bg-neutral-800 shrink-0" />
+                          )}
                           <div className="flex flex-col max-w-[200px]">
                             <span className="text-xs font-bold truncate">{item.title}</span>
                             <span className="text-[10px] text-neutral-400">
@@ -1174,7 +1391,7 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                         </div>
                         <button
                           onClick={() => setCartItems(prev => prev.filter((_, i) => i !== idx))}
-                          className="text-neutral-400 hover:text-rose-500 p-1"
+                          className="text-neutral-400 hover:text-rose-500 p-1 cursor-pointer"
                         >
                           <X size={14} />
                         </button>
@@ -1189,8 +1406,11 @@ export const ShopScreen: React.FC<ShopScreenProps> = ({ onBack, onOpenDirectMess
                     </div>
 
                     <button
-                      onClick={() => setCartCheckoutSuccess(true)}
-                      className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-black text-xs flex items-center justify-center space-x-2 shadow-lg"
+                      onClick={() => {
+                        setOrderError('');
+                        setIsCheckoutStep(true);
+                      }}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-black text-xs flex items-center justify-center space-x-2 shadow-lg cursor-pointer"
                     >
                       <CreditCard size={16} />
                       <span>বিকাশ / নগদ দিয়ে অর্ডার কনফার্ম করুন (৳{totalPrice})</span>

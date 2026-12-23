@@ -1,4 +1,5 @@
 import { UserProfile } from '../types';
+import { safeLocalStorageSet } from './safeStorage';
 
 const STORAGE_KEY = 'aissymon_device_saved_accounts';
 
@@ -47,13 +48,17 @@ export const saveDeviceAccount = (account: Partial<UserProfile>): void => {
   if (!account || !account.uid || account.uid.startsWith('demo_user_')) return;
   try {
     const current = getDeviceAccounts();
+    const safePhoto =
+      typeof account.photoURL === 'string' && account.photoURL.startsWith('data:') && account.photoURL.length > 16384
+        ? ''
+        : (account.photoURL || '');
     const updated: DeviceAccount[] = [
       {
         uid: account.uid,
         username: account.username || 'user',
         displayName: account.displayName || account.username || 'User',
         email: account.email || '',
-        photoURL: account.photoURL || '',
+        photoURL: safePhoto,
         isVerified: !!account.isVerified,
         hasGoldCrown: !!account.hasGoldCrown,
         hologramRingStyle: account.hologramRingStyle,
@@ -62,7 +67,7 @@ export const saveDeviceAccount = (account: Partial<UserProfile>): void => {
       ...current.filter(acc => acc.uid !== account.uid),
     ].slice(0, 5); // Keep up to 5 accounts for this device
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent('aissymon_device_accounts_changed'));
   } catch (e) {
     console.warn('Error saving device account:', e);

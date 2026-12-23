@@ -27,7 +27,9 @@ import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { HolographicFrame } from '../common/HolographicFrame';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
 import { AdminCountCorrectionModal } from './AdminCountCorrectionModal';
+import { AdminUserBoostOrdersSection } from './AdminUserBoostOrdersSection';
 import { formatUserMetric, formatPostLikes } from '../../utils/metricUtils';
+import { sanitizeExternalUrl } from '../../utils/urlUtils';
 
 interface AdminUserProfileModalProps {
   user: UserProfile | null;
@@ -50,13 +52,14 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
     auditLogs,
     moderationActions,
     reports,
-    posts
+    posts,
+    boostOrders
   } = useAdmin();
 
   // Always resolve the latest live user from AdminContext users
   const user = users.find(u => u.uid === propUser?.uid) || propUser;
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'moderation' | 'posts' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'moderation' | 'posts' | 'boost_orders' | 'audit'>('overview');
   const [showCountModal, setShowCountModal] = useState(false);
   const [warnReason, setWarnReason] = useState('');
   const [showWarnInput, setShowWarnInput] = useState(false);
@@ -75,6 +78,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
   const userAuditLogs = auditLogs.filter(l => l.targetId === user.uid || l.targetName?.includes(user.username));
   const userModerations = moderationActions.filter(m => m.targetId === user.uid);
   const userPosts = posts.filter(p => p.authorId === user.uid);
+  const userBoostOrders = (boostOrders || []).filter(o => o.customerId === user.uid);
 
   const handleStatusChange = async (newStatus: 'active' | 'restricted' | 'suspended' | 'banned') => {
     const reason = statusReason.trim() || `Administrative status change to ${newStatus}`;
@@ -101,7 +105,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: 'spring', damping: 26, stiffness: 280 }}
-          className="w-full max-w-[430px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 p-4 pb-8 shadow-2xl max-h-[90vh] flex flex-col space-y-3.5 overflow-hidden"
+          className="w-full md:max-w-lg bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 rounded-t-3xl md:rounded-3xl md:mb-6 border-t md:border border-neutral-200 dark:border-neutral-800 p-4 pb-8 shadow-2xl max-h-[90vh] flex flex-col space-y-3.5 overflow-hidden"
         >
           {/* Grab Bar & Header */}
           <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto shrink-0" />
@@ -123,9 +127,9 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
             <motion.div
               initial={{ opacity: 0, y: -5 }}
               animate={{ opacity: 1, y: 0 }}
-              className="px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-300 text-xs font-semibold flex items-center space-x-2 shrink-0"
+              className="px-3 py-2 rounded-xl bg-neutral-950 dark:bg-white border border-neutral-800 dark:border-neutral-200 text-white dark:text-black text-xs font-semibold flex items-center space-x-2 shrink-0"
             >
-              <CheckCircle2 size={15} className="shrink-0 text-purple-500" />
+              <CheckCircle2 size={15} className="shrink-0 text-emerald-400 dark:text-emerald-600" />
               <span>{toastMessage}</span>
             </motion.div>
           )}
@@ -163,7 +167,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                 {user.accountStatus}
               </span>
               {['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') && (
-                <span className="px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300 text-[9px] font-bold">
+                <span className="px-1.5 py-0.5 rounded-md bg-neutral-900 dark:bg-white text-white dark:text-black text-[9px] font-bold">
                   ADMIN
                 </span>
               )}
@@ -171,17 +175,18 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
           </div>
 
           {/* Sub Navigation Tabs */}
-          <div className="flex border-b border-neutral-100 dark:border-neutral-800 text-xs font-bold shrink-0">
+          <div className="flex border-b border-neutral-100 dark:border-neutral-800 text-[11px] font-bold shrink-0 overflow-x-auto no-scrollbar">
             {[
               { id: 'overview', label: 'Overview' },
-              { id: 'moderation', label: `Moderation (${userReports.length})` },
+              { id: 'boost_orders', label: `Boost (${userBoostOrders.length})` },
+              { id: 'moderation', label: `Reports (${userReports.length})` },
               { id: 'posts', label: `Posts (${userPosts.length})` },
               { id: 'audit', label: `Audit (${userAuditLogs.length})` },
             ].map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex-1 pb-2 text-center border-b-2 transition-colors ${
+                className={`flex-1 whitespace-nowrap px-2 pb-2 text-center border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? 'border-amber-500 text-amber-500'
                     : 'border-transparent text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200'
@@ -242,11 +247,11 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                   {/* Role Display (Database Managed Only) */}
                   <div className="p-3 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-700/60 flex items-center justify-between">
                     <div className="flex items-center space-x-2.5">
-                      <Shield size={18} className={['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') ? 'text-purple-500' : 'text-neutral-400'} />
+                      <Shield size={18} className={['admin', 'superadmin', 'super-admin', 'super_admin'].includes(user.role?.toLowerCase()?.trim() || '') ? 'text-neutral-900 dark:text-white' : 'text-neutral-400'} />
                       <div>
                         <span className="text-xs font-bold block">Account Authority (Role)</span>
                         <span className="text-[10px] text-neutral-400">
-                          Current: <strong className="text-purple-600 dark:text-purple-400 uppercase">{user.role || 'user'}</strong>
+                          Current: <strong className="text-neutral-900 dark:text-white uppercase">{user.role || 'user'}</strong>
                         </span>
                       </div>
                     </div>
@@ -301,8 +306,8 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                             }}
                             className={`p-2 rounded-xl border cursor-pointer flex items-center justify-between transition-all ${
                               isCurrent
-                                ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-500 ring-1 ring-purple-500/40'
-                                : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 hover:border-purple-300'
+                                ? 'bg-neutral-100 dark:bg-neutral-800 border-neutral-900 dark:border-white ring-1 ring-neutral-900/20 dark:ring-white/20'
+                                : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700 hover:border-neutral-400'
                             }`}
                           >
                             <div className="flex items-center space-x-2 min-w-0">
@@ -323,7 +328,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                                 <div className="flex items-center space-x-1">
                                   <span className="text-[11px] font-black truncate">{r.nameBn}</span>
                                   <span className={`px-1.5 py-0.2 rounded-full text-[8px] font-bold border ${r.tagClass}`}>
-                                    Tier #{r.tier}
+                                    Level {r.tier}
                                   </span>
                                 </div>
                                 <span className="text-[9px] text-neutral-400 truncate">{r.nameEn}</span>
@@ -334,7 +339,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                               type="button"
                               className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
                                 isCurrent
-                                  ? 'bg-purple-600 text-white shadow-xs'
+                                  ? 'bg-neutral-950 dark:bg-white text-white dark:text-black shadow-xs'
                                   : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400'
                               }`}
                             >
@@ -349,7 +354,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                   {/* Verified Badge Toggle */}
                   <div className="flex items-center justify-between pt-2 border-t border-neutral-100 dark:border-neutral-800">
                     <div className="flex items-center space-x-2">
-                      <CheckCircle2 size={16} className="text-sky-500" />
+                      <VerifiedBadge size={16} />
                       <div>
                         <span className="text-xs font-bold block">Verified Badge</span>
                         <span className="text-[10px] text-neutral-400">Official authentic identity tick</span>
@@ -359,7 +364,7 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                       onClick={() => toggleUserVerification(user.uid, !user.isVerified)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
                         user.isVerified
-                          ? 'bg-sky-500 text-white'
+                          ? 'bg-neutral-950 dark:bg-white text-white dark:text-black'
                           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300'
                       }`}
                     >
@@ -432,12 +437,17 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
                 <div className="p-3 rounded-2xl bg-neutral-100 dark:bg-neutral-800/40 text-xs space-y-1">
                   <span className="font-bold text-neutral-500 text-[10px] block uppercase">Bio</span>
                   <p className="text-neutral-700 dark:text-neutral-300">{user.bio || 'No bio provided.'}</p>
-                  {user.website && (
-                    <a href={user.website} target="_blank" rel="noreferrer" className="text-sky-500 flex items-center space-x-1 text-[11px] pt-1">
-                      <span>{user.website}</span>
-                      <ExternalLink size={10} />
-                    </a>
-                  )}
+                  {user.website && (() => {
+                    const safeWebsite = sanitizeExternalUrl(user.website);
+                    return safeWebsite ? (
+                      <a href={safeWebsite} target="_blank" rel="noopener noreferrer" className="text-neutral-900 dark:text-white hover:underline flex items-center space-x-1 text-[11px] pt-1 font-semibold">
+                        <span>{user.website}</span>
+                        <ExternalLink size={10} />
+                      </a>
+                    ) : (
+                      <span className="text-neutral-400 text-[11px] pt-1 block truncate">{user.website}</span>
+                    );
+                  })()}
                 </div>
               </div>
             )}
@@ -484,18 +494,38 @@ export const AdminUserProfileModal: React.FC<AdminUserProfileModalProps> = ({
               <div className="grid grid-cols-3 gap-1.5">
                 {userPosts.map(post => (
                   <div key={post.id} className="aspect-square relative rounded-xl overflow-hidden bg-neutral-200 dark:bg-neutral-800 group">
-                    <img
-                      src={post.imageUrl}
-                      alt={post.caption}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+                    {(post.coverImageUrl || post.imageUrl) ? (
+                      <img
+                        src={post.coverImageUrl || post.imageUrl}
+                        alt={post.caption}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : post.videoUrl ? (
+                      <video
+                        src={post.videoUrl}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
+                    )}
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
                       ❤️ {formatPostLikes(post.likesCount)}
                     </div>
                   </div>
                 ))}
               </div>
+            )}
+
+            {/* Boost Orders Tab */}
+            {activeTab === 'boost_orders' && (
+              <AdminUserBoostOrdersSection
+                user={user}
+                onNotify={(msg) => showToast(msg)}
+              />
             )}
 
             {/* Audit Logs Tab */}

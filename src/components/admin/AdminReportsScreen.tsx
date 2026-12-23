@@ -80,8 +80,8 @@ export const AdminReportsScreen: React.FC = () => {
 
   const getTargetIcon = (type: string) => {
     switch (type) {
-      case 'post': return <FileText size={14} className="text-purple-500" />;
-      case 'user': return <User size={14} className="text-sky-500" />;
+      case 'post': return <FileText size={14} className="text-neutral-950 dark:text-white" />;
+      case 'user': return <User size={14} className="text-neutral-950 dark:text-white" />;
       case 'comment': return <MessageSquare size={14} className="text-amber-500" />;
       case 'message': return <MessageCircle size={14} className="text-emerald-500" />;
       default: return <ShieldAlert size={14} className="text-red-500" />;
@@ -192,9 +192,9 @@ export const AdminReportsScreen: React.FC = () => {
 
       {/* Report Action Sheet */}
       {selectedReport && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-xs select-none">
-          <div className="w-full max-w-[430px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 p-4 pb-8 shadow-2xl space-y-3.5">
-            <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto" />
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-black/80 backdrop-blur-xs select-none">
+          <div className="w-full md:max-w-lg bg-white dark:bg-black text-neutral-950 dark:text-white rounded-t-3xl md:rounded-3xl border-t md:border border-neutral-200 dark:border-neutral-800 p-4 pb-8 md:pb-5 shadow-2xl space-y-3.5">
+            <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto md:hidden" />
 
             <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
               <span className="font-bold text-sm">Review Report #{selectedReport.id}</span>

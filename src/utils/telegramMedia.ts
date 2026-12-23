@@ -28,61 +28,158 @@ export interface UploadMediaOptions {
   onProgress?: (percent: number, stageLabel?: string) => void;
 }
 
-const DIRECT_UPLOAD_THRESHOLD_BYTES = 24 * 1024 * 1024;
-const CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
+const DIRECT_UPLOAD_THRESHOLD_BYTES = 5 * 1024 * 1024;
+const CHUNK_SIZE_BYTES = 3 * 1024 * 1024;
 const CHUNK_CONCURRENCY = 3;
 
-let cachedSessionToken: { uid: string; token: string; expiresAt: number } | null = null;
+let activeMediaUploadsCount = 0;
+export function hasActiveMediaUploads(): boolean {
+  return activeMediaUploadsCount > 0;
+}
 
-function readActiveLocalProfile(): { uid: string; email?: string } | null {
+let cachedSessionToken: { uid: string; token: string; expiresAt: number } | null = null;
+function invalidateUploadSessionToken() {
+  cachedSessionToken = null;
+}
+
+async function getUploadSessionToken(forceRefresh = false): Promise<string> {
+  const idToken = await getAuthBearerToken(forceRefresh);
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    return idToken;
+  }
+
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    cachedSessionToken &&
+    cachedSessionToken.uid === user.uid &&
+    cachedSessionToken.expiresAt > now + 60_000
+  ) {
+    return cachedSessionToken.token;
+  }
+
   try {
-    const raw = localStorage.getItem('aissymon_active_profile');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed?.uid && typeof parsed.uid === 'string' && !parsed.uid.startsWith('demo_user_')) {
-      return { uid: parsed.uid, email: parsed.email };
+    const resp = await fetchWithTimeout(
+      '/api/auth/upload-token',
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      },
+      12000
+    );
+    const data = await resp.json().catch(() => null);
+    if (resp.ok && data?.ok && typeof data.token === 'string') {
+      cachedSessionToken = {
+        uid: user.uid,
+        token: data.token,
+        expiresAt: now + 90 * 60 * 1000,
+      };
+      return data.token;
     }
-  } catch {}
-  return null;
+  } catch {
+    // Fallback cleanly to standard Firebase ID token
+  }
+  return idToken;
+}
+
+function isTransientNetworkError(err: any): boolean {
+  if (!err) return false;
+  if (err?.name === 'AbortError') return false;
+  if (err?.status === 0 || err?.status === 502 || err?.status === 503 || err?.status === 504) {
+    return true;
+  }
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    err instanceof TypeError ||
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('network request failed') ||
+    msg.includes('load failed') ||
+    msg.includes('টাইমআউট')
+  );
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal
+): Promise<Response> {
+  if (externalSignal?.aborted) {
+    throw createAbortError();
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err: any) {
+    if (timedOut && !externalSignal?.aborted) {
+      throw createHttpError('নেটওয়ার্ক ধীরগতির কারণে রিকোয়েস্ট টাইমআউট হয়েছে। আবার চেষ্টা করা হচ্ছে...', 0);
+    }
+    if (externalSignal?.aborted) {
+      throw createAbortError();
+    }
+    if (isTransientNetworkError(err)) {
+      throw createHttpError('সার্ভারের সাথে সংযোগে অস্থায়ী সমস্যা হয়েছে। আবার চেষ্টা করা হচ্ছে...', 0);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+  maxAttempts = 4
+): Promise<Response> {
+  let lastErr: any = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (externalSignal?.aborted) throw createAbortError();
+    try {
+      const resp = await fetchWithTimeout(url, init, timeoutMs, externalSignal);
+      if ((resp.status === 502 || resp.status === 503 || resp.status === 504) && attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+        continue;
+      }
+      return resp;
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || externalSignal?.aborted) throw err;
+      lastErr = err;
+      if (attempt < maxAttempts - 1 && isTransientNetworkError(err)) {
+        await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || createHttpError('নেটওয়ার্ক সমস্যার কারণে আপলোড সম্পন্ন হয়নি।', 0);
 }
 
 export async function getAuthBearerToken(forceRefresh = false): Promise<string> {
+  try {
+    if (typeof (auth as any).authStateReady === 'function') {
+      await (auth as any).authStateReady();
+    }
+  } catch {}
+
   if (auth.currentUser) {
     try {
       return await auth.currentUser.getIdToken(forceRefresh);
     } catch {
-      // fallback below
-    }
-  }
-
-  const activeProfile = readActiveLocalProfile();
-  if (activeProfile) {
-    if (
-      !forceRefresh &&
-      cachedSessionToken &&
-      cachedSessionToken.uid === activeProfile.uid &&
-      cachedSessionToken.expiresAt > Date.now()
-    ) {
-      return cachedSessionToken.token;
-    }
-
-    const resp = await fetch('/api/auth/upload-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        uid: activeProfile.uid,
-        email: activeProfile.email || '',
-      }),
-    });
-
-    const data = await resp.json().catch(() => null);
-    if (resp.ok && data?.ok && data?.token) {
-      cachedSessionToken = {
-        uid: activeProfile.uid,
-        token: String(data.token),
-        expiresAt: Date.now() + 90 * 60 * 1000,
-      };
-      return cachedSessionToken.token;
+      // retry below if session needs refresh or anonymous bootstrap
     }
   }
 
@@ -90,7 +187,7 @@ export async function getAuthBearerToken(forceRefresh = false): Promise<string> 
     try {
       await signInAnonymously(auth);
       if (auth.currentUser) {
-        return await auth.currentUser.getIdToken();
+        return await auth.currentUser.getIdToken(true);
       }
     } catch {
       // handled below
@@ -180,6 +277,7 @@ async function uploadDirectXhr(
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/media/upload');
+    xhr.timeout = 120000;
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
     const onAbort = () => {
@@ -191,7 +289,7 @@ async function uploadDirectXhr(
     xhr.upload.onprogress = (evt) => {
       if (evt.lengthComputable && evt.total > 0) {
         const pct = Math.min(88, Math.round((evt.loaded / evt.total) * 88));
-        options.onProgress?.(pct, 'প্রসেসিং...');
+        options.onProgress?.(pct, pct >= 82 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে');
       }
     };
 
@@ -205,7 +303,7 @@ async function uploadDirectXhr(
       }
 
       if (xhr.status >= 200 && xhr.status < 300 && payload?.ok) {
-        options.onProgress?.(100, 'সম্পন্ন ✓');
+        options.onProgress?.(95, 'প্রসেসিং...');
         resolve({
           uniqueMediaId: payload.uniqueMediaId,
           url: payload.mediaUrl,
@@ -227,16 +325,18 @@ async function uploadDirectXhr(
           duration: safeDuration,
         });
       } else {
-        if (xhr.status === 401) {
-          cachedSessionToken = null;
-        }
         reject(createHttpError(payload?.error || `আপলোড ব্যর্থ হয়েছে (HTTP ${xhr.status})`, xhr.status));
       }
     };
 
     xhr.onerror = () => {
       options.signal?.removeEventListener('abort', onAbort);
-      reject(new Error('নেটওয়ার্ক সমস্যার কারণে আপলোড সম্পন্ন হয়নি।'));
+      reject(createHttpError('নেটওয়ার্ক সমস্যার কারণে আপলোড সম্পন্ন হয়নি।', 0));
+    };
+
+    xhr.ontimeout = () => {
+      options.signal?.removeEventListener('abort', onAbort);
+      reject(createHttpError('আপলোড টাইমআউট হয়েছে। আবার চেষ্টা করা হচ্ছে...', 0));
     };
 
     xhr.onabort = () => {
@@ -260,44 +360,117 @@ async function uploadChunked(
   const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE_BYTES));
   options.onProgress?.(5, 'প্রসেসিং...');
 
-  const initResp = await fetch('/api/media/upload-init', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  const initResp = await fetchWithRetry(
+    '/api/media/upload-init',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        fileName: file.name || (options.mediaType === 'audio' ? 'audio.webm' : 'media.mp4'),
+        mimeType:
+          file.type ||
+          (options.mediaType === 'video'
+            ? 'video/mp4'
+            : options.mediaType === 'audio'
+            ? 'audio/mpeg'
+            : 'image/jpeg'),
+        totalSize: file.size,
+        totalChunks,
+        category: options.category,
+        mediaType: options.mediaType,
+        uniqueMediaId: options.uniqueMediaId,
+        username: options.username || 'user',
+        caption: options.caption,
+        width: safeWidth,
+        height: safeHeight,
+        duration: safeDuration,
+      }),
     },
-    signal: options.signal,
-    body: JSON.stringify({
-      fileName: file.name || (options.mediaType === 'audio' ? 'audio.webm' : 'media.mp4'),
-      mimeType:
-        file.type ||
-        (options.mediaType === 'video'
-          ? 'video/mp4'
-          : options.mediaType === 'audio'
-          ? 'audio/mpeg'
-          : 'image/jpeg'),
-      totalSize: file.size,
-      totalChunks,
-      category: options.category,
-      mediaType: options.mediaType,
-      uniqueMediaId: options.uniqueMediaId,
-      username: options.username || 'user',
-      caption: options.caption,
-      width: safeWidth,
-      height: safeHeight,
-      duration: safeDuration,
-    }),
-  });
+    25000,
+    options.signal
+  );
 
   const initJson = await initResp.json().catch(() => null);
   if (!initResp.ok || !initJson?.ok) {
-    if (initResp.status === 401) cachedSessionToken = null;
     throw createHttpError(initJson?.error || 'আপলোড শুরু করা যায়নি।', initResp.status);
   }
 
+  let activeToken = token;
   const { uploadId } = initJson as { uploadId: string };
-  let completedChunks = 0;
+  const chunkLoadedBytes = new Array<number>(totalChunks).fill(0);
   let nextIndex = 0;
+
+  const reportAggregateProgress = () => {
+    const totalUploaded = chunkLoadedBytes.reduce((sum, val) => sum + val, 0);
+    const ratio = file.size > 0 ? Math.min(1, totalUploaded / file.size) : 1;
+    const pct = Math.min(86, Math.max(6, Math.round(6 + ratio * 80)));
+    options.onProgress?.(pct, 'আপলোড হচ্ছে...');
+  };
+
+  const sendChunkViaXhr = (chunkIndex: number, chunkBlob: Blob, authToken: string): Promise<{ status: number; json: any }> =>
+    new Promise((resolve, reject) => {
+      if (options.signal?.aborted) {
+        reject(createAbortError());
+        return;
+      }
+
+      const chunkForm = new FormData();
+      chunkForm.append('uploadId', uploadId);
+      chunkForm.append('chunkIndex', String(chunkIndex));
+      chunkForm.append('chunk', chunkBlob, `chunk_${chunkIndex}.part`);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/media/upload-chunk');
+      xhr.timeout = 60000;
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+
+      const onAbort = () => {
+        xhr.abort();
+        reject(createAbortError());
+      };
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          const scaledLoaded = Math.min(chunkBlob.size, Math.round((evt.loaded / evt.total) * chunkBlob.size));
+          if (scaledLoaded > chunkLoadedBytes[chunkIndex]) {
+            chunkLoadedBytes[chunkIndex] = scaledLoaded;
+            reportAggregateProgress();
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        let json: any = null;
+        try {
+          json = JSON.parse(xhr.responseText);
+        } catch {
+          json = null;
+        }
+        resolve({ status: xhr.status, json });
+      };
+
+      xhr.onerror = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createHttpError('সার্ভারের সাথে সংযোগে অস্থায়ী সমস্যা হয়েছে।', 0));
+      };
+
+      xhr.ontimeout = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createHttpError('নেটওয়ার্ক ধীরগতির কারণে রিকোয়েস্ট টাইমআউট হয়েছে।', 0));
+      };
+
+      xhr.onabort = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createAbortError());
+      };
+
+      xhr.send(chunkForm);
+    });
 
   const uploadSingleChunk = async (i: number) => {
     const start = i * CHUNK_SIZE_BYTES;
@@ -305,33 +478,27 @@ async function uploadChunked(
     const chunkBlob = file.slice(start, end);
 
     let lastChunkErr: any = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       if (options.signal?.aborted) throw createAbortError();
       try {
-        const chunkForm = new FormData();
-        chunkForm.append('uploadId', uploadId);
-        chunkForm.append('chunkIndex', String(i));
-        chunkForm.append('chunk', chunkBlob, `chunk_${i}.part`);
-
-        const chunkResp = await fetch('/api/media/upload-chunk', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          signal: options.signal,
-          body: chunkForm,
-        });
-        const chunkJson = await chunkResp.json().catch(() => null);
-        if (!chunkResp.ok || !chunkJson?.ok) {
-          if (chunkResp.status === 401) cachedSessionToken = null;
-          throw createHttpError(chunkJson?.error || `Chunk #${i + 1} ব্যর্থ হয়েছে`, chunkResp.status);
+        chunkLoadedBytes[i] = 0;
+        const { status, json } = await sendChunkViaXhr(i, chunkBlob, activeToken);
+        if (status === 401 && attempt < 4) {
+          invalidateUploadSessionToken();
+          activeToken = await getUploadSessionToken(true);
+          continue;
         }
-        completedChunks++;
-        const pct = Math.min(86, Math.round((completedChunks / totalChunks) * 80) + 6);
-        options.onProgress?.(pct, 'প্রসেসিং...');
+        if (status < 200 || status >= 300 || !json?.ok) {
+          throw createHttpError(json?.error || `Chunk #${i + 1} ব্যর্থ হয়েছে`, status);
+        }
+        chunkLoadedBytes[i] = chunkBlob.size;
+        reportAggregateProgress();
         return;
       } catch (err: any) {
-        if (err?.name === 'AbortError' || err?.status === 401) throw err;
+        chunkLoadedBytes[i] = 0;
+        if ((err?.name === 'AbortError' && options.signal?.aborted) || err?.status === 401) throw err;
         lastChunkErr = err;
-        if (attempt < 2) {
+        if (attempt < 4) {
           await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
         }
       }
@@ -350,31 +517,99 @@ async function uploadChunked(
     })
   );
 
-  options.onProgress?.(90, 'প্রসেসিং...');
-  const compResp = await fetch('/api/media/upload-complete', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  options.onProgress?.(87, 'প্রসেসিং...');
+  const compResp = await fetchWithRetry(
+    '/api/media/upload-complete',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${activeToken}`,
+      },
+      body: JSON.stringify({
+        uploadId,
+        preserveOriginalQuality: Boolean(options.preserveOriginalQuality),
+      }),
     },
-    signal: options.signal,
-    body: JSON.stringify({
-      uploadId,
-      preserveOriginalQuality: Boolean(options.preserveOriginalQuality),
-    }),
-  });
+    35000,
+    options.signal
+  );
 
-  const compJson = await compResp.json().catch(() => null);
-  if (!compResp.ok || !compJson?.ok) {
-    throw createHttpError(compJson?.error || 'ফাইল সংরক্ষণ সম্পন্ন হয়নি।', compResp.status);
+  let finalPayload = await compResp.json().catch(() => null);
+  if (!compResp.ok || !finalPayload?.ok) {
+    throw createHttpError(finalPayload?.error || 'ফাইল সংরক্ষণ সম্পন্ন হয়নি।', compResp.status);
   }
 
-  options.onProgress?.(100, 'সম্পন্ন ✓');
+  if (finalPayload.pending && finalPayload.jobId) {
+    const jobId = String(finalPayload.jobId);
+    const pollStartedAt = Date.now();
+    const maxPollMs = 900000;
+    let pollToken = activeToken;
+    let consecutivePollErrors = 0;
+    let pollCount = 0;
+
+    while (true) {
+      if (options.signal?.aborted) throw createAbortError();
+      if (Date.now() - pollStartedAt > maxPollMs) {
+        throw createHttpError('ফাইল প্রসেস করতে অতিরিক্ত সময় লাগছে। আবার চেষ্টা করুন।', 504);
+      }
+
+      const pollDelayMs = pollCount < 6 ? 250 : pollCount < 16 ? 450 : 800;
+      pollCount += 1;
+      await new Promise((r) => setTimeout(r, pollDelayMs));
+      if (options.signal?.aborted) throw createAbortError();
+
+      let statusResp: Response;
+      try {
+        statusResp = await fetchWithTimeout(
+          `/api/media/upload-status/${encodeURIComponent(jobId)}`,
+          {
+            headers: { Authorization: `Bearer ${pollToken}` },
+            cache: 'no-store',
+          },
+          15000,
+          options.signal
+        );
+        consecutivePollErrors = 0;
+      } catch (pollErr: any) {
+        if (pollErr?.name === 'AbortError' || options.signal?.aborted) throw pollErr;
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors >= 10 || !isTransientNetworkError(pollErr)) {
+          throw pollErr;
+        }
+        await new Promise((r) => setTimeout(r, 600 * consecutivePollErrors));
+        continue;
+      }
+
+      if (statusResp.status === 401) {
+        invalidateUploadSessionToken();
+        pollToken = await getUploadSessionToken(true);
+        continue;
+      }
+
+      const statusJson = await statusResp.json().catch(() => null);
+      if (!statusResp.ok || statusJson?.status === 'error') {
+        throw createHttpError(statusJson?.error || 'ফাইল সংরক্ষণ সম্পন্ন হয়নি।', statusResp.status);
+      }
+
+      if (statusJson?.status === 'done') {
+        finalPayload = statusJson;
+        break;
+      }
+
+      const pct = typeof statusJson?.progress === 'number'
+        ? Math.min(98, Math.max(87, Math.round(statusJson.progress)))
+        : 92;
+      options.onProgress?.(pct, statusJson?.stage || 'প্রসেসিং...');
+    }
+  }
+
+  options.onProgress?.(98, 'প্রসেসিং...');
   return {
-    uniqueMediaId: compJson.uniqueMediaId,
-    url: compJson.mediaUrl,
+    uniqueMediaId: finalPayload.uniqueMediaId,
+    url: finalPayload.mediaUrl,
     type:
-      compJson.mediaType ||
+      finalPayload.mediaType ||
       options.mediaType ||
       (file.type.startsWith('video/')
         ? 'video'
@@ -382,13 +617,13 @@ async function uploadChunked(
         ? 'audio'
         : 'image'),
     mimeType:
-      compJson.mimeType ||
+      finalPayload.mimeType ||
       file.type ||
       (options.mediaType === 'audio' ? 'audio/mpeg' : 'video/mp4'),
-    fileSize: compJson.fileSize || file.size,
-    telegramFileId: compJson.telegramFileId,
-    telegramMessageId: Number(compJson.telegramMessageId),
-    telegramChatId: compJson.telegramChatId,
+    fileSize: finalPayload.fileSize || file.size,
+    telegramFileId: finalPayload.telegramFileId,
+    telegramMessageId: Number(finalPayload.telegramMessageId),
+    telegramChatId: finalPayload.telegramChatId,
     width: safeWidth,
     height: safeHeight,
     duration: safeDuration,
@@ -400,11 +635,43 @@ async function uploadChunked(
  */
 async function optimizeImageForUpload(
   file: File,
-  maxDimension = 1920,
-  quality = 0.86
+  maxDimension = 1600,
+  quality = 0.82
 ): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size <= 450 * 1024) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size <= 350 * 1024) {
     return file;
+  }
+
+  // Fast off-main-thread decode path when createImageBitmap is supported
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const w = bitmap.width;
+      const h = bitmap.height;
+      const scale = Math.min(1, maxDimension / Math.max(w || 1, h || 1));
+      if (w > 0 && h > 0 && (scale < 1 || file.size > 900 * 1024)) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(2, Math.round(w * scale));
+        canvas.height = Math.max(2, Math.round(h * scale));
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close?.();
+          const compressed = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob((b) => resolve(b), 'image/jpeg', quality)
+          );
+          if (compressed && compressed.size > 0 && compressed.size < file.size) {
+            const baseName = (file.name || 'photo').replace(/\.[^/.]+$/, '');
+            return new File([compressed], `${baseName}.jpg`, { type: 'image/jpeg' });
+          }
+          return file;
+        }
+      }
+      bitmap.close?.();
+      return file;
+    } catch {
+      // Fall through to HTMLImageElement path
+    }
   }
 
   return new Promise<File>((resolve) => {
@@ -413,7 +680,7 @@ async function optimizeImageForUpload(
     const timer = setTimeout(() => {
       URL.revokeObjectURL(url);
       resolve(file);
-    }, 1800);
+    }, 1500);
 
     img.onload = () => {
       clearTimeout(timer);
@@ -426,7 +693,7 @@ async function optimizeImageForUpload(
           return;
         }
         const scale = Math.min(1, maxDimension / Math.max(w, h));
-        if (scale >= 1 && file.size <= 1.5 * 1024 * 1024) {
+        if (scale >= 1 && file.size <= 900 * 1024) {
           URL.revokeObjectURL(url);
           resolve(file);
           return;
@@ -487,36 +754,51 @@ export async function uploadMediaToTelegram(
     isImage && !options.preserveOriginalQuality ? await optimizeImageForUpload(file) : file;
 
   let lastErr: any = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (options.signal?.aborted) throw createAbortError();
-    try {
-      const token = await getAuthBearerToken(attempt > 0);
-      if (preparedFile.size <= DIRECT_UPLOAD_THRESHOLD_BYTES) {
-        return await uploadDirectXhr(preparedFile, token, options);
-      }
-      return await uploadChunked(preparedFile, token, options);
-    } catch (err: any) {
-      if (err?.name === 'AbortError') throw err;
-      lastErr = err;
-      const msg = String(err?.message || '');
-      if (
-        msg.includes('TELEGRAM_BOT_TOKEN') ||
-        msg.includes('অসমর্থিত') ||
-        msg.includes('সর্বোচ্চ সীমা')
-      ) {
-        throw err;
-      }
-      if (err?.status === 401) {
-        cachedSessionToken = null;
-      }
-      if (attempt === 0) {
-        options.onProgress?.(10, 'প্রসেসিং...');
-        await new Promise((r) => setTimeout(r, 250));
+  let forceChunked = preparedFile.size > DIRECT_UPLOAD_THRESHOLD_BYTES;
+
+  activeMediaUploadsCount += 1;
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (options.signal?.aborted) throw createAbortError();
+      try {
+        const token = await getUploadSessionToken(attempt > 0);
+        if (!forceChunked && preparedFile.size <= DIRECT_UPLOAD_THRESHOLD_BYTES) {
+          return await uploadDirectXhr(preparedFile, token, options);
+        }
+        return await uploadChunked(preparedFile, token, options);
+      } catch (err: any) {
+        if (err?.status === 401) invalidateUploadSessionToken();
+        if (err?.name === 'AbortError') throw err;
+        lastErr = err;
+        const msg = String(err?.message || '');
+        if (
+          msg.includes('TELEGRAM_BOT_TOKEN') ||
+          msg.includes('অসমর্থিত') ||
+          msg.includes('সর্বোচ্চ সীমা')
+        ) {
+          throw err;
+        }
+        // If single-request XHR hit transport/proxy reset or 413/5xx, switch to chunked upload on retry
+        if (!forceChunked && (!err?.status || err.status === 0 || err.status === 413 || err.status >= 500)) {
+          forceChunked = true;
+        }
+        if (attempt < 2) {
+          options.onProgress?.(10, 'প্রসেসিং...');
+          await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        }
       }
     }
-  }
 
-  throw lastErr || new Error('মিডিয়া আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।');
+    if (lastErr && isTransientNetworkError(lastErr)) {
+      throw createHttpError(
+        'সার্ভার বা নেটওয়ার্ক সংযোগে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+        0
+      );
+    }
+    throw lastErr || new Error('মিডিয়া আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।');
+  } finally {
+    activeMediaUploadsCount = Math.max(0, activeMediaUploadsCount - 1);
+  }
 }
 
 export async function deleteTelegramMedia(params: {

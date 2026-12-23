@@ -10,7 +10,7 @@ import { getDeviceAccounts, removeDeviceAccount, DeviceAccount } from '../../uti
 interface SwitchAccountModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenLogin: () => void;
+  onOpenLogin: (prefillEmail?: string) => void;
   onOpenSignup: () => void;
 }
 
@@ -33,10 +33,13 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSelectAccount = (uid: string) => {
+  const handleSelectAccount = (uid: string, email?: string) => {
     if (uid === currentUser?.uid) return;
-    switchUserAccount(uid);
+    const switched = switchUserAccount(uid);
     onClose();
+    if (!switched) {
+      onOpenLogin(email);
+    }
   };
 
   // Build the list of accounts strictly present on this device
@@ -44,6 +47,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
     uid: string;
     username: string;
     displayName?: string;
+    email?: string;
     photoURL?: string;
     isVerified?: boolean;
     hasGoldCrown?: boolean;
@@ -76,7 +80,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ type: 'spring', damping: 26, stiffness: 280 }}
-          className="w-full max-w-[430px] bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 rounded-t-3xl border-t border-neutral-200 dark:border-neutral-800 p-4 pb-8 z-10 flex flex-col space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto no-scrollbar"
+          className="w-full md:max-w-md bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 rounded-t-3xl md:rounded-3xl md:mb-6 border-t md:border border-neutral-200 dark:border-neutral-800 p-4 pb-8 z-10 flex flex-col space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto no-scrollbar"
         >
           {/* Top Grab Handle */}
           <div className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-700 mx-auto" />
@@ -110,7 +114,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                     }`}
                   >
                     <div
-                      onClick={() => !isCurrent && handleSelectAccount(account.uid)}
+                      onClick={() => !isCurrent && handleSelectAccount(account.uid, account.email)}
                       className="flex items-center space-x-3 min-w-0 flex-1 cursor-pointer"
                     >
                       <Avatar
@@ -142,7 +146,7 @@ export const SwitchAccountModal: React.FC<SwitchAccountModalProps> = ({
                         <>
                           <button
                             type="button"
-                            onClick={() => handleSelectAccount(account.uid)}
+                            onClick={() => handleSelectAccount(account.uid, account.email)}
                             className="text-xs font-semibold text-neutral-950 dark:text-white underline underline-offset-2 cursor-pointer px-1.5 py-1"
                           >
                             Switch

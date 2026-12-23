@@ -4,6 +4,7 @@ import { X, MapPin, Check, Loader2, Globe, Users, Star, Lock } from 'lucide-reac
 import { Post } from '../../types';
 import { db } from '../../firebase/config';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { MentionAutocompleteInput } from '../common/MentionAutocompleteInput';
 
 interface EditPostModalProps {
   post: Post | null;
@@ -92,7 +93,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
           initial={{ scale: 0.95, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
-          className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-2xl space-y-3 text-neutral-900 dark:text-neutral-100 max-h-[90vh] overflow-y-auto no-scrollbar"
+          className="w-full max-w-md bg-white dark:bg-black rounded-3xl p-4 border border-neutral-200 dark:border-neutral-800 shadow-2xl space-y-3 text-neutral-950 dark:text-white max-h-[90vh] overflow-y-auto no-scrollbar"
         >
           <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
             <h2 className="text-sm font-extrabold">পোস্ট এডিট করুন</h2>
@@ -108,11 +109,23 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
           )}
 
           <div className="flex items-center space-x-3 p-2 rounded-xl bg-neutral-50 dark:bg-neutral-800/60">
-            <img
-              src={post.coverImageUrl || post.imageUrl}
-              alt="Post thumb"
-              className="w-12 h-12 rounded-lg object-cover shrink-0"
-            />
+            {(post.coverImageUrl || post.imageUrl) ? (
+              <img
+                src={post.coverImageUrl || post.imageUrl}
+                alt="Post thumb"
+                className="w-12 h-12 rounded-lg object-cover shrink-0"
+              />
+            ) : post.videoUrl ? (
+              <video
+                src={post.videoUrl}
+                muted
+                playsInline
+                preload="metadata"
+                className="w-12 h-12 rounded-lg object-cover shrink-0 bg-black"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-lg bg-neutral-200 dark:bg-neutral-800 shrink-0" />
+            )}
             <div className="min-w-0">
               <p className="text-xs font-bold truncate">@{post.authorUsername}</p>
               <p className="text-[10px] text-neutral-400">
@@ -134,12 +147,14 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-neutral-500">ক্যাপশন ও হ্যাশট্যাগ</label>
-            <textarea
+            <label className="text-[11px] font-bold text-neutral-500">ক্যাপশন, হ্যাশট্যাগ ও মেনশন</label>
+            <MentionAutocompleteInput
+              multiline
               rows={3}
               value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-xs focus:outline-hidden resize-none"
+              onChange={setCaption}
+              placeholder="ক্যাপশন লিখুন (@username দিয়ে মেনশন করুন)..."
+              className="w-full px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-950 dark:text-white focus:outline-hidden resize-none"
             />
           </div>
 

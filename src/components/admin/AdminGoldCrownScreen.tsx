@@ -30,6 +30,8 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 import { HolographicFrame } from '../common/HolographicFrame';
 import { HOLOGRAM_RING_STYLES, getHologramRingInfo } from '../common/HologramRingInfo';
 import { GoldCrownPurchaseRequest, PaymentGatewaySettings, HologramRingStyle } from '../../types';
+import { getDefaultAvatar } from '../../utils/defaultAvatars';
+import { copyToClipboardSafe } from '../../utils/clipboardUtils';
 
 export const AdminGoldCrownScreen: React.FC = () => {
   const { 
@@ -81,10 +83,12 @@ export const AdminGoldCrownScreen: React.FC = () => {
     setFormSettings(paymentSettings);
   }, [paymentSettings]);
 
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const copyToClipboard = async (text: string, id: string) => {
+    const ok = await copyToClipboardSafe(text);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    }
   };
 
   // Gold Crown users list
@@ -246,17 +250,17 @@ export const AdminGoldCrownScreen: React.FC = () => {
       {activeTab === 'rings' && (
         <div className="space-y-3">
           {/* Header Banner */}
-          <div className="p-3 rounded-2xl bg-purple-900/15 border border-purple-500/25 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-2xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
             <div className="flex items-center space-x-2 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-pink-500 via-purple-500 to-cyan-400 flex items-center justify-center shrink-0">
-                <Sparkles size={14} className="text-white" />
+              <div className="w-7 h-7 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black flex items-center justify-center shrink-0">
+                <Sparkles size={14} />
               </div>
               <div className="min-w-0">
                 <h3 className="text-xs font-extrabold text-neutral-900 dark:text-white truncate">
-                  হোলোগ্রাফিক প্রোফাইল রিং (৫ টিয়ার)
+                  রয়্যাল VIP প্রোফাইল ফ্রেম (১০ লেভেল)
                 </h3>
                 <p className="text-[10px] text-neutral-500 dark:text-neutral-400 truncate">
-                  যেকোনো একাউন্টে ১-ক্লিকে রিং যুক্ত করুন
+                  যেকোনো একাউন্টে ১-ক্লিকে লেভেল ফ্রেম যুক্ত করুন
                 </p>
               </div>
             </div>
@@ -269,12 +273,12 @@ export const AdminGoldCrownScreen: React.FC = () => {
             </button>
           </div>
 
-          {/* 5 Hologram Ring Showcase Cards */}
+          {/* 10 Level VIP Frame Showcase Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {HOLOGRAM_RING_STYLES.map((tier) => (
               <div
                 key={tier.id}
-                className="p-4 rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-sm space-y-3 relative overflow-hidden transition-all hover:border-purple-400/50"
+                className="p-4 rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 space-y-3 relative overflow-visible transition-all hover:border-amber-500/50"
               >
                 {/* Top Badge */}
                 <div className="flex items-center justify-between">
@@ -282,16 +286,16 @@ export const AdminGoldCrownScreen: React.FC = () => {
                     {tier.badgeEmoji} {tier.badgeText}
                   </span>
                   <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                    Tier #{tier.tier}
+                    Level #{tier.tier}
                   </span>
                 </div>
 
                 {/* Avatar Preview & Details */}
-                <div className="flex items-center space-x-3.5 pt-1">
-                  <div className="shrink-0 p-1">
-                    <HolographicFrame size="lg" style={tier.id}>
+                <div className="flex items-center space-x-4 pt-2 pb-1">
+                  <div className="shrink-0 p-2 overflow-visible flex items-center justify-center">
+                    <HolographicFrame size="2xl" style={tier.id}>
                       <img
-                        src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80"
+                        src={getDefaultAvatar(tier.id)}
                         alt={tier.nameEn}
                         className="w-full h-full rounded-full object-cover"
                       />
@@ -928,7 +932,7 @@ export const AdminGoldCrownScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmApprove}
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-black shadow-md"
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
               >
                 অনুমোদন করুন
               </button>
@@ -1035,13 +1039,13 @@ export const AdminGoldCrownScreen: React.FC = () => {
                         onClick={() => setSelectedRingForGrant(r.id)}
                         className={`p-2 rounded-2xl border cursor-pointer flex items-center justify-between transition-all ${
                           isSelected
-                            ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-500/30'
+                            ? 'bg-amber-500/10 border-amber-500 ring-1 ring-amber-500/30'
                             : 'bg-neutral-50 dark:bg-neutral-800/60 border-neutral-200 dark:border-neutral-700 hover:border-neutral-400'
                         }`}
                       >
                         <div className="flex items-center space-x-2.5">
                           <HolographicFrame size="sm" style={r.id}>
-                            <div className="w-full h-full bg-slate-200 dark:bg-slate-700 rounded-full" />
+                            <div className="w-full h-full bg-neutral-200 dark:bg-neutral-700 rounded-full" />
                           </HolographicFrame>
                           <div className="flex flex-col">
                             <span className="text-xs font-bold text-neutral-900 dark:text-white">
@@ -1051,7 +1055,7 @@ export const AdminGoldCrownScreen: React.FC = () => {
                           </div>
                         </div>
                         {isSelected && (
-                          <CheckCircle2 size={16} className="text-purple-600 dark:text-purple-400 shrink-0" />
+                          <CheckCircle2 size={16} className="text-amber-500 shrink-0" />
                         )}
                       </div>
                     );
@@ -1100,7 +1104,7 @@ export const AdminGoldCrownScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!selectedUserForGrant}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-bold shadow-md disabled:opacity-40"
+                  className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold disabled:opacity-40"
                 >
                   Confirm Grant
                 </button>

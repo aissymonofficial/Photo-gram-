@@ -44,55 +44,70 @@ export const parseMetricInput = (
 
 /**
  * Formats numbers according to Instagram standard:
- * - 0 to 999: Exact integer count (0, 1, 45, 999)
- * - 1,000+: 1K, 1.2K, 10.5K, 100K
+ * - 0 to 999: Exact integer count (0, 50, 999)
+ * - 1,000+: 1K, 1.2K, 25.5K, 100K
  * - 1,000,000+: 1M, 2.5M
  * - 1,000,000,000+: 1B
  */
+const formatUnit = (val: number, unit: number, suffix: string): string => {
+  const truncated = Math.floor((val / unit) * 10) / 10;
+  return String(truncated).replace(/\.0$/, '') + suffix;
+};
+
 export const formatNumber = (val: number | undefined | null): string => {
   if (val === undefined || val === null || isNaN(val)) return '0';
+  const sign = val < 0 ? '-' : '';
   const num = Math.abs(val);
 
   if (num >= 1_000_000_000_000) {
-    return (val / 1_000_000_000_000).toFixed(1).replace(/\.0$/, '') + 'T';
+    return sign + formatUnit(num, 1_000_000_000_000, 'T');
   }
   if (num >= 1_000_000_000) {
-    return (val / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
+    return sign + formatUnit(num, 1_000_000_000, 'B');
   }
   if (num >= 1_000_000) {
-    return (val / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
+    return sign + formatUnit(num, 1_000_000, 'M');
   }
   if (num >= 1_000) {
-    return (val / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
+    return sign + formatUnit(num, 1_000, 'K');
   }
-  return String(Math.floor(val));
+  return sign + String(Math.floor(num));
 };
 
 /**
- * Formats post likes count:
- * - Below 10,000 (< 10000): shows exact number with commas (e.g. 0, 1, 999, 5,420, 9,999)
- * - 10,000 and above (>= 10000): shows 10K, 10.5K, 25K, 1M, 2.5M, etc.
+ * Formats post likes / views / comments count using unified Instagram compact rules:
+ * - 0 to 999: Exact integer (50, 999)
+ * - 1,000+: 1K, 1.2K, 25.5K, 100K
+ * - 1,000,000+: 1M
  */
 export const formatPostLikes = (val: number | undefined | null): string => {
-  if (val === undefined || val === null || isNaN(val)) return '0';
-  const num = Math.abs(val);
+  return formatNumber(val);
+};
 
-  if (num >= 1_000_000_000) {
-    return (val / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
-  }
-  if (num >= 1_000_000) {
-    return (val / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  }
-  if (num >= 10_000) {
-    return (val / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  }
-  return val.toLocaleString();
+/**
+ * Formats exact full integer with locale separators for tap/tooltip reveal.
+ */
+export const formatExactCount = (val: number | undefined | null): string => {
+  if (val === undefined || val === null || isNaN(val)) return '0';
+  return Math.floor(val).toLocaleString();
+};
+
+/**
+ * Guarantees logical post view invariant: a post can never display fewer views than likes.
+ */
+export const getLogicalPostViews = (
+  post?: { viewsCount?: number | null; likesCount?: number | null } | null
+): number => {
+  if (!post) return 0;
+  const views = Math.max(0, Number(post.viewsCount) || 0);
+  const likes = Math.max(0, Number(post.likesCount) || 0);
+  return Math.max(views, likes);
 };
 
 /**
  * Formats user metric respecting custom display strings if set by admin,
  * otherwise falls back to exact number / K / M / B formatting.
- * Flexible signature supports (customDisplay, numericValue) or (numericValue, customDisplay).
+ * Supports both (customDisplay, numericValue) and (numericValue, customDisplay).
  */
 export const formatUserMetric = (
   param1: number | string | undefined | null,
@@ -101,26 +116,39 @@ export const formatUserMetric = (
   let customStr: string | undefined;
   let numericVal: number | undefined;
 
-  if (typeof param1 === 'string' && isNaN(Number(param1))) {
-    customStr = param1;
-    numericVal = typeof param2 === 'number' ? param2 : Number(param2) || 0;
-  } else if (typeof param2 === 'string' && isNaN(Number(param2))) {
-    customStr = param2;
-    numericVal = typeof param1 === 'number' ? param1 : Number(param1) || 0;
-  } else {
-    // If both are numbers or numeric strings
-    if (typeof param1 === 'string' && param1.trim() !== '' && isNaN(Number(param1))) {
-      customStr = param1;
-    } else if (typeof param2 === 'string' && param2.trim() !== '' && isNaN(Number(param2))) {
-      customStr = param2;
+  if (typeof param1 === 'number' && !Number.isNaN(param1)) {
+    numericVal = param1;
+    if (typeof param2 === 'string' && param2.trim() !== '') {
+      customStr = param2.trim();
     }
-    numericVal = typeof param1 === 'number' ? param1 : typeof param2 === 'number' ? param2 : (Number(param1) || Number(param2) || 0);
+  } else if (typeof param2 === 'number' && !Number.isNaN(param2)) {
+    numericVal = param2;
+    if (typeof param1 === 'string' && param1.trim() !== '') {
+      customStr = param1.trim();
+    }
+  } else {
+    if (typeof param1 === 'string' && param1.trim() !== '') {
+      const n1 = Number(param1);
+      if (Number.isNaN(n1)) customStr = param1.trim();
+      else numericVal = n1;
+    }
+    if (typeof param2 === 'string' && param2.trim() !== '') {
+      const n2 = Number(param2);
+      if (Number.isNaN(n2) && !customStr) customStr = param2.trim();
+      else if (!Number.isNaN(n2) && numericVal === undefined) numericVal = n2;
+    }
   }
 
-  if (customStr !== undefined && customStr !== null && customStr.trim() !== '') {
-    return customStr.trim();
+  if (customStr !== undefined && customStr !== '') {
+    // Plain integer strings in custom*Display are legacy defaults — always prefer live numericVal
+    if (/^\d+$/.test(customStr)) {
+      if (numericVal !== undefined) {
+        return formatNumber(numericVal);
+      }
+      return formatNumber(Number(customStr));
+    }
+    return customStr;
   }
 
   return formatNumber(numericVal ?? 0);
 };
-

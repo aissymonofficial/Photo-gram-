@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, X, ArrowLeft, Hash, Clock, Trash2, Users, UserCheck, UserPlus, Sparkles } from 'lucide-react';
-import { UserProfile } from '../../types';
+import { UserProfile, Post } from '../../types';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { GoldCrownBadge } from '../common/GoldCrownBadge';
 import { useAuth } from '../../context/AuthContext';
+import { formatPostLikes } from '../../utils/metricUtils';
 
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectUser: (user: UserProfile) => void;
   onSelectTag: (tag: string) => void;
+  posts?: Post[];
 }
 
 interface RecentSearchItem {
@@ -27,6 +29,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onClose,
   onSelectUser,
   onSelectTag,
+  posts = [],
 }) => {
   const { allAccounts, currentUser, searchUsersByUsername, followingIds, toggleFollow } = useAuth();
   const [query, setQuery] = useState('');
@@ -116,18 +119,71 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   }, [cleanQuery, allAccounts, remoteUsers]);
 
   const sampleTags = useMemo(() => {
+    const tagMap = new Map<string, { tag: string; count: number; subtitle?: string }>();
+
+    posts.forEach(p => {
+      if (
+        !p ||
+        p.isArchived ||
+        p.deletionStatus === 'deleted' ||
+        (p as any).deletion_status === 'deleted' ||
+        p.audience === 'private' ||
+        p.privacyStatus === 'private'
+      ) return;
+      const seenInPost = new Set<string>();
+      (p.hashtags || []).forEach(raw => {
+        const clean = raw.replace(/^#/, '').trim();
+        if (clean) seenInPost.add(clean);
+      });
+      const captionMatches = (p.caption || '').match(/#([a-zA-Z0-9_\u0980-\u09FF]+)/g) || [];
+      captionMatches.forEach(m => {
+        const clean = m.slice(1).trim();
+        if (clean) seenInPost.add(clean);
+      });
+      seenInPost.forEach(clean => {
+        const key = clean.toLowerCase();
+        const existing = tagMap.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          tagMap.set(key, { tag: clean, count: 1 });
+        }
+      });
+    });
+
     const defaultTags = [
-      { tag: 'SocialCity', postsCount: 'Featured community' },
-      { tag: 'Photography', postsCount: 'Artistic showcase' },
-      { tag: 'StreetStyle', postsCount: 'Urban culture' },
-      { tag: 'Cinematic', postsCount: 'Moody frames' },
-      { tag: 'Portraits', postsCount: 'Faces of vision' },
-      { tag: 'Hologram', postsCount: 'Special VIP auras' },
-      { tag: 'Crowns', postsCount: 'Golden creators' },
+      { tag: 'SocialCity', subtitle: 'Featured community' },
+      { tag: 'Photography', subtitle: 'Artistic showcase' },
+      { tag: 'StreetStyle', subtitle: 'Urban culture' },
+      { tag: 'Cinematic', subtitle: 'Moody frames' },
+      { tag: 'Portraits', subtitle: 'Faces of vision' },
+      { tag: 'Design', subtitle: 'Creative visual craft' },
+      { tag: 'Travel', subtitle: 'Places & stories' },
     ];
-    if (!cleanQuery) return defaultTags;
-    return defaultTags.filter(t => t.tag.toLowerCase().includes(cleanQuery));
-  }, [cleanQuery]);
+
+    defaultTags.forEach(d => {
+      const key = d.tag.toLowerCase();
+      if (!tagMap.has(key)) {
+        tagMap.set(key, { tag: d.tag, count: 0, subtitle: d.subtitle });
+      }
+    });
+
+    const allTags = Array.from(tagMap.values())
+      .sort((a, b) => b.count - a.count)
+      .map(t => ({
+        tag: t.tag,
+        postsCount: t.count > 0 ? `${formatPostLikes(t.count)} ${t.count === 1 ? 'post' : 'posts'}` : t.subtitle || 'Explore topic',
+      }));
+
+    const tagFilterQuery = cleanQuery.replace(/^#/, '');
+    if (!tagFilterQuery) return allTags;
+
+    const matching = allTags.filter(t => t.tag.toLowerCase().includes(tagFilterQuery));
+    if (tagFilterQuery && !matching.some(t => t.tag.toLowerCase() === tagFilterQuery)) {
+      matching.unshift({ tag: tagFilterQuery, postsCount: 'Search hashtag in Explore' });
+    }
+    return matching;
+  }, [cleanQuery, posts]);
 
   if (!isOpen) return null;
 
@@ -174,7 +230,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 bg-white dark:bg-black flex flex-col select-none max-w-[430px] mx-auto overflow-hidden">
+      <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center md:p-4 select-none">
+        <div className="w-full h-[100dvh] md:h-[85dvh] md:max-w-[560px] md:rounded-3xl md:border md:border-neutral-200 dark:md:border-neutral-800 bg-white dark:bg-black flex flex-col overflow-hidden shadow-2xl">
         {/* Top Search Header */}
         <div className="p-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center space-x-1.5 shrink-0">
           <button
@@ -195,7 +252,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               className="w-full bg-transparent text-xs text-neutral-900 dark:text-white placeholder-neutral-500 focus:outline-hidden"
             />
             {isSearchingRemote && (
-              <span className="w-3 h-3 border-2 border-sky-500 border-t-transparent rounded-full animate-spin shrink-0" />
+              <span className="w-3 h-3 border-2 border-neutral-950 dark:border-white border-t-transparent rounded-full animate-spin shrink-0" />
             )}
             {query && (
               <button
@@ -243,7 +300,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                 {recentItems.length > 0 && (
                   <button
                     onClick={clearAllRecents}
-                    className="text-[11px] font-semibold text-sky-500 hover:text-sky-600"
+                    className="text-[11px] font-bold text-neutral-950 dark:text-white hover:underline"
                   >
                     Clear all
                   </button>
@@ -384,8 +441,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                                 <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                                   {user.displayName}
                                 </p>
-                                <p className="text-[10px] text-neutral-400 truncate">
-                                  {user.followersCount || 0} followers {user.postsCount ? `• ${user.postsCount} posts` : ''}
+                                <p className="text-[10px] text-neutral-400 truncate tabular-nums">
+                                  {(() => {
+                                    const livePostCount = posts.filter(p => p && p.authorId === user.uid && !p.isArchived).length;
+                                    const displayPosts = Math.max(livePostCount, 0);
+                                    return `${formatPostLikes(user.followersCount || 0)} followers${displayPosts > 0 ? ` • ${formatPostLikes(displayPosts)} posts` : ''}`;
+                                  })()}
                                 </p>
                               </div>
                             </div>
@@ -399,8 +460,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                                 }}
                                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ml-2 ${
                                   isFollowing
-                                    ? 'bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-white hover:bg-neutral-300 dark:hover:bg-neutral-600'
-                                    : 'bg-sky-500 hover:bg-sky-600 text-white shadow-xs'
+                                    ? 'bg-neutral-200 dark:bg-neutral-800 text-neutral-900 dark:text-white hover:bg-neutral-300 dark:hover:bg-neutral-700'
+                                    : 'bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black shadow-xs'
                                 }`}
                               >
                                 {isFollowing ? (
@@ -416,7 +477,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
                                 )}
                               </button>
                             ) : (
-                              <span className="text-[10px] font-semibold text-sky-500 px-2.5 py-1 rounded-lg bg-sky-500/10">
+                              <span className="text-[10px] font-semibold text-neutral-950 dark:text-white px-2.5 py-1 rounded-lg bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800">
                                 Profile
                               </span>
                             )}
@@ -475,6 +536,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               )}
             </div>
           )}
+        </div>
         </div>
       </div>
     </AnimatePresence>

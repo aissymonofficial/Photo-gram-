@@ -13,28 +13,42 @@ import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
 
 export const AdminSecurityScreen: React.FC = () => {
-  const { lockAdminSession } = useAdmin();
+  const { lockAdminSession, hasAdminPin, updateAdminPin } = useAdmin();
   const { currentUser } = useAuth();
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; success: boolean } | null>(null);
 
-  const handleUpdatePin = (e: React.FormEvent) => {
+  const handleUpdatePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPin.length !== 4) {
-      setStatusMessage({ text: 'PIN must be exactly 4 digits.', success: false });
+    if (hasAdminPin && !/^\d{4}$/.test(currentPin.trim())) {
+      setStatusMessage({ text: 'Please enter your current 4-digit PIN.', success: false });
       return;
     }
-    if (newPin !== confirmPin) {
+    if (!/^\d{4}$/.test(newPin.trim())) {
+      setStatusMessage({ text: 'New PIN must be exactly 4 numeric digits.', success: false });
+      return;
+    }
+    if (newPin.trim() !== confirmPin.trim()) {
       setStatusMessage({ text: 'PINs do not match.', success: false });
       return;
     }
 
-    setStatusMessage({ text: 'Admin security passcode updated successfully!', success: true });
-    setCurrentPin('');
-    setNewPin('');
-    setConfirmPin('');
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      await updateAdminPin(currentPin.trim(), newPin.trim());
+      setStatusMessage({ text: 'Admin security passcode saved & encrypted successfully!', success: true });
+      setCurrentPin('');
+      setNewPin('');
+      setConfirmPin('');
+    } catch (err: any) {
+      setStatusMessage({ text: err?.message || 'Failed to update security PIN.', success: false });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -48,21 +62,21 @@ export const AdminSecurityScreen: React.FC = () => {
           <div>
             <h2 className="text-sm font-extrabold">Console Security Matrix</h2>
             <span className="text-[11px] text-neutral-400">
-              Biometric & PIN-gated hardware level security
+              {hasAdminPin ? '4-Digit Salted SHA-256 PIN Protection Active' : 'No Admin PIN configured yet'}
             </span>
           </div>
         </div>
 
         <div className="pt-2 border-t border-neutral-800 flex items-center justify-between text-xs">
-          <span className="text-neutral-400">Authenticated Device:</span>
-          <span className="font-bold text-amber-400">Android Mobile Client</span>
+          <span className="text-neutral-400">Authorized Admin:</span>
+          <span className="font-bold text-amber-400">@{currentUser?.username || 'admin'}</span>
         </div>
       </div>
 
       {/* Change PIN Card */}
       <div className="p-4 rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 shadow-xs space-y-3">
         <span className="text-xs font-bold text-neutral-500 uppercase tracking-wider block">
-          Update Admin Security PIN
+          {hasAdminPin ? 'Update Admin Security PIN' : 'Set Admin Security PIN'}
         </span>
 
         {statusMessage && (
@@ -76,20 +90,23 @@ export const AdminSecurityScreen: React.FC = () => {
         )}
 
         <form onSubmit={handleUpdatePin} className="space-y-3">
-          <div>
-            <label className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
-              Current PIN
-            </label>
-            <input
-              type="password"
-              maxLength={4}
-              required
-              placeholder="••••"
-              value={currentPin}
-              onChange={e => setCurrentPin(e.target.value)}
-              className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs tracking-widest text-center font-bold focus:outline-hidden"
-            />
-          </div>
+          {hasAdminPin && (
+            <div>
+              <label className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
+                Current PIN
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="••••"
+                value={currentPin}
+                onChange={e => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs tracking-widest text-center font-bold focus:outline-hidden"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -98,11 +115,12 @@ export const AdminSecurityScreen: React.FC = () => {
               </label>
               <input
                 type="password"
+                inputMode="numeric"
                 maxLength={4}
                 required
                 placeholder="••••"
                 value={newPin}
-                onChange={e => setNewPin(e.target.value)}
+                onChange={e => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs tracking-widest text-center font-bold focus:outline-hidden"
               />
             </div>
@@ -112,11 +130,12 @@ export const AdminSecurityScreen: React.FC = () => {
               </label>
               <input
                 type="password"
+                inputMode="numeric"
                 maxLength={4}
                 required
                 placeholder="••••"
                 value={confirmPin}
-                onChange={e => setConfirmPin(e.target.value)}
+                onChange={e => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 className="w-full px-3 py-2 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs tracking-widest text-center font-bold focus:outline-hidden"
               />
             </div>
@@ -124,9 +143,10 @@ export const AdminSecurityScreen: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-xs font-bold shadow-md active:scale-98"
+            disabled={saving}
+            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 disabled:opacity-60 text-black text-xs font-bold shadow-md active:scale-98 cursor-pointer"
           >
-            Update Security PIN
+            {saving ? 'Saving PIN...' : hasAdminPin ? 'Update Security PIN' : 'Enable Security PIN'}
           </button>
         </form>
       </div>

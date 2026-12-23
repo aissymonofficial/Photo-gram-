@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { safeLocalStorageSet } from '../utils/safeStorage';
 
 type Theme = 'dark' | 'light';
 
@@ -24,7 +25,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem('aissymon_theme', theme);
+    safeLocalStorageSet('aissymon_theme', theme);
   }, [theme]);
 
   const toggleTheme = () => {
