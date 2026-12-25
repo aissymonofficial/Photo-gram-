@@ -51,9 +51,11 @@ import { FILTER_CANVAS_CSS } from '../../utils/filterPresets';
 import { recordPostView } from '../../utils/viewTracker';
 import {
   getCachedVideoBlobUrl,
+  evictCachedVideoBlobUrl,
   subscribeVideoPreloaded,
   prefetchVideoSequential,
 } from '../../utils/videoPreloadCache';
+import { getPostImageThumb } from '../../utils/mediaUrl';
 import { hasActiveMediaUploads } from '../../utils/telegramMedia';
 import { MediaOverlaysLayer } from '../create/MediaOverlaysLayer';
 import {
@@ -242,7 +244,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
     isMuted ||
     Boolean(activeAudioSrc && reel.muteOriginalAudio !== false) ||
     reel.originalAudioVolume === 0;
-  const posterSrc = (reel.coverImageUrl || reel.imageUrl || '').trim() || undefined;
+  const posterSrc = getPostImageThumb(reel) || undefined;
   const effectiveSpeed = isEdgeFastForward ? 2 : playbackRate * (reel.videoSpeed || 1);
   const originalVolume =
     typeof reel.originalAudioVolume === 'number'
@@ -285,7 +287,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
       setResolvedVideoSrc(undefined);
       return;
     }
-    const cached = getCachedVideoBlobUrl(activeVideoSrc);
+    const cached = retryKey === 0 ? getCachedVideoBlobUrl(activeVideoSrc) : undefined;
     if (boundSourceUrlRef.current !== activeVideoSrc || retryKey > 0) {
       boundSourceUrlRef.current = activeVideoSrc;
       setResolvedVideoSrc(cached || activeVideoSrc);
@@ -1019,6 +1021,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             }
           }}
           onError={() => {
+            if (activeVideoSrc) {
+              evictCachedVideoBlobUrl(activeVideoSrc);
+              setResolvedVideoSrc(activeVideoSrc);
+            }
             if (autoRetryCountRef.current < 3) {
               autoRetryCountRef.current += 1;
               needsPlayRetryRef.current = true;
@@ -1490,7 +1496,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
           {reel.taggedUsers && reel.taggedUsers.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {reel.taggedUsers.slice(0, 4).map((tagUser) => {
+              {Array.from(new Set<string>(reel.taggedUsers.map((t) => String(t).trim()).filter(Boolean))).slice(0, 4).map((tagUser) => {
                 const matched = allAccounts.find(
                   (a) => a.username?.toLowerCase().trim() === tagUser.toLowerCase().trim()
                 );

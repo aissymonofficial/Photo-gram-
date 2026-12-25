@@ -6,6 +6,8 @@ import { useAuth } from '../../context/AuthContext';
 import { db } from '../../firebase/config';
 import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { parseFirestoreDate } from '../../utils/firestoreUtils';
+import { SmartMediaImage } from '../common/SmartMediaImage';
+import { getPostImageThumb, getPostVideoUrl } from '../../utils/mediaUrl';
 
 interface ArchiveModalProps {
   isOpen: boolean;
@@ -180,24 +182,14 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({ isOpen, onClose, onO
                     }}
                     className="aspect-square bg-neutral-100 dark:bg-neutral-800 rounded-xl overflow-hidden cursor-pointer relative group"
                   >
-                    {(post.coverImageUrl || post.imageUrl) ? (
-                      <img
-                        src={post.coverImageUrl || post.imageUrl}
-                        alt={post.caption || 'Archived post'}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                    ) : post.videoUrl ? (
-                      <video
-                        src={post.videoUrl}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
-                    )}
+                    <SmartMediaImage
+                      src={getPostImageThumb(post)}
+                      fallbackVideoSrc={getPostVideoUrl(post)}
+                      isVideo={Boolean(post.isReel || post.mediaType === 'video' || post.videoUrl)}
+                      alt={post.caption || 'Archived post'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center p-1 space-y-1">
                       <button
                         type="button"
@@ -219,24 +211,14 @@ export const ArchiveModal: React.FC<ArchiveModalProps> = ({ isOpen, onClose, onO
                     key={story.id}
                     className="aspect-[9/16] bg-neutral-100 dark:bg-neutral-800 rounded-xl overflow-hidden relative group"
                   >
-                    {(story.coverImageUrl || story.imageUrl) ? (
-                      <img
-                        src={story.coverImageUrl || story.imageUrl}
-                        alt={story.caption || 'Archived story'}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : story.videoUrl ? (
-                      <video
-                        src={story.videoUrl}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
-                    )}
+                    <SmartMediaImage
+                      src={getPostImageThumb(story)}
+                      fallbackVideoSrc={getPostVideoUrl(story)}
+                      isVideo={Boolean(story.mediaType === 'video' || story.videoUrl)}
+                      alt={story.caption || 'Archived story'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9px] font-bold">
                       {parseFirestoreDate(story.createdAt).toLocaleDateString()}
                     </span>

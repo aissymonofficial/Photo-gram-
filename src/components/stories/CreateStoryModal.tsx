@@ -275,10 +275,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
             throw new DOMException('Aborted', 'AbortError');
           }
 
-          let coverUrl = uploadedMain.url;
-          if (uploadedCover) {
-            coverUrl = uploadedCover.url;
-          }
+          const coverUrl = uploadedCover ? uploadedCover.url : undefined;
 
           onProgress(99, 'প্রসেসিং...');
 
@@ -291,7 +288,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
             authorPhotoURL: storyAuthor.photoURL,
             authorIsVerified: storyAuthor.isVerified,
             authorHasGoldCrown: storyAuthor.hasGoldCrown,
-            imageUrl: mType === 'video' ? coverUrl : uploadedMain.url,
+            imageUrl: mType === 'video' ? coverUrl || '' : uploadedMain.url,
             mediaType: mType,
             videoUrl: mType === 'video' ? uploadedMain.url : undefined,
             coverImageUrl: mType === 'video' ? coverUrl : undefined,

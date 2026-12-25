@@ -8,6 +8,8 @@ import { collection, query, where, documentId, onSnapshot } from 'firebase/fires
 import { parseFirestoreDate } from '../../utils/firestoreUtils';
 import { formatPostLikes, getLogicalPostViews } from '../../utils/metricUtils';
 import { useBackHandler } from '../../utils/backStack';
+import { SmartMediaImage } from '../common/SmartMediaImage';
+import { getPostImageThumb, getPostVideoUrl } from '../../utils/mediaUrl';
 
 interface SavedPostsModalProps {
   isOpen: boolean;
@@ -133,24 +135,14 @@ export const SavedPostsModal: React.FC<SavedPostsModalProps> = ({
                       }}
                       className="aspect-square bg-neutral-100 dark:bg-neutral-800 rounded-xl overflow-hidden cursor-pointer relative group"
                     >
-                      {(post.coverImageUrl || post.imageUrl) ? (
-                        <img
-                          src={post.coverImageUrl || post.imageUrl}
-                          alt={post.caption || 'Saved post'}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : post.videoUrl ? (
-                        <video
-                          src={post.videoUrl}
-                          muted
-                          playsInline
-                          preload="metadata"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-neutral-200 dark:bg-neutral-800" />
-                      )}
+                      <SmartMediaImage
+                        src={getPostImageThumb(post)}
+                        fallbackVideoSrc={getPostVideoUrl(post)}
+                        isVideo={isVid}
+                        alt={post.caption || 'Saved post'}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
                       {isVid && (
                         <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
                           <Play size={11} className="fill-white ml-0.5" />

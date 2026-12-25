@@ -159,7 +159,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.filter(u => u && u.uid && !u.uid.startsWith('demo_user_'));
+          const map = new Map<string, UserProfile>();
+          parsed.forEach((u) => {
+            if (u && u.uid && !u.uid.startsWith('demo_user_')) {
+              map.set(u.uid, u);
+            }
+          });
+          return Array.from(map.values());
         }
       }
     } catch (e) {

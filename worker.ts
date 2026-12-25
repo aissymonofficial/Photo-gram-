@@ -64,9 +64,34 @@ const CHANNEL_LINK = 'https://t.me/aissocialcity';
 const DEFAULT_API_BASE = 'https://api.telegram.org';
 const DEFAULT_FIREBASE_PROJECT_ID = 'photo-a2213';
 const DEFAULT_CLOUD_MAX_BYTES = 20 * 1024 * 1024;
+const DIRECT_UPLOAD_SAFE_MAX_BYTES = 19 * 1024 * 1024;
+const CHUNK_PART_BYTES = 8 * 1024 * 1024;
+const MAX_CHUNKED_PART_BYTES = 18 * 1024 * 1024;
+const MAX_CHUNKED_TOTAL_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB via multi-part Telegram manifest
+const MAX_CHUNKED_PARTS = 512;
+const MANIFEST_CACHE_TTL_MS = 30 * 60 * 1000;
 const TELEGRAM_FILE_ID_REGEX = /^[A-Za-z0-9_-]{8,256}$/;
 const FILE_PATH_TTL_MS = 45 * 60 * 1000;
 const LOCATION_CACHE_TTL_MS = 10 * 60 * 1000;
+
+interface ChunkManifestPart {
+  i: number;
+  fid: string;
+  mid: number;
+  s: number;
+}
+
+interface ChunkedMediaManifest {
+  v: 1;
+  type: 'chunked-telegram-media';
+  uniqueMediaId: string;
+  mediaType: 'image' | 'video' | 'audio';
+  mimeType: string;
+  fileName: string;
+  totalSize: number;
+  chunkSize: number;
+  parts: ChunkManifestPart[];
+}
 
 const ALLOWED_CATEGORIES: Record<string, string> = {
   posts: 'posts',
@@ -141,7 +166,10 @@ const ALLOWED_AUDIO_MIMES = new Set([
 
 // Per-isolate caches (safe across stateless Workers)
 const filePathCache = new Map<string, CachedFilePath>();
+const manifestCache = new Map<string, { expiresAt: number; manifest: ChunkedMediaManifest }>();
 const locationSearchCache = new Map<string, { expiresAt: number; results: LocationSuggestion[] }>();
+const idempotencyUploadCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
 let jwkCache: { keys: Map<string, CryptoKey>; expiresAt: number } | null = null;
 
 function getConfig(env: WorkerEnv) {
@@ -209,7 +237,7 @@ function getCorsHeaders(request: Request, env: WorkerEnv): Record<string, string
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range, X-Requested-With, Idempotency-Key',
-    'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-Media-Source, X-Media-Runtime',
     'Access-Control-Max-Age': '86400',
     'Cross-Origin-Resource-Policy': 'cross-origin',
     Vary: 'Origin',
@@ -284,6 +312,105 @@ function resolveMimeAndType(
   return { valid: false, mimeType: mime || 'application/octet-stream', mediaType: 'image' };
 }
 
+function inferMimeFromTelegramPath(filePath: string): string {
+  const lower = String(filePath || '').replace(/^\/+/, '').toLowerCase();
+  if (lower.startsWith('photos/')) return 'image/jpeg';
+  if (lower.startsWith('videos/')) return 'video/mp4';
+  if (lower.startsWith('animations/')) return 'video/mp4';
+  if (lower.startsWith('video_notes/')) return 'video/mp4';
+  if (lower.startsWith('voice/')) return 'audio/ogg';
+  if (lower.startsWith('music/') || lower.startsWith('audio/')) return 'audio/mpeg';
+  return '';
+}
+
+function getSafeExtensionForMime(mimeType: string, mediaType: 'image' | 'video' | 'audio'): string {
+  const m = String(mimeType || '').split(';')[0].trim().toLowerCase();
+  if (m === 'image/jpeg' || m === 'image/jpg') return 'jpg';
+  if (m === 'image/png') return 'png';
+  if (m === 'image/webp') return 'webp';
+  if (m === 'image/gif') return 'gif';
+  if (m === 'image/avif') return 'avif';
+  if (m === 'video/mp4') return 'mp4';
+  if (m === 'video/webm') return 'webm';
+  if (m === 'video/quicktime') return 'mov';
+  if (m === 'video/x-matroska') return 'mkv';
+  if (m === 'video/3gpp') return '3gp';
+  if (m === 'video/ogg') return 'ogv';
+  if (m === 'audio/mpeg' || m === 'audio/mp3') return 'mp3';
+  if (m === 'audio/mp4' || m === 'audio/m4a' || m === 'audio/x-m4a') return 'm4a';
+  if (m === 'audio/ogg') return 'ogg';
+  if (m === 'audio/webm') return 'webm';
+  if (m === 'audio/wav') return 'wav';
+  if (m === 'audio/aac') return 'aac';
+  if (m === 'audio/flac') return 'flac';
+  return mediaType === 'video' ? 'mp4' : mediaType === 'audio' ? 'mp3' : 'jpg';
+}
+
+function isCacheableMediaResponse(status: number, contentType: string, isRestricted: boolean): boolean {
+  if (isRestricted || status !== 200) return false;
+  const ct = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (!ct) return false;
+  if (ct.startsWith('text/') || ct === 'application/json' || ct.includes('html') || ct.includes('xml')) {
+    return false;
+  }
+  return (
+    ct.startsWith('image/') ||
+    ct.startsWith('video/') ||
+    ct.startsWith('audio/') ||
+    ct === 'application/octet-stream'
+  );
+}
+
+function sliceStreamRange(
+  sourceBody: ReadableStream<Uint8Array>,
+  start: number,
+  end: number,
+  ctx: WorkerExecutionContext
+): ReadableStream<Uint8Array> {
+  const expectedBytes = end - start + 1;
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const reader = sourceBody.getReader();
+  const writer = writable.getWriter();
+
+  ctx.waitUntil(
+    (async () => {
+      let skipped = 0;
+      let emitted = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
+          let view = value;
+          if (skipped < start) {
+            const toSkip = Math.min(start - skipped, view.byteLength);
+            skipped += toSkip;
+            if (toSkip >= view.byteLength) continue;
+            view = view.subarray(toSkip);
+          }
+          const remaining = expectedBytes - emitted;
+          if (remaining <= 0) break;
+          const slice = view.byteLength > remaining ? view.subarray(0, remaining) : view;
+          try {
+            await writer.write(slice);
+          } catch {
+            break;
+          }
+          emitted += slice.byteLength;
+          if (emitted >= expectedBytes) break;
+        }
+      } catch {
+        // Client disconnected or upstream ended early
+      } finally {
+        reader.cancel().catch(() => {});
+        await writer.close().catch(() => {});
+      }
+    })()
+  );
+
+  return readable;
+}
+
 function resolveEffectiveMime(params: {
   filePath: string;
   requestedKind?: string;
@@ -298,6 +425,10 @@ function resolveEffectiveMime(params: {
   if (params.requestedKind === 'video') return 'video/mp4';
   if (params.requestedKind === 'audio') return 'audio/mpeg';
   if (params.requestedKind === 'image') return 'image/jpeg';
+  // Telegram Cloud Bot API frequently returns extensionless paths like `videos/file_135`
+  // or `photos/file_129` with `application/octet-stream`.
+  const tgPathMime = inferMimeFromTelegramPath(params.filePath);
+  if (tgPathMime) return tgPathMime;
   return 'application/octet-stream';
 }
 
@@ -824,6 +955,7 @@ async function handleMediaStream(
 
   const url = new URL(request.url);
   const requestedKind = (url.searchParams.get('type') || '').trim().toLowerCase();
+  const isChunkedHint = url.searchParams.get('chunked') === '1';
   const tokenParam = (url.searchParams.get('token') || '').trim();
   const rawRange = (request.headers.get('range') || '').trim();
   const isRestricted = Boolean(tokenParam);
@@ -835,26 +967,77 @@ async function handleMediaStream(
     }
   }
 
+  // Fast path: if this is a chunked multi-part manifest video/file, stream directly via Range-aware part stitcher
+  if (isChunkedHint) {
+    const manifestResp = await handleChunkedManifestStream({
+      env,
+      ctx,
+      fileId,
+      isHead,
+      rawRange,
+      isRestricted,
+      corsHeaders,
+    });
+    if (manifestResp) return manifestResp;
+  }
+
   const edgeCache = getDefaultEdgeCache();
   const cacheKeyUrl = new URL(request.url);
   cacheKeyUrl.searchParams.delete('token');
   const cacheReq = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 
   // 1. Check Cloudflare Edge Cache for public media (wrapped in try/catch for *.workers.dev safety)
-  if (!isRestricted && !isHead && edgeCache) {
+  if (!isRestricted && !isHead && !isChunkedHint && edgeCache) {
     try {
       const lookupReq = rawRange
         ? new Request(cacheKeyUrl.toString(), { method: 'GET', headers: { Range: rawRange } })
         : cacheReq;
       const cachedHit = await edgeCache.match(lookupReq);
       if (cachedHit) {
-        const hitHeaders = new Headers(cachedHit.headers);
-        for (const [k, v] of Object.entries(corsHeaders)) hitHeaders.set(k, v);
-        hitHeaders.set('Vary', 'Range');
-        return new Response(cachedHit.body, {
-          status: cachedHit.status,
-          headers: hitHeaders,
-        });
+        const hitMime = cachedHit.headers.get('content-type') || '';
+        const isSafeHit = cachedHit.status === 206 || isCacheableMediaResponse(cachedHit.status, hitMime, false);
+        if (isSafeHit) {
+          const hitHeaders = new Headers(cachedHit.headers);
+          for (const [k, v] of Object.entries(corsHeaders)) hitHeaders.set(k, v);
+          hitHeaders.set('Vary', 'Range');
+          hitHeaders.set('X-Media-Runtime', 'cloudflare-worker');
+          hitHeaders.set('X-Media-Source', 'edge-cache');
+          return new Response(cachedHit.body, {
+            status: cachedHit.status,
+            headers: hitHeaders,
+          });
+        }
+      }
+
+      // On Range cache miss, try slicing a previously cached full 200 entry
+      if (rawRange) {
+        const fullCached = await edgeCache.match(cacheReq);
+        if (fullCached && fullCached.status === 200 && fullCached.body) {
+          const fullMime = fullCached.headers.get('content-type') || '';
+          const fullLen = Number(fullCached.headers.get('content-length') || 0);
+          if (fullLen > 0 && isCacheableMediaResponse(200, fullMime, false)) {
+            const parsed = parseHttpRange(rawRange, fullLen);
+            const sliceHeaders = new Headers(fullCached.headers);
+            for (const [k, v] of Object.entries(corsHeaders)) sliceHeaders.set(k, v);
+            sliceHeaders.set('Accept-Ranges', 'bytes');
+            sliceHeaders.set('Vary', 'Range');
+            sliceHeaders.set('X-Media-Runtime', 'cloudflare-worker');
+            sliceHeaders.set('X-Media-Source', 'edge-cache-sliced');
+            if (parsed === 'unsatisfiable') {
+              fullCached.body.cancel().catch(() => {});
+              sliceHeaders.set('Content-Range', `bytes */${fullLen}`);
+              sliceHeaders.delete('Content-Length');
+              return new Response(null, { status: 416, headers: sliceHeaders });
+            }
+            if (parsed) {
+              const readable = sliceStreamRange(fullCached.body, parsed.start, parsed.end, ctx);
+              sliceHeaders.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${fullLen}`);
+              sliceHeaders.set('Content-Length', String(parsed.end - parsed.start + 1));
+              return new Response(readable, { status: 206, headers: sliceHeaders });
+            }
+          }
+          fullCached.body.cancel().catch(() => {});
+        }
       }
     } catch {}
   }
@@ -873,6 +1056,24 @@ async function handleMediaStream(
       );
     }
     return jsonResponse({ error: translateTelegramError(msg) }, 404, corsHeaders);
+  }
+
+  // Auto-detect chunked manifest even if ?chunked=1 was omitted
+  if (
+    !isChunkedHint &&
+    (resolved.filePath.toLowerCase().includes('sc_manifest_') || resolved.filePath.toLowerCase().endsWith('.json'))
+  ) {
+    const manifestResp = await handleChunkedManifestStream({
+      env,
+      ctx,
+      fileId,
+      isHead,
+      rawRange,
+      isRestricted,
+      corsHeaders,
+      preResolved: resolved,
+    });
+    if (manifestResp) return manifestResp;
   }
 
   // 3. Lightweight HEAD probe
@@ -927,6 +1128,20 @@ async function handleMediaStream(
     });
   }
 
+  if (upstreamResp.status === 416) {
+    const crHeader = upstreamResp.headers.get('content-range');
+    const knownTotal = resolved.fileSize && resolved.fileSize > 0 ? resolved.fileSize : 0;
+    const rangeHeaders: Record<string, string> = {
+      ...corsHeaders,
+      'Accept-Ranges': 'bytes',
+      Vary: 'Range',
+      'X-Media-Runtime': 'cloudflare-worker',
+      'X-Media-Source': 'telegram-origin',
+      'Content-Range': crHeader || (knownTotal > 0 ? `bytes */${knownTotal}` : 'bytes */*'),
+    };
+    return new Response(null, { status: 416, headers: rangeHeaders });
+  }
+
   if (!upstreamResp.ok && upstreamResp.status !== 206) {
     return jsonResponse({ error: 'Media stream unavailable' }, upstreamResp.status || 502, corsHeaders);
   }
@@ -945,6 +1160,8 @@ async function handleMediaStream(
       ? 'private, no-store'
       : 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
+    'X-Media-Runtime': 'cloudflare-worker',
+    'X-Media-Source': 'telegram-origin',
   };
 
   const respHeaders = new Headers({
@@ -963,60 +1180,29 @@ async function handleMediaStream(
   if (rawRange && upstreamResp.status === 200 && totalKnown > 0 && upstreamResp.body) {
     const parsed = parseHttpRange(rawRange, totalKnown);
     if (parsed === 'unsatisfiable') {
+      upstreamResp.body.cancel().catch(() => {});
       respHeaders.set('Content-Range', `bytes */${totalKnown}`);
+      respHeaders.delete('Content-Length');
       return new Response(null, { status: 416, headers: respHeaders });
     }
     if (parsed) {
-      const { start, end } = parsed;
-      const expectedBytes = end - start + 1;
-      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-      const reader = upstreamResp.body.getReader();
-      const writer = writable.getWriter();
-
-      ctx.waitUntil(
-        (async () => {
-          let skipped = 0;
-          let emitted = 0;
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              if (!value || value.byteLength === 0) continue;
-              let view = value;
-              if (skipped < start) {
-                const toSkip = Math.min(start - skipped, view.byteLength);
-                skipped += toSkip;
-                if (toSkip >= view.byteLength) continue;
-                view = view.subarray(toSkip);
-              }
-              const remaining = expectedBytes - emitted;
-              if (remaining <= 0) break;
-              const slice = view.byteLength > remaining ? view.subarray(0, remaining) : view;
-              try {
-                await writer.write(slice);
-              } catch {
-                break;
-              }
-              emitted += slice.byteLength;
-              if (emitted >= expectedBytes) break;
-            }
-          } catch {
-            // Client disconnected or upstream ended early
-          } finally {
-            reader.cancel().catch(() => {});
-            await writer.close().catch(() => {});
-          }
-        })()
-      );
-
-      respHeaders.set('Content-Range', `bytes ${start}-${end}/${totalKnown}`);
-      respHeaders.set('Content-Length', String(expectedBytes));
+      const readable = sliceStreamRange(upstreamResp.body, parsed.start, parsed.end, ctx);
+      respHeaders.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${totalKnown}`);
+      respHeaders.set('Content-Length', String(parsed.end - parsed.start + 1));
+      respHeaders.set('X-Media-Source', 'telegram-range-sliced');
       return new Response(readable, { status: 206, headers: respHeaders });
     }
   }
 
-  // Cache full public 200 responses at Cloudflare Edge WITHOUT CORS/Origin baked in
-  if (!isRestricted && upstreamResp.status === 200 && !rawRange && edgeCache && upstreamResp.body) {
+  // Cache full public 200 media responses at Cloudflare Edge WITHOUT CORS/Origin baked in
+  if (
+    !isRestricted &&
+    upstreamResp.status === 200 &&
+    !rawRange &&
+    edgeCache &&
+    upstreamResp.body &&
+    isCacheableMediaResponse(200, finalMime, isRestricted)
+  ) {
     const [clientStream, cacheStream] = upstreamResp.body.tee();
     const cacheHeaders = new Headers(basePublicHeaders);
     if (contentLength) cacheHeaders.set('Content-Length', contentLength);
@@ -1095,6 +1281,29 @@ async function handleMediaUpload(
     );
   }
 
+  if (resolved.mimeType === 'image/heic' || resolved.mimeType === 'image/heif') {
+    return jsonResponse(
+      { error: 'অসমর্থিত ছবি ফরম্যাট (HEIC/HEIF)। অনুগ্রহ করে JPG বা PNG ফরম্যাটে আপলোড করুন।' },
+      415,
+      corsHeaders
+    );
+  }
+
+  const rawIdempotencyKey = String(
+    formData.get('idempotencyKey') || request.headers.get('idempotency-key') || ''
+  ).trim();
+  const idempotencyCacheKey = rawIdempotencyKey && /^[a-zA-Z0-9_.:-]{8,120}$/.test(rawIdempotencyKey)
+    ? `${auth.user.uid}:${rawIdempotencyKey}`
+    : '';
+  if (idempotencyCacheKey) {
+    const hit = idempotencyUploadCache.get(idempotencyCacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return jsonResponse({ ...hit.payload, deduplicated: true }, 200, corsHeaders, {
+        'X-Media-Runtime': 'cloudflare-worker',
+      });
+    }
+  }
+
   const rawUniqueId = String(formData.get('uniqueMediaId') || '').trim();
   const uniqueMediaId = /^[a-zA-Z0-9_-]{6,80}$/.test(rawUniqueId) ? rawUniqueId : generateId('sc');
   const username = String(formData.get('username') || auth.user.email?.split('@')[0] || 'user')
@@ -1117,11 +1326,19 @@ async function handleMediaUpload(
     .join('\n')
     .slice(0, 1020);
 
+  const expectedExt = getSafeExtensionForMime(resolved.mimeType, resolved.mediaType);
+  const rawBaseName = String(file.name || 'media')
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[^a-zA-Z0-9_.-]/g, '_')
+    .slice(0, 60) || 'media';
+  const currentExt = getFileExt(file.name || '');
+  const finalExt = currentExt && EXT_TO_MIME[currentExt] ? currentExt : expectedExt;
+  const safeFileName = `${rawBaseName}.${finalExt}`;
+
   const buildUploadForm = (method: 'sendPhoto' | 'sendVideo' | 'sendAudio' | 'sendDocument') => {
     const out = new FormData();
     out.append('chat_id', cfg.channelId);
     out.append('caption', tgCaption);
-    const safeFileName = (file.name || `media.${resolved.mediaType === 'video' ? 'mp4' : resolved.mediaType === 'audio' ? 'mp3' : 'jpg'}`);
     if (method === 'sendPhoto') {
       out.append('photo', file, safeFileName);
     } else if (method === 'sendVideo') {
@@ -1144,11 +1361,18 @@ async function handleMediaUpload(
     primaryMethod = 'sendVideo';
   } else if (resolved.mediaType === 'audio') {
     primaryMethod = 'sendAudio';
-  } else if (!preserveOriginal && resolved.mimeType !== 'image/gif' && resolved.mimeType !== 'image/webp' && file.size <= 9.5 * 1024 * 1024) {
+  } else if (
+    !preserveOriginal &&
+    resolved.mimeType !== 'image/gif' &&
+    resolved.mimeType !== 'image/webp' &&
+    resolved.mimeType !== 'image/avif' &&
+    file.size <= 9.5 * 1024 * 1024
+  ) {
     primaryMethod = 'sendPhoto';
   }
 
   let tgMsg: any;
+  let usedMethod = primaryMethod;
   try {
     tgMsg = await callTelegramApi(
       env,
@@ -1157,11 +1381,12 @@ async function handleMediaUpload(
         method: 'POST',
         body: buildUploadForm(primaryMethod),
       },
-      60000
+      110000
     );
   } catch (err: any) {
     if (primaryMethod !== 'sendDocument') {
       try {
+        usedMethod = 'sendDocument';
         tgMsg = await callTelegramApi(
           env,
           'sendDocument',
@@ -1169,7 +1394,7 @@ async function handleMediaUpload(
             method: 'POST',
             body: buildUploadForm('sendDocument'),
           },
-          60000
+          110000
         );
       } catch (fallbackErr: any) {
         return jsonResponse(
@@ -1184,18 +1409,26 @@ async function handleMediaUpload(
   }
 
   let telegramFileId = '';
+  let telegramReportedSize = 0;
   if (Array.isArray(tgMsg?.photo) && tgMsg.photo.length > 0) {
-    telegramFileId = String(tgMsg.photo[tgMsg.photo.length - 1]?.file_id || '');
+    const largest = tgMsg.photo[tgMsg.photo.length - 1];
+    telegramFileId = String(largest?.file_id || '');
+    telegramReportedSize = Number(largest?.file_size || 0);
   } else if (tgMsg?.video?.file_id) {
     telegramFileId = String(tgMsg.video.file_id);
+    telegramReportedSize = Number(tgMsg.video.file_size || 0);
   } else if (tgMsg?.animation?.file_id) {
     telegramFileId = String(tgMsg.animation.file_id);
+    telegramReportedSize = Number(tgMsg.animation.file_size || 0);
   } else if (tgMsg?.audio?.file_id) {
     telegramFileId = String(tgMsg.audio.file_id);
+    telegramReportedSize = Number(tgMsg.audio.file_size || 0);
   } else if (tgMsg?.voice?.file_id) {
     telegramFileId = String(tgMsg.voice.file_id);
+    telegramReportedSize = Number(tgMsg.voice.file_size || 0);
   } else if (tgMsg?.document?.file_id) {
     telegramFileId = String(tgMsg.document.file_id);
+    telegramReportedSize = Number(tgMsg.document.file_size || 0);
   }
 
   const telegramMessageId = Number(tgMsg?.message_id || 0);
@@ -1207,23 +1440,533 @@ async function handleMediaUpload(
     );
   }
 
+  // Verify non-photo uploads were not silently truncated by Telegram or proxy
+  if (
+    usedMethod !== 'sendPhoto' &&
+    telegramReportedSize > 0 &&
+    file.size > 0 &&
+    Math.abs(telegramReportedSize - file.size) > Math.max(1024, file.size * 0.05) &&
+    usedMethod === 'sendDocument'
+  ) {
+    return jsonResponse(
+      { error: 'আপলোড করা ফাইলের সাইজ মেলেনি (Integrity check failed)। আবার চেষ্টা করুন।' },
+      502,
+      corsHeaders
+    );
+  }
+
   const mediaUrl = `/api/media/stream/${telegramFileId}?mid=${encodeURIComponent(uniqueMediaId)}&type=${resolved.mediaType}`;
+  const responsePayload: Record<string, unknown> = {
+    ok: true,
+    uniqueMediaId,
+    mediaUrl,
+    mediaType: resolved.mediaType,
+    mimeType: resolved.mimeType,
+    fileSize: telegramReportedSize > 0 ? telegramReportedSize : file.size,
+    uploadedSize: file.size,
+    telegramFileId,
+    telegramMessageId,
+    telegramChatId: String(tgMsg?.chat?.id || cfg.channelId),
+    category: categoryKey,
+  };
+
+  if (idempotencyCacheKey) {
+    idempotencyUploadCache.set(idempotencyCacheKey, {
+      expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+      payload: responsePayload,
+    });
+    if (idempotencyUploadCache.size > 300) {
+      const oldest = idempotencyUploadCache.keys().next().value;
+      if (oldest) idempotencyUploadCache.delete(oldest);
+    }
+  }
+
+  return jsonResponse(responsePayload, 200, corsHeaders, {
+    'X-Media-Runtime': 'cloudflare-worker',
+  });
+}
+
+function validateChunkedManifest(raw: unknown): ChunkedMediaManifest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Partial<ChunkedMediaManifest>;
+  if (m.v !== 1 || m.type !== 'chunked-telegram-media') return null;
+  if (!Array.isArray(m.parts) || m.parts.length === 0 || m.parts.length > MAX_CHUNKED_PARTS) return null;
+  const totalSize = Number(m.totalSize || 0);
+  if (!Number.isSafeInteger(totalSize) || totalSize <= 0 || totalSize > MAX_CHUNKED_TOTAL_BYTES) return null;
+
+  const sorted = [...m.parts].sort((a, b) => Number(a?.i) - Number(b?.i));
+  let sum = 0;
+  const cleanParts: ChunkManifestPart[] = [];
+  for (let idx = 0; idx < sorted.length; idx++) {
+    const p = sorted[idx];
+    if (!p || Number(p.i) !== idx) return null;
+    const fid = String(p.fid || '').trim();
+    const mid = Number(p.mid || 0);
+    const s = Number(p.s || 0);
+    if (!TELEGRAM_FILE_ID_REGEX.test(fid)) return null;
+    if (!Number.isInteger(mid) || mid <= 0) return null;
+    if (!Number.isSafeInteger(s) || s <= 0 || s > MAX_CHUNKED_PART_BYTES + 1024 * 1024) return null;
+    sum += s;
+    cleanParts.push({ i: idx, fid, mid, s });
+  }
+  if (sum !== totalSize) return null;
+
+  const mediaType = m.mediaType === 'audio' ? 'audio' : m.mediaType === 'image' ? 'image' : 'video';
+  const mimeType = String(m.mimeType || (mediaType === 'video' ? 'video/mp4' : mediaType === 'audio' ? 'audio/mpeg' : 'image/jpeg'))
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+
+  return {
+    v: 1,
+    type: 'chunked-telegram-media',
+    uniqueMediaId: String(m.uniqueMediaId || ''),
+    mediaType,
+    mimeType,
+    fileName: String(m.fileName || `media.${getSafeExtensionForMime(mimeType, mediaType)}`),
+    totalSize,
+    chunkSize: Number(m.chunkSize) > 0 ? Number(m.chunkSize) : CHUNK_PART_BYTES,
+    parts: cleanParts,
+  };
+}
+
+async function loadChunkedManifest(
+  env: WorkerEnv,
+  fileId: string,
+  preResolved?: { filePath: string; fileSize?: number }
+): Promise<ChunkedMediaManifest | null> {
+  const cached = manifestCache.get(fileId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.manifest;
+  }
+  const cfg = getConfig(env);
+  if (!cfg.botToken) return null;
+  const resolved = preResolved || (await resolveTelegramFilePath(env, fileId));
+  const fileUrl = `${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${resolved.filePath.replace(/^\/+/, '')}`;
+  const resp = await fetch(fileUrl, { signal: AbortSignal.timeout(15000) });
+  if (!resp.ok) return null;
+  const text = await resp.text();
+  if (!text || text.length > 512 * 1024) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const manifest = validateChunkedManifest(parsed);
+  if (!manifest) return null;
+
+  manifestCache.set(fileId, { expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS, manifest });
+  if (manifestCache.size > 300) {
+    const oldest = manifestCache.keys().next().value;
+    if (oldest) manifestCache.delete(oldest);
+  }
+  return manifest;
+}
+
+async function handleChunkedManifestStream(params: {
+  env: WorkerEnv;
+  ctx: WorkerExecutionContext;
+  fileId: string;
+  isHead: boolean;
+  rawRange: string;
+  isRestricted: boolean;
+  corsHeaders: Record<string, string>;
+  preResolved?: { filePath: string; fileSize?: number };
+}): Promise<Response | null> {
+  const { env, ctx, fileId, isHead, rawRange, isRestricted, corsHeaders, preResolved } = params;
+  const cfg = getConfig(env);
+  let manifest: ChunkedMediaManifest | null = null;
+  try {
+    manifest = await loadChunkedManifest(env, fileId, preResolved);
+  } catch {
+    return null;
+  }
+  if (!manifest) return null;
+
+  const totalSize = manifest.totalSize;
+  const baseHeaders: Record<string, string> = {
+    ...corsHeaders,
+    'Content-Type': manifest.mimeType || 'video/mp4',
+    'Accept-Ranges': 'bytes',
+    Vary: 'Range',
+    'Cache-Control': isRestricted
+      ? 'private, no-store'
+      : 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Media-Runtime': 'cloudflare-worker',
+    'X-Media-Source': 'telegram-chunked-manifest',
+    'X-Media-Mode': 'chunked-manifest',
+  };
+
+  let start = 0;
+  let end = totalSize - 1;
+  let isPartial = false;
+
+  if (rawRange) {
+    const parsed = parseHttpRange(rawRange, totalSize);
+    if (parsed === 'unsatisfiable') {
+      return new Response(null, {
+        status: 416,
+        headers: {
+          ...baseHeaders,
+          'Content-Range': `bytes */${totalSize}`,
+        },
+      });
+    }
+    if (parsed) {
+      start = parsed.start;
+      end = parsed.end;
+      isPartial = true;
+    }
+  }
+
+  const contentLength = end - start + 1;
+  const respHeaders: Record<string, string> = {
+    ...baseHeaders,
+    'Content-Length': String(contentLength),
+    ...(isPartial ? { 'Content-Range': `bytes ${start}-${end}/${totalSize}` } : {}),
+  };
+
+  if (isHead) {
+    return new Response(null, { status: isPartial ? 206 : 200, headers: respHeaders });
+  }
+
+  // Compute exact overlapping part slices for [start, end]
+  const slices: Array<{ part: ChunkManifestPart; partStart: number; partEnd: number }> = [];
+  let cursor = 0;
+  for (const part of manifest.parts) {
+    const pStartGlobal = cursor;
+    const pEndGlobal = cursor + part.s - 1;
+    cursor += part.s;
+    if (pEndGlobal < start) continue;
+    if (pStartGlobal > end) break;
+    slices.push({
+      part,
+      partStart: Math.max(0, start - pStartGlobal),
+      partEnd: Math.min(part.s - 1, end - pStartGlobal),
+    });
+  }
+
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+
+  ctx.waitUntil(
+    (async () => {
+      try {
+        for (const slice of slices) {
+          const expectedSliceBytes = slice.partEnd - slice.partStart + 1;
+          let resolvedPart = await resolveTelegramFilePath(env, slice.part.fid);
+          const needsSubRange = slice.partStart > 0 || slice.partEnd < slice.part.s - 1;
+          const reqHeaders: Record<string, string> = needsSubRange
+            ? { Range: `bytes=${slice.partStart}-${slice.partEnd}` }
+            : {};
+          const makeUrl = (fp: string) =>
+            `${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${fp.replace(/^\/+/, '')}`;
+
+          let partResp = await fetch(makeUrl(resolvedPart.filePath), { headers: reqHeaders });
+          if (partResp.status === 404) {
+            filePathCache.delete(slice.part.fid);
+            resolvedPart = await resolveTelegramFilePath(env, slice.part.fid);
+            partResp = await fetch(makeUrl(resolvedPart.filePath), { headers: reqHeaders });
+          }
+          if ((!partResp.ok && partResp.status !== 206) || !partResp.body) {
+            throw new Error(`Chunk part #${slice.part.i} unavailable (${partResp.status})`);
+          }
+
+          const reader = partResp.body.getReader();
+          let skipped = 0;
+          let emitted = 0;
+          const mustSkip = needsSubRange && partResp.status === 200 ? slice.partStart : 0;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value || value.byteLength === 0) continue;
+              let view = value;
+              if (skipped < mustSkip) {
+                const drop = Math.min(mustSkip - skipped, view.byteLength);
+                skipped += drop;
+                if (drop >= view.byteLength) continue;
+                view = view.subarray(drop);
+              }
+              const remaining = expectedSliceBytes - emitted;
+              if (remaining <= 0) break;
+              const out = view.byteLength > remaining ? view.subarray(0, remaining) : view;
+              await writer.write(out);
+              emitted += out.byteLength;
+              if (emitted >= expectedSliceBytes) break;
+            }
+          } finally {
+            reader.cancel().catch(() => {});
+          }
+        }
+        await writer.close();
+      } catch (err) {
+        await writer.abort(err).catch(() => {});
+      }
+    })()
+  );
+
+  return new Response(readable, {
+    status: isPartial ? 206 : 200,
+    headers: respHeaders,
+  });
+}
+
+async function handleMediaUploadPart(
+  request: Request,
+  env: WorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, true);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+
+  const cfg = getConfig(env);
+  if (!cfg.botToken) {
+    return jsonResponse(
+      { error: 'TELEGRAM_BOT_TOKEN Cloudflare Secrets-এ সেট করা হয়নি।' },
+      503,
+      corsHeaders
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return jsonResponse({ error: 'অবৈধ পার্ট আপলোড ফরম্যাট।' }, 400, corsHeaders);
+  }
+
+  const partEntry = formData.get('part');
+  if (!partEntry || typeof partEntry === 'string') {
+    return jsonResponse({ error: 'কোনো পার্ট ডেটা পাওয়া যায়নি।' }, 400, corsHeaders);
+  }
+  const partBlob = partEntry as File;
+  if (!partBlob.size || partBlob.size <= 0) {
+    return jsonResponse({ error: 'পার্ট ফাইলটি খালি।' }, 400, corsHeaders);
+  }
+  if (partBlob.size > MAX_CHUNKED_PART_BYTES) {
+    return jsonResponse({ error: 'পার্টের সাইজ অনুমোদিত সীমা অতিক্রম করেছে।' }, 413, corsHeaders);
+  }
+
+  const rawUniqueId = String(formData.get('uniqueMediaId') || '').trim();
+  const uniqueMediaId = /^[a-zA-Z0-9_-]{6,80}$/.test(rawUniqueId) ? rawUniqueId : generateId('sc');
+  const partIndex = Number(formData.get('partIndex'));
+  const totalParts = Number(formData.get('totalParts'));
+  if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= MAX_CHUNKED_PARTS) {
+    return jsonResponse({ error: 'অবৈধ partIndex।' }, 400, corsHeaders);
+  }
+  if (!Number.isInteger(totalParts) || totalParts < 1 || totalParts > MAX_CHUNKED_PARTS || partIndex >= totalParts) {
+    return jsonResponse({ error: 'অবৈধ totalParts।' }, 400, corsHeaders);
+  }
+
+  const categoryKey = getSafeCategory(formData.get('category'));
+  const partFileName = `sc_part_${uniqueMediaId}_${String(partIndex).padStart(4, '0')}.bin`;
+  const tgForm = new FormData();
+  tgForm.append('chat_id', cfg.channelId);
+  tgForm.append('caption', `#${categoryKey} #chunk_part\nID: ${uniqueMediaId}\nPart: ${partIndex + 1}/${totalParts}\nUID: ${auth.user.uid}`);
+  tgForm.append('document', partBlob, partFileName);
+
+  let tgMsg: any;
+  try {
+    tgMsg = await callTelegramApi(
+      env,
+      'sendDocument',
+      { method: 'POST', body: tgForm },
+      110000
+    );
+  } catch (err: any) {
+    return jsonResponse({ error: translateTelegramError(err?.message || 'Part upload failed') }, 502, corsHeaders);
+  }
+
+  const telegramFileId = String(tgMsg?.document?.file_id || '');
+  const telegramMessageId = Number(tgMsg?.message_id || 0);
+  const telegramReportedSize = Number(tgMsg?.document?.file_size || partBlob.size);
+  if (!telegramFileId || !telegramMessageId) {
+    return jsonResponse({ error: 'Telegram থেকে পার্ট file_id পাওয়া যায়নি।' }, 502, corsHeaders);
+  }
+  if (telegramReportedSize > 0 && telegramReportedSize !== partBlob.size) {
+    return jsonResponse({ error: 'পার্ট সাইজ মেলেনি (Integrity check failed)।' }, 502, corsHeaders);
+  }
+
   return jsonResponse(
     {
       ok: true,
-      uniqueMediaId,
-      mediaUrl,
-      mediaType: resolved.mediaType,
-      mimeType: resolved.mimeType,
-      fileSize: file.size,
+      partIndex,
+      size: partBlob.size,
       telegramFileId,
       telegramMessageId,
+      telegramChatId: String(tgMsg?.chat?.id || cfg.channelId),
+      uniqueMediaId,
+    },
+    200,
+    corsHeaders,
+    { 'X-Media-Runtime': 'cloudflare-worker' }
+  );
+}
+
+async function handleMediaUploadFinalize(
+  request: Request,
+  env: WorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, true);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+
+  const cfg = getConfig(env);
+  if (!cfg.botToken) {
+    return jsonResponse(
+      { error: 'TELEGRAM_BOT_TOKEN Cloudflare Secrets-এ সেট করা হয়নি।' },
+      503,
+      corsHeaders
+    );
+  }
+
+  const body = (await request.json().catch(() => ({}))) as {
+    uniqueMediaId?: string;
+    fileName?: string;
+    mimeType?: string;
+    mediaType?: string;
+    totalSize?: number;
+    chunkSize?: number;
+    category?: string;
+    username?: string;
+    caption?: string;
+    parts?: Array<{ i?: number; fid?: string; mid?: number; s?: number }>;
+  };
+
+  const rawUniqueId = String(body.uniqueMediaId || '').trim();
+  const uniqueMediaId = /^[a-zA-Z0-9_-]{6,80}$/.test(rawUniqueId) ? rawUniqueId : generateId('sc');
+  const categoryKey = getSafeCategory(body.category);
+  const resolved = resolveMimeAndType(String(body.mimeType || 'video/mp4'), String(body.fileName || 'video.mp4'), body.mediaType);
+  if (!resolved.valid) {
+    return jsonResponse({ error: 'অসমর্থিত মিডিয়া ফরম্যাট।' }, 415, corsHeaders);
+  }
+
+  const manifestCandidate: ChunkedMediaManifest = {
+    v: 1,
+    type: 'chunked-telegram-media',
+    uniqueMediaId,
+    mediaType: resolved.mediaType,
+    mimeType: resolved.mimeType,
+    fileName: String(body.fileName || `media.${getSafeExtensionForMime(resolved.mimeType, resolved.mediaType)}`).slice(0, 120),
+    totalSize: Number(body.totalSize || 0),
+    chunkSize: Number(body.chunkSize || CHUNK_PART_BYTES),
+    parts: Array.isArray(body.parts)
+      ? body.parts.map((p) => ({
+          i: Number(p?.i),
+          fid: String(p?.fid || ''),
+          mid: Number(p?.mid),
+          s: Number(p?.s),
+        }))
+      : [],
+  };
+
+  const validated = validateChunkedManifest(manifestCandidate);
+  if (!validated) {
+    return jsonResponse({ error: 'মাল্টি-পার্ট ম্যানিফেস্ট ডেটা অসম্পূর্ণ বা অবৈধ।' }, 400, corsHeaders);
+  }
+
+  const manifestJson = JSON.stringify(validated);
+  const manifestBlob = new Blob([manifestJson], { type: 'application/json' });
+  const manifestFileName = `sc_manifest_${uniqueMediaId}.json`;
+  const username = String(body.username || auth.user.email?.split('@')[0] || 'user')
+    .replace(/[^a-zA-Z0-9_.-]/g, '')
+    .slice(0, 40) || 'user';
+  const userCaption = String(body.caption || '').trim();
+
+  const tgForm = new FormData();
+  tgForm.append('chat_id', cfg.channelId);
+  tgForm.append(
+    'caption',
+    [
+      `#${categoryKey} #${validated.mediaType} #chunked_manifest`,
+      `ID: ${uniqueMediaId}`,
+      `Parts: ${validated.parts.length} | Size: ${(validated.totalSize / (1024 * 1024)).toFixed(1)} MB`,
+      `User: @${username}`,
+      `UID: ${auth.user.uid}`,
+      userCaption ? userCaption.slice(0, 600) : '',
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 1020)
+  );
+  tgForm.append('document', manifestBlob, manifestFileName);
+
+  let tgMsg: any;
+  try {
+    tgMsg = await callTelegramApi(env, 'sendDocument', { method: 'POST', body: tgForm }, 60000);
+  } catch (err: any) {
+    return jsonResponse({ error: translateTelegramError(err?.message || 'Manifest upload failed') }, 502, corsHeaders);
+  }
+
+  const manifestFileId = String(tgMsg?.document?.file_id || '');
+  const manifestMessageId = Number(tgMsg?.message_id || 0);
+  if (!manifestFileId || !manifestMessageId) {
+    return jsonResponse({ error: 'Telegram ম্যানিফেস্ট file_id পাওয়া যায়নি।' }, 502, corsHeaders);
+  }
+
+  // Pre-warm in-isolate manifest cache for instant first play
+  manifestCache.set(manifestFileId, {
+    expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS,
+    manifest: validated,
+  });
+
+  const mediaUrl = `/api/media/stream/${manifestFileId}?mid=${encodeURIComponent(uniqueMediaId)}&type=${validated.mediaType}&chunked=1`;
+  return jsonResponse(
+    {
+      ok: true,
+      chunked: true,
+      partCount: validated.parts.length,
+      uniqueMediaId,
+      mediaUrl,
+      mediaType: validated.mediaType,
+      mimeType: validated.mimeType,
+      fileSize: validated.totalSize,
+      telegramFileId: manifestFileId,
+      telegramMessageId: manifestMessageId,
       telegramChatId: String(tgMsg?.chat?.id || cfg.channelId),
       category: categoryKey,
     },
     200,
-    corsHeaders
+    corsHeaders,
+    { 'X-Media-Runtime': 'cloudflare-worker' }
   );
+}
+
+async function handleMediaUploadCleanupParts(
+  request: Request,
+  env: WorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, true);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+  const cfg = getConfig(env);
+  if (!cfg.botToken) return jsonResponse({ ok: true, skipped: true }, 200, corsHeaders);
+
+  const body = (await request.json().catch(() => ({}))) as { messageIds?: number[]; chatId?: string };
+  const ids = Array.isArray(body.messageIds)
+    ? body.messageIds.map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, MAX_CHUNKED_PARTS)
+    : [];
+  const chatId = String(body.chatId || cfg.channelId);
+
+  let deleted = 0;
+  for (let i = 0; i < ids.length; i += 5) {
+    const batch = ids.slice(i, i + 5);
+    await Promise.all(
+      batch.map((message_id) =>
+        callTelegramApi(env, 'deleteMessage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, message_id }),
+        })
+          .then(() => { deleted += 1; })
+          .catch(() => {})
+      )
+    );
+  }
+  return jsonResponse({ ok: true, deleted }, 200, corsHeaders);
 }
 
 async function handleMediaDelete(
@@ -2405,6 +3148,9 @@ async function handleApiRequest(
         ok: true,
         runtime: 'cloudflare-worker',
         telegramConfigured: Boolean(cfg.botToken),
+        storageMode: cfg.isLocalBotApi ? 'local-bot-api' : 'telegram-cloud-bot-api',
+        maxUploadBytes: cfg.maxUploadBytes,
+        maxDownloadBytes: cfg.maxDownloadBytes,
         channelId: cfg.channelId,
         channelUsername: CHANNEL_USERNAME,
         firebaseProjectId: cfg.firebaseProjectId,
@@ -2435,8 +3181,11 @@ async function handleApiRequest(
         channelUsername: CHANNEL_USERNAME,
         channelLink: CHANNEL_LINK,
         storageMode: cfg.isLocalBotApi ? 'local-bot-api' : 'telegram-cloud-bot-api',
-        maxUploadBytes: cfg.maxUploadBytes,
-        maxDownloadBytes: cfg.maxDownloadBytes,
+        chunkedUploadEnabled: true,
+        chunkPartBytes: CHUNK_PART_BYTES,
+        directUploadMaxBytes: cfg.isLocalBotApi ? cfg.maxUploadBytes : DIRECT_UPLOAD_SAFE_MAX_BYTES,
+        maxUploadBytes: Math.max(cfg.maxUploadBytes, MAX_CHUNKED_TOTAL_BYTES),
+        maxDownloadBytes: Math.max(cfg.maxDownloadBytes, MAX_CHUNKED_TOTAL_BYTES),
       },
       200,
       corsHeaders,
@@ -2547,19 +3296,44 @@ async function handleApiRequest(
     return handleMediaUpload(request, env, corsHeaders);
   }
 
-  // On stateless Cloudflare Workers, direct upload handles files up to 20MB without needing shared disk sessions
+  if (path === '/api/media/upload-part' && method === 'POST') {
+    return handleMediaUploadPart(request, env, corsHeaders);
+  }
+
+  if (path === '/api/media/upload-finalize' && method === 'POST') {
+    return handleMediaUploadFinalize(request, env, corsHeaders);
+  }
+
+  if (path === '/api/media/upload-cleanup-parts' && method === 'POST') {
+    return handleMediaUploadCleanupParts(request, env, corsHeaders);
+  }
+
+  // Tell client whether to use single direct upload (<=19MB) or multi-part Telegram manifest (>19MB, up to 2GB!)
   if (path === '/api/media/upload-init' && method === 'POST') {
     const auth = await requireAuthUser(request, env, true);
     if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
     const body = (await request.json().catch(() => ({}))) as { totalSize?: number };
     const totalSize = Number(body.totalSize || 0);
-    if (totalSize > cfg.maxUploadBytes) {
-      const limitMb = Math.round(cfg.maxUploadBytes / (1024 * 1024));
+    if (!Number.isFinite(totalSize) || totalSize <= 0) {
+      return jsonResponse({ error: 'অবৈধ ফাইলের সাইজ।' }, 400, corsHeaders);
+    }
+    if (totalSize > MAX_CHUNKED_TOTAL_BYTES) {
+      const limitMb = Math.round(MAX_CHUNKED_TOTAL_BYTES / (1024 * 1024));
+      return jsonResponse(
+        { error: `ফাইলের সাইজ সর্বোচ্চ সীমা (${limitMb} MB) অতিক্রম করেছে।` },
+        413,
+        corsHeaders
+      );
+    }
+    if (totalSize > DIRECT_UPLOAD_SAFE_MAX_BYTES && !cfg.isLocalBotApi) {
       return jsonResponse(
         {
-          error: `ফাইলের সাইজ সর্বোচ্চ সীমা (${limitMb} MB) অতিক্রম করেছে। অনুগ্রহ করে ছোট ফাইল আপলোড করুন।`,
+          ok: true,
+          useMultipartManifest: true,
+          chunkPartBytes: CHUNK_PART_BYTES,
+          maxTotalBytes: MAX_CHUNKED_TOTAL_BYTES,
         },
-        413,
+        200,
         corsHeaders
       );
     }
@@ -2567,7 +3341,7 @@ async function handleApiRequest(
       {
         ok: false,
         useDirectUpload: true,
-        maxDirectBytes: cfg.maxUploadBytes,
+        maxDirectBytes: cfg.isLocalBotApi ? cfg.maxUploadBytes : DIRECT_UPLOAD_SAFE_MAX_BYTES,
         error: 'Direct upload required on Cloudflare Workers',
       },
       200,

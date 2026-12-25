@@ -13,6 +13,13 @@ export interface TelegramStatusInfo {
   maxDownloadBytes: number;
 }
 
+export interface UploadProgressMeta {
+  loadedBytes: number;
+  totalBytes: number;
+  speedBytesPerSec: number;
+  etaSec: number;
+}
+
 export interface UploadMediaOptions {
   category: MediaCategory;
   username?: string;
@@ -25,10 +32,13 @@ export interface UploadMediaOptions {
   uniqueMediaId?: string;
   idempotencyKey?: string;
   signal?: AbortSignal;
-  onProgress?: (percent: number, stageLabel?: string) => void;
+  onProgress?: (percent: number, stageLabel?: string, meta?: UploadProgressMeta) => void;
 }
 
 const DIRECT_UPLOAD_THRESHOLD_BYTES = 5 * 1024 * 1024;
+const MULTIPART_MANIFEST_THRESHOLD_BYTES = 18 * 1024 * 1024;
+const MULTIPART_PART_BYTES = 8 * 1024 * 1024;
+const MULTIPART_CONCURRENCY = 2;
 const CHUNK_SIZE_BYTES = 3 * 1024 * 1024;
 const CHUNK_CONCURRENCY = 3;
 
@@ -259,6 +269,41 @@ function finiteRounded(val?: number): number | undefined {
   return Math.round(val);
 }
 
+function validateUploadResponsePayload(payload: any, rawText?: string, contentType?: string): void {
+  const ct = String(contentType || '').toLowerCase();
+  const sample = String(rawText || '').trimStart().toLowerCase();
+  if (ct.includes('text/html') || sample.startsWith('<!doctype') || sample.startsWith('<html')) {
+    throw createHttpError(
+      'সার্ভার HTML পেজ ফেরত দিয়েছে — Production API রাউটিং বা Cloudflare Worker কনফিগারেশন সক্রিয় নেই।',
+      502
+    );
+  }
+  if (!payload || typeof payload !== 'object' || !payload.ok) {
+    throw createHttpError(payload?.error || 'সার্ভার থেকে সঠিক আপলোড রেসপন্স পাওয়া যায়নি।', 502);
+  }
+  const mediaUrl = String(payload.mediaUrl || '').trim();
+  const telegramFileId = String(payload.telegramFileId || '').trim();
+  const telegramMessageId = Number(payload.telegramMessageId || 0);
+  const fileSize = Number(payload.fileSize || 0);
+  if (!telegramFileId || !Number.isInteger(telegramMessageId) || telegramMessageId <= 0) {
+    throw createHttpError('Telegram file_id বা message_id সংরক্ষণ নিশ্চিত হয়নি। আবার চেষ্টা করুন।', 502);
+  }
+  if (!mediaUrl || mediaUrl.toLowerCase().startsWith('blob:') || mediaUrl.toLowerCase().startsWith('file:')) {
+    throw createHttpError('বৈধ পার্সিস্টেন্ট মিডিয়া URL পাওয়া যায়নি।', 502);
+  }
+  if (Number.isFinite(fileSize) && fileSize <= 0) {
+    throw createHttpError('আপলোড করা ফাইলের সাইজ ০ বাইট পাওয়া গেছে।', 502);
+  }
+}
+
+function computeProgressMeta(loadedBytes: number, totalBytes: number, startedAtMs: number): UploadProgressMeta {
+  const elapsedSec = Math.max(0.25, (Date.now() - startedAtMs) / 1000);
+  const speedBytesPerSec = loadedBytes > 0 ? loadedBytes / elapsedSec : 0;
+  const remaining = Math.max(0, totalBytes - loadedBytes);
+  const etaSec = speedBytesPerSec > 0 ? remaining / speedBytesPerSec : 0;
+  return { loadedBytes, totalBytes, speedBytesPerSec, etaSec };
+}
+
 async function uploadDirectXhr(
   file: File,
   token: string,
@@ -298,15 +343,21 @@ async function uploadDirectXhr(
     };
     options.signal?.addEventListener('abort', onAbort, { once: true });
 
+    const startedAt = Date.now();
     xhr.upload.onprogress = (evt) => {
       if (evt.lengthComputable && evt.total > 0) {
         const pct = Math.min(88, Math.round((evt.loaded / evt.total) * 88));
-        options.onProgress?.(pct, pct >= 82 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে');
+        options.onProgress?.(
+          pct,
+          pct >= 82 ? 'প্রসেসিং...' : 'আপলোড হচ্ছে',
+          computeProgressMeta(evt.loaded, evt.total, startedAt)
+        );
       }
     };
 
     xhr.onload = () => {
       options.signal?.removeEventListener('abort', onAbort);
+      const respContentType = xhr.getResponseHeader('content-type') || '';
       let payload: any = null;
       try {
         payload = JSON.parse(xhr.responseText);
@@ -314,7 +365,13 @@ async function uploadDirectXhr(
         payload = null;
       }
 
-      if (xhr.status >= 200 && xhr.status < 300 && payload?.ok) {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          validateUploadResponsePayload(payload, xhr.responseText, respContentType);
+        } catch (valErr: any) {
+          reject(valErr);
+          return;
+        }
         options.onProgress?.(95, 'প্রসেসিং...');
         resolve({
           uniqueMediaId: payload.uniqueMediaId,
@@ -337,6 +394,15 @@ async function uploadDirectXhr(
           duration: safeDuration,
         });
       } else {
+        if (respContentType.toLowerCase().includes('text/html')) {
+          reject(
+            createHttpError(
+              'সার্ভার HTML এরর ফেরত দিয়েছে — Production API / Worker সক্রিয় আছে কিনা যাচাই করুন।',
+              xhr.status || 502
+            )
+          );
+          return;
+        }
         reject(createHttpError(payload?.error || `আপলোড ব্যর্থ হয়েছে (HTTP ${xhr.status})`, xhr.status));
       }
     };
@@ -406,6 +472,14 @@ async function uploadChunked(
   );
 
   const initJson = await initResp.json().catch(() => null);
+  if (initJson?.useMultipartManifest) {
+    return uploadMultipartManifest(
+      file,
+      token,
+      options,
+      Number(initJson.chunkPartBytes) > 0 ? Number(initJson.chunkPartBytes) : MULTIPART_PART_BYTES
+    );
+  }
   if (initJson?.useDirectUpload) {
     return uploadDirectXhr(file, token, options);
   }
@@ -418,11 +492,16 @@ async function uploadChunked(
   const chunkLoadedBytes = new Array<number>(totalChunks).fill(0);
   let nextIndex = 0;
 
+  const chunkStartedAt = Date.now();
   const reportAggregateProgress = () => {
     const totalUploaded = chunkLoadedBytes.reduce((sum, val) => sum + val, 0);
     const ratio = file.size > 0 ? Math.min(1, totalUploaded / file.size) : 1;
     const pct = Math.min(86, Math.max(6, Math.round(6 + ratio * 80)));
-    options.onProgress?.(pct, 'আপলোড হচ্ছে...');
+    options.onProgress?.(
+      pct,
+      'আপলোড হচ্ছে...',
+      computeProgressMeta(totalUploaded, file.size, chunkStartedAt)
+    );
   };
 
   const sendChunkViaXhr = (chunkIndex: number, chunkBlob: Blob, authToken: string): Promise<{ status: number; json: any }> =>
@@ -619,6 +698,7 @@ async function uploadChunked(
     }
   }
 
+  validateUploadResponsePayload(finalPayload);
   options.onProgress?.(98, 'প্রসেসিং...');
   return {
     uniqueMediaId: finalPayload.uniqueMediaId,
@@ -753,7 +833,261 @@ async function optimizeImageForUpload(
 }
 
 /**
+ * Uploads large videos/files (> 18 MB, up to 2 GB) as 8 MB parts directly to the Telegram Channel,
+ * then writes a tiny JSON manifest so both Cloudflare Workers and Express stream seamlessly with HTTP 206 Range.
+ */
+async function uploadMultipartManifest(
+  file: File,
+  token: string,
+  options: UploadMediaOptions,
+  partSizeBytes: number = MULTIPART_PART_BYTES
+): Promise<TelegramMediaItem> {
+  const safeWidth = finiteRounded(options.width);
+  const safeHeight = finiteRounded(options.height);
+  const safeDuration = finiteRounded(options.duration);
+  const safePartSize = Math.max(1024 * 1024, Math.min(12 * 1024 * 1024, Math.round(partSizeBytes)));
+  const totalParts = Math.max(1, Math.ceil(file.size / safePartSize));
+  const uniqueMediaId =
+    options.uniqueMediaId && /^[a-zA-Z0-9_-]{6,80}$/.test(options.uniqueMediaId)
+      ? options.uniqueMediaId
+      : `sc_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+  let activeToken = token;
+  const uploadedParts: Array<{ i: number; fid: string; mid: number; s: number } | null> = new Array(totalParts).fill(null);
+  const partLoadedBytes = new Array<number>(totalParts).fill(0);
+  const uploadedMsgIds: number[] = [];
+  let completedParts = 0;
+  let nextIndex = 0;
+  const startedAt = Date.now();
+
+  const reportProgress = () => {
+    const loaded = partLoadedBytes.reduce((sum, v) => sum + v, 0);
+    const ratio = file.size > 0 ? Math.min(1, loaded / file.size) : 1;
+    const pct = Math.min(92, Math.max(4, Math.round(4 + ratio * 88)));
+    const mbDone = (loaded / (1024 * 1024)).toFixed(1);
+    const mbTotal = (file.size / (1024 * 1024)).toFixed(1);
+    options.onProgress?.(
+      pct,
+      `পার্ট ${Math.min(totalParts, completedParts + 1)}/${totalParts} (${mbDone}/${mbTotal} MB)`,
+      computeProgressMeta(loaded, file.size, startedAt)
+    );
+  };
+
+  const cleanupOrphanParts = async () => {
+    if (uploadedMsgIds.length === 0) return;
+    try {
+      await fetch('/api/media/upload-cleanup-parts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeToken}`,
+        },
+        body: JSON.stringify({ messageIds: uploadedMsgIds }),
+      });
+    } catch {
+      // Best effort cleanup only
+    }
+  };
+
+  const sendPartViaXhr = (
+    partIndex: number,
+    partBlob: Blob,
+    authToken: string
+  ): Promise<{ status: number; json: any; contentType: string }> =>
+    new Promise((resolve, reject) => {
+      if (options.signal?.aborted) {
+        reject(createAbortError());
+        return;
+      }
+
+      const form = new FormData();
+      form.append('uniqueMediaId', uniqueMediaId);
+      form.append('partIndex', String(partIndex));
+      form.append('totalParts', String(totalParts));
+      form.append('category', options.category);
+      form.append('part', partBlob, `sc_part_${uniqueMediaId}_${String(partIndex).padStart(4, '0')}.bin`);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/media/upload-part');
+      xhr.timeout = 120000;
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+
+      const onAbort = () => {
+        xhr.abort();
+        reject(createAbortError());
+      };
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          const scaled = Math.min(partBlob.size, Math.round((evt.loaded / evt.total) * partBlob.size));
+          if (scaled > partLoadedBytes[partIndex]) {
+            partLoadedBytes[partIndex] = scaled;
+            reportProgress();
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        const contentType = xhr.getResponseHeader('content-type') || '';
+        let json: any = null;
+        try {
+          json = JSON.parse(xhr.responseText);
+        } catch {
+          json = null;
+        }
+        resolve({ status: xhr.status, json, contentType });
+      };
+
+      xhr.onerror = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createHttpError('নেটওয়ার্ক সংযোগে অস্থায়ী সমস্যা হয়েছে।', 0));
+      };
+      xhr.ontimeout = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createHttpError('পার্ট আপলোড টাইমআউট হয়েছে। পুনরায় চেষ্টা করা হচ্ছে...', 0));
+      };
+      xhr.onabort = () => {
+        options.signal?.removeEventListener('abort', onAbort);
+        reject(createAbortError());
+      };
+
+      xhr.send(form);
+    });
+
+  const uploadSinglePart = async (partIndex: number) => {
+    const start = partIndex * safePartSize;
+    const end = Math.min(file.size, start + safePartSize);
+    const partBlob = file.slice(start, end);
+
+    let lastErr: any = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (options.signal?.aborted) throw createAbortError();
+      try {
+        partLoadedBytes[partIndex] = 0;
+        const { status, json, contentType } = await sendPartViaXhr(partIndex, partBlob, activeToken);
+        if (contentType.toLowerCase().includes('text/html')) {
+          throw createHttpError(
+            'সার্ভার HTML পেজ ফেরত দিয়েছে — Production API / Worker চালু আছে কিনা যাচাই করুন।',
+            502
+          );
+        }
+        if (status === 401 && attempt < 4) {
+          invalidateUploadSessionToken();
+          activeToken = await getUploadSessionToken(true);
+          continue;
+        }
+        if (status < 200 || status >= 300 || !json?.ok || !json?.telegramFileId || !json?.telegramMessageId) {
+          throw createHttpError(json?.error || `পার্ট ${partIndex + 1}/${totalParts} আপলোড ব্যর্থ হয়েছে`, status);
+        }
+        uploadedMsgIds.push(Number(json.telegramMessageId));
+        uploadedParts[partIndex] = {
+          i: partIndex,
+          fid: String(json.telegramFileId),
+          mid: Number(json.telegramMessageId),
+          s: partBlob.size,
+        };
+        partLoadedBytes[partIndex] = partBlob.size;
+        completedParts += 1;
+        reportProgress();
+        return;
+      } catch (err: any) {
+        partLoadedBytes[partIndex] = 0;
+        if (err?.name === 'AbortError' && options.signal?.aborted) throw err;
+        lastErr = err;
+        if (String(err?.message || '').includes('TELEGRAM_BOT_TOKEN') || String(err?.message || '').includes('HTML পেজ')) {
+          throw err;
+        }
+        if (attempt < 4) {
+          await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastErr || new Error(`পার্ট ${partIndex + 1} আপলোড ব্যর্থ হয়েছে।`);
+  };
+
+  try {
+    reportProgress();
+    const workers = Math.min(MULTIPART_CONCURRENCY, totalParts);
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (nextIndex < totalParts) {
+          if (options.signal?.aborted) throw createAbortError();
+          const idx = nextIndex++;
+          await uploadSinglePart(idx);
+        }
+      })
+    );
+
+    options.onProgress?.(94, 'ভিডিও চূড়ান্ত করা হচ্ছে...');
+    const finalResp = await fetchWithRetry(
+      '/api/media/upload-finalize',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${activeToken}`,
+        },
+        body: JSON.stringify({
+          uniqueMediaId,
+          fileName: file.name || (options.mediaType === 'audio' ? 'audio.mp3' : 'video.mp4'),
+          mimeType:
+            file.type ||
+            (options.mediaType === 'audio'
+              ? 'audio/mpeg'
+              : options.mediaType === 'image'
+              ? 'image/jpeg'
+              : 'video/mp4'),
+          mediaType: options.mediaType || (file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('image/') ? 'image' : 'video'),
+          totalSize: file.size,
+          chunkSize: safePartSize,
+          category: options.category,
+          username: options.username || 'user',
+          caption: options.caption,
+          parts: uploadedParts,
+        }),
+      },
+      60000,
+      options.signal
+    );
+
+    const finalCt = finalResp.headers.get('content-type') || '';
+    const rawText = await finalResp.text();
+    let finalPayload: any = null;
+    try {
+      finalPayload = JSON.parse(rawText);
+    } catch {
+      finalPayload = null;
+    }
+    validateUploadResponsePayload(finalPayload, rawText, finalCt);
+    if (!finalResp.ok) {
+      throw createHttpError(finalPayload?.error || 'ভিডিও ম্যানিফেস্ট সংরক্ষণ ব্যর্থ হয়েছে।', finalResp.status);
+    }
+
+    options.onProgress?.(99, 'প্রসেসিং...');
+    return {
+      uniqueMediaId: finalPayload.uniqueMediaId,
+      url: finalPayload.mediaUrl,
+      type: finalPayload.mediaType || options.mediaType || 'video',
+      mimeType: finalPayload.mimeType || file.type || 'video/mp4',
+      fileSize: finalPayload.fileSize || file.size,
+      telegramFileId: finalPayload.telegramFileId,
+      telegramMessageId: Number(finalPayload.telegramMessageId),
+      telegramChatId: finalPayload.telegramChatId,
+      width: safeWidth,
+      height: safeHeight,
+      duration: safeDuration,
+    };
+  } catch (err) {
+    await cleanupOrphanParts();
+    throw err;
+  }
+}
+
+/**
  * Uploads any image, video, or audio File via the secure backend proxy with automatic token refresh & retry.
+ * Files > 18 MB (up to 2 GB) automatically use multi-part chunked Telegram manifest storage!
  */
 export async function uploadMediaToTelegram(
   file: File,
@@ -769,6 +1103,7 @@ export async function uploadMediaToTelegram(
     isImage && !options.preserveOriginalQuality ? await optimizeImageForUpload(file) : file;
 
   let lastErr: any = null;
+  let forceMultipart = preparedFile.size > MULTIPART_MANIFEST_THRESHOLD_BYTES;
   let forceChunked = preparedFile.size > DIRECT_UPLOAD_THRESHOLD_BYTES;
 
   activeMediaUploadsCount += 1;
@@ -777,6 +1112,9 @@ export async function uploadMediaToTelegram(
       if (options.signal?.aborted) throw createAbortError();
       try {
         const token = await getUploadSessionToken(attempt > 0);
+        if (forceMultipart) {
+          return await uploadMultipartManifest(preparedFile, token, options, MULTIPART_PART_BYTES);
+        }
         if (!forceChunked && preparedFile.size <= DIRECT_UPLOAD_THRESHOLD_BYTES) {
           return await uploadDirectXhr(preparedFile, token, options);
         }
@@ -789,12 +1127,17 @@ export async function uploadMediaToTelegram(
         if (
           msg.includes('TELEGRAM_BOT_TOKEN') ||
           msg.includes('অসমর্থিত') ||
-          msg.includes('সর্বোচ্চ সীমা')
+          msg.includes('HTML পেজ')
         ) {
           throw err;
         }
-        // If single-request XHR hit transport/proxy reset or 413/5xx, switch to chunked upload on retry
-        if (!forceChunked && (!err?.status || err.status === 0 || err.status === 413 || err.status >= 500)) {
+        // Automatically escalate oversized or 413 uploads to multi-part Telegram manifest storage
+        if (err?.status === 413 || msg.includes('সর্বোচ্চ সীমা')) {
+          forceMultipart = true;
+          continue;
+        }
+        // If single-request XHR hit transport/proxy reset or 5xx, switch to chunked upload on retry
+        if (!forceChunked && (!err?.status || err.status === 0 || err.status >= 500)) {
           forceChunked = true;
         }
         if (attempt < 2) {
@@ -920,9 +1263,12 @@ export async function captureVideoFrameAt(file: File, timeSec: number): Promise<
     video.preload = 'auto';
     video.muted = true;
     video.playsInline = true;
-    video.crossOrigin = 'anonymous';
+    // Do NOT set crossOrigin='anonymous' on local blob: URLs — some Android WebViews taint or block frame decode.
 
     let settled = false;
+    let triedBlackFrameRetry = false;
+    let triedFallbackZero = false;
+
     const finish = (err?: Error, out?: File) => {
       if (settled) return;
       settled = true;
@@ -933,7 +1279,29 @@ export async function captureVideoFrameAt(file: File, timeSec: number): Promise<
       else if (out) resolve(out);
     };
 
-    const drawCurrentFrame = () => {
+    const isLikelyBlackFrame = (ctx: CanvasRenderingContext2D, width: number, height: number): boolean => {
+      try {
+        const sampleSize = 16;
+        const stepX = Math.max(1, Math.floor(width / sampleSize));
+        const stepY = Math.max(1, Math.floor(height / sampleSize));
+        const data = ctx.getImageData(0, 0, width, height).data;
+        let brightPixels = 0;
+        let total = 0;
+        for (let y = 0; y < height; y += stepY) {
+          for (let x = 0; x < width; x += stepX) {
+            const idx = (y * width + x) * 4;
+            const luma = data[idx] + data[idx + 1] + data[idx + 2];
+            if (luma > 24) brightPixels += 1;
+            total += 1;
+          }
+        }
+        return total > 0 && brightPixels / total < 0.03;
+      } catch {
+        return false;
+      }
+    };
+
+    const drawCurrentFrame = (allowBlackRetry = true) => {
       try {
         const w = video.videoWidth || 720;
         const h = video.videoHeight || 1280;
@@ -948,9 +1316,27 @@ export async function captureVideoFrameAt(file: File, timeSec: number): Promise<
           return;
         }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        // If the first frame is solid black (common on fade-ins), advance once and retry
+        if (allowBlackRetry && !triedBlackFrameRetry && isLikelyBlackFrame(ctx, canvas.width, canvas.height)) {
+          const dur =
+            Number.isFinite(video.duration) && video.duration > 0.5 && video.duration < 86400
+              ? video.duration
+              : 0;
+          if (dur > 0.6) {
+            triedBlackFrameRetry = true;
+            try {
+              video.currentTime = Math.min(dur - 0.1, Math.max(0.5, video.currentTime + 0.5));
+              return;
+            } catch {
+              // Proceed with current frame
+            }
+          }
+        }
+
         canvas.toBlob(
           (blob) => {
-            if (!blob) {
+            if (!blob || blob.size === 0) {
               finish(new Error('Failed to generate cover thumbnail'));
               return;
             }
@@ -967,16 +1353,16 @@ export async function captureVideoFrameAt(file: File, timeSec: number): Promise<
 
     const timer = setTimeout(() => {
       if (video.readyState >= 2) {
-        drawCurrentFrame();
+        drawCurrentFrame(false);
       } else {
         finish(new Error('ভিডিও ফ্রেম প্রসেস করতে সময় বেশি লাগছে'));
       }
-    }, 3500);
+    }, 7000);
 
     video.onloadeddata = () => {
       const requested = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
       if (requested <= 0.12 && video.readyState >= 2) {
-        drawCurrentFrame();
+        drawCurrentFrame(true);
         return;
       }
       const rawDur =
@@ -987,12 +1373,19 @@ export async function captureVideoFrameAt(file: File, timeSec: number): Promise<
       try {
         video.currentTime = safeTime;
       } catch {
-        drawCurrentFrame();
+        drawCurrentFrame(false);
       }
     };
 
-    video.onseeked = drawCurrentFrame;
-    video.onerror = () => finish(new Error('ভিডিও ফ্রেম প্রসেস করা যায়নি'));
+    video.onseeked = () => drawCurrentFrame(true);
+    video.onerror = () => {
+      if (!triedFallbackZero && video.readyState >= 2) {
+        triedFallbackZero = true;
+        drawCurrentFrame(false);
+        return;
+      }
+      finish(new Error('ভিডিও ফ্রেম প্রসেস করা যায়নি'));
+    };
     video.src = url;
   });
 }

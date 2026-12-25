@@ -523,7 +523,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
           if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
 
-          let coverUrl = uploadedCover ? uploadedCover.url : uploadedMain.url;
+          const coverUrl = uploadedCover ? uploadedCover.url : undefined;
 
           onProgress(99, 'প্রসেসিং...');
 
@@ -536,7 +536,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             authorPhotoURL: storyAuthor.photoURL,
             authorIsVerified: storyAuthor.isVerified,
             authorHasGoldCrown: storyAuthor.hasGoldCrown,
-            imageUrl: snapItem.type === 'video' ? coverUrl : uploadedMain.url,
+            imageUrl: snapItem.type === 'video' ? coverUrl || '' : uploadedMain.url,
             mediaType: snapItem.type,
             videoUrl: snapItem.type === 'video' ? uploadedMain.url : undefined,
             coverImageUrl: snapItem.type === 'video' ? coverUrl : undefined,
@@ -916,7 +916,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             authorPhotoURL: postAuthor.photoURL,
             authorIsVerified: postAuthor.isVerified,
             authorHasGoldCrown: postAuthor.hasGoldCrown,
-            imageUrl: first.type === 'video' ? first.coverImageUrl || first.url : first.url,
+            imageUrl: first.type === 'video' ? first.coverImageUrl || '' : first.url,
             mediaType: postMediaType,
             videoUrl: first.type === 'video' ? first.url : undefined,
             coverImageUrl: first.coverImageUrl,

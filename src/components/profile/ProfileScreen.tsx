@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { UserProfile, Post } from '../../types';
 import { ReelsIcon } from '../common/ReelsIcon';
+import { SmartMediaImage } from '../common/SmartMediaImage';
+import { getPostImageThumb, getPostVideoUrl } from '../../utils/mediaUrl';
 import { sanitizeExternalUrl } from '../../utils/urlUtils';
 import { Avatar } from '../common/Avatar';
 import { VerifiedBadge } from '../common/VerifiedBadge';
@@ -349,7 +351,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setPrivateVideosError(null);
     try {
       const list = await fetchMyPrivateVideos();
-      setPrivateVideos(list);
+      const uniqueMap = new Map<string, Post>();
+      list.forEach((p) => {
+        if (p && p.id && !uniqueMap.has(p.id)) uniqueMap.set(p.id, p);
+      });
+      setPrivateVideos(Array.from(uniqueMap.values()));
     } catch (err: any) {
       setPrivateVideosError(err?.message || 'Private videos লোড করা যায়নি।');
     } finally {
@@ -1119,32 +1125,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             userPosts.map(p => {
               const isVid = isReelOrVideoPost(p);
               const isMulti = Boolean(p.mediaItems && p.mediaItems.length > 1);
-              const thumbSrc = p.coverImageUrl || p.imageUrl;
+              const thumbSrc = getPostImageThumb(p);
+              const vidSrc = getPostVideoUrl(p);
               return (
                 <div
                   key={p.id}
                   onClick={() => (isVid && onOpenReels ? onOpenReels(p.id) : onOpenPost(p))}
                   className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
                 >
-                  {thumbSrc ? (
-                    <img
-                      src={thumbSrc}
-                      alt={p.caption || 'Post media'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : p.videoUrl ? (
-                    <video
-                      src={p.videoUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                  )}
+                  <SmartMediaImage
+                    src={thumbSrc}
+                    fallbackVideoSrc={vidSrc}
+                    isVideo={isVid}
+                    alt={p.caption || 'Post media'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
 
                   {isVid ? (
                     <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
@@ -1193,25 +1190,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 onClick={() => (onOpenReels ? onOpenReels(p.id) : onOpenPost(p))}
                 className="aspect-[3/4] bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
               >
-                {p.coverImageUrl || p.imageUrl ? (
-                  <img
-                    src={p.coverImageUrl || p.imageUrl}
-                    alt={p.caption || 'Reel thumbnail'}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : p.videoUrl ? (
-                  <video
-                    src={p.videoUrl}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                )}
+                <SmartMediaImage
+                  src={getPostImageThumb(p)}
+                  fallbackVideoSrc={getPostVideoUrl(p)}
+                  isVideo
+                  alt={p.caption || 'Reel thumbnail'}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
                 <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
                   <Play size={11} className="fill-white ml-0.5" />
                 </div>
@@ -1263,27 +1250,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => onOpenPost(p)}
                   className="aspect-[3/4] bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
                 >
-                  {p.coverImageUrl || p.imageUrl ? (
-                    <img
-                      src={p.coverImageUrl || p.imageUrl}
-                      alt={p.caption || 'Private video'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : p.videoUrl ? (
-                    <video
-                      src={p.videoUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900 flex items-center justify-center text-neutral-500">
-                      <Lock size={22} />
-                    </div>
-                  )}
+                  <SmartMediaImage
+                    src={getPostImageThumb(p)}
+                    fallbackVideoSrc={getPostVideoUrl(p)}
+                    isVideo
+                    alt={p.caption || 'Private video'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
 
                   {/* Lock indicator badge */}
                   <div
@@ -1342,25 +1317,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => (isVid && onOpenReels ? onOpenReels(p.id) : onOpenPost(p))}
                   className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer relative group"
                 >
-                  {(p.coverImageUrl || p.imageUrl) ? (
-                    <img
-                      src={p.coverImageUrl || p.imageUrl}
-                      alt={p.caption || 'Liked post'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : p.videoUrl ? (
-                    <video
-                      src={p.videoUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                  )}
+                  <SmartMediaImage
+                    src={getPostImageThumb(p)}
+                    fallbackVideoSrc={getPostVideoUrl(p)}
+                    isVideo={isVid}
+                    alt={p.caption || 'Liked post'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
                   {isVid && (
                     <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
                       <Play size={11} className="fill-white ml-0.5" />
@@ -1408,25 +1373,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => (isVid && onOpenReels ? onOpenReels(p.id) : onOpenPost(p))}
                   className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer group relative"
                 >
-                  {(p.coverImageUrl || p.imageUrl) ? (
-                    <img
-                      src={p.coverImageUrl || p.imageUrl}
-                      alt={p.caption || 'Saved image'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : p.videoUrl ? (
-                    <video
-                      src={p.videoUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                  )}
+                  <SmartMediaImage
+                    src={getPostImageThumb(p)}
+                    fallbackVideoSrc={getPostVideoUrl(p)}
+                    isVideo={isVid}
+                    alt={p.caption || 'Saved image'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
                   {isVid && (
                     <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
                       <Play size={11} className="fill-white ml-0.5" />
@@ -1464,25 +1419,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   onClick={() => (isVid && onOpenReels ? onOpenReels(p.id) : onOpenPost(p))}
                   className="aspect-square bg-neutral-100 dark:bg-neutral-900 overflow-hidden cursor-pointer group relative"
                 >
-                  {(p.coverImageUrl || p.imageUrl) ? (
-                    <img
-                      src={p.coverImageUrl || p.imageUrl}
-                      alt={p.caption || 'Tagged post'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : p.videoUrl ? (
-                    <video
-                      src={p.videoUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                  )}
+                  <SmartMediaImage
+                    src={getPostImageThumb(p)}
+                    fallbackVideoSrc={getPostVideoUrl(p)}
+                    isVideo={isVid}
+                    alt={p.caption || 'Tagged post'}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
                   {isVid && (
                     <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 backdrop-blur-xs flex items-center justify-center text-white">
                       <Play size={11} className="fill-white ml-0.5" />
@@ -1567,18 +1512,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                           }}
                           className="w-full p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-900 hover:bg-neutral-100 dark:hover:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 flex items-center gap-3 text-left cursor-pointer transition-colors"
                         >
-                          {item.coverImageUrl || item.imageUrl ? (
-                            <img
-                              src={item.coverImageUrl || item.imageUrl}
-                              alt={item.caption || 'Post'}
-                              className="w-10 h-12 rounded-lg object-cover shrink-0 bg-black"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <div className="w-10 h-12 rounded-lg bg-neutral-900 flex items-center justify-center shrink-0 text-white">
-                              {isVid ? <Play size={14} className="fill-white" /> : <Grid size={14} />}
-                            </div>
-                          )}
+                          <SmartMediaImage
+                            src={getPostImageThumb(item)}
+                            fallbackVideoSrc={getPostVideoUrl(item)}
+                            isVideo={isVid}
+                            alt={item.caption || 'Post'}
+                            className="w-10 h-12 rounded-lg object-cover shrink-0 bg-black"
+                            referrerPolicy="no-referrer"
+                          />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold text-neutral-900 dark:text-white truncate">
                               {item.caption || (isVid ? 'Reel Video' : 'Photo Post')}

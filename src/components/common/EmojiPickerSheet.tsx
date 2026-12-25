@@ -332,7 +332,7 @@ const EMOJI_CATEGORIES: {
       { char: '💡', keywords: 'idea bulb light' },
       { char: '📚', keywords: 'books study read' },
       { char: '💎', keywords: 'diamond gem luxury' },
-      { char: '👑', keywords: 'crown king queen vip' },
+      { char: '👑', keywords: 'crown king queen vip royal' },
       { char: '💰', keywords: 'money cash bag' },
       { char: '💵', keywords: 'cash dollar money' },
       { char: '🔒', keywords: 'lock privacy secure' },
@@ -378,7 +378,6 @@ const EMOJI_CATEGORIES: {
       { char: '💫', keywords: 'dizzy star' },
       { char: '💯', keywords: '100 hundred perfect' },
       { char: '✅', keywords: 'check verified done' },
-      { char: '👑', keywords: 'crown royal' },
       { char: '♾️', keywords: 'infinity forever' },
     ],
   },
@@ -423,7 +422,7 @@ export const loadRecentEmojis = (): string[] => {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.slice(0, 24);
+        return Array.from(new Set(parsed.filter((e): e is string => typeof e === 'string' && e.length > 0))).slice(0, 24);
       }
     }
   } catch {}
@@ -464,11 +463,11 @@ export const EmojiPickerSheet: React.FC<EmojiPickerSheetProps> = ({
     }
 
     if (activeCategory === 'recent') {
-      return recentEmojis;
+      return Array.from(new Set(recentEmojis));
     }
 
     const cat = EMOJI_CATEGORIES.find((c) => c.id === activeCategory);
-    return cat ? cat.items.map((i) => i.char) : [];
+    return cat ? Array.from(new Set(cat.items.map((i) => i.char))) : [];
   }, [activeCategory, searchQuery, recentEmojis]);
 
   if (!isOpen) return null;

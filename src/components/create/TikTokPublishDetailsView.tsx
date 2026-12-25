@@ -340,7 +340,13 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
         }
 
         if (!cancelled) {
-          setLocationResults(items);
+          const uniqueMap = new Map<string, LocationResultItem>();
+          items.forEach((item) => {
+            if (item && item.id && !uniqueMap.has(item.id)) {
+              uniqueMap.set(item.id, item);
+            }
+          });
+          setLocationResults(Array.from(uniqueMap.values()));
           setHasSearchedLocation(true);
         }
       } catch {

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Search, Play, Layers, X } from 'lucide-react';
 import { Post } from '../../types';
+import { SmartMediaImage } from '../common/SmartMediaImage';
+import { getPostImageThumb, getPostVideoUrl } from '../../utils/mediaUrl';
 
 const EXPLORE_CATEGORIES = ['For You', 'Reels', 'Photography', 'Design', 'Architecture', 'Travel', 'Art'];
 
@@ -125,7 +127,8 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
             const isFeatured = isExplicitlyFeatured || idx % 6 === 1;
             const isVideo = Boolean(post.isReel || post.mediaType === 'video' || post.videoUrl);
             const isCarousel = (post.mediaItems?.length || 0) > 1;
-            const thumbSrc = post.coverImageUrl || post.imageUrl;
+            const thumbSrc = getPostImageThumb(post);
+            const vidSrc = getPostVideoUrl(post);
 
             return (
               <div
@@ -135,24 +138,14 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
                   isFeatured ? 'col-span-2 row-span-2 aspect-square' : 'aspect-square'
                 }`}
               >
-                {thumbSrc ? (
-                  <img
-                    src={thumbSrc}
-                    alt={post.caption || 'Explore item'}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-                ) : post.videoUrl ? (
-                  <video
-                    src={post.videoUrl}
-                    muted
-                    playsInline
-                    preload="metadata"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-neutral-200 dark:bg-neutral-900" />
-                )}
+                <SmartMediaImage
+                  src={thumbSrc}
+                  fallbackVideoSrc={vidSrc}
+                  isVideo={isVideo}
+                  alt={post.caption || 'Explore item'}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  loading="lazy"
+                />
 
                 {isVideo && (
                   <span className="absolute top-2 right-2 p-1 rounded-full bg-black/55 text-white backdrop-blur-xs">

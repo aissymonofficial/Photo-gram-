@@ -453,7 +453,7 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
           const storyId = `story_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
           const now = new Date();
           const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-          const coverUrl = uploadedCover?.url || uploadedVideo.url;
+          const coverUrl = uploadedCover?.url || undefined;
 
           const newStory: Story = {
             id: storyId,
@@ -463,7 +463,7 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
             authorPhotoURL: storyAuthor.photoURL,
             authorIsVerified: storyAuthor.isVerified,
             authorHasGoldCrown: storyAuthor.hasGoldCrown,
-            imageUrl: coverUrl,
+            imageUrl: coverUrl || '',
             coverImageUrl: coverUrl,
             videoUrl: uploadedVideo.url,
             ...(uploadedAudioMeta
@@ -682,7 +682,7 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
             throw new DOMException('Aborted', 'AbortError');
           }
 
-          let coverUrl = uploadedVideo.url;
+          let coverUrl: string | undefined;
           let coverTelegramFileId: string | undefined;
           let coverTelegramMessageId: number | undefined;
 
@@ -729,7 +729,7 @@ export const CreateReelModal: React.FC<CreateReelModalProps> = ({
             authorPhotoURL: reelAuthor.photoURL,
             authorIsVerified: reelAuthor.isVerified,
             authorHasGoldCrown: reelAuthor.hasGoldCrown,
-            imageUrl: coverUrl,
+            imageUrl: coverUrl || '',
             coverImageUrl: coverUrl,
             coverTelegramFileId,
             coverTelegramMessageId,

@@ -38,8 +38,10 @@ import { formatPostLikes, formatExactCount, getLogicalPostViews } from '../../ut
 import { parseFirestoreDate, resolveStableCreatedAt } from '../../utils/firestoreUtils';
 import { FILTER_CANVAS_CSS } from '../../utils/filterPresets';
 import { recordPostView } from '../../utils/viewTracker';
-import { getCachedVideoBlobUrl, subscribeVideoPreloaded, warmMediaOnServer } from '../../utils/videoPreloadCache';
+import { getCachedVideoBlobUrl, evictCachedVideoBlobUrl, subscribeVideoPreloaded, warmMediaOnServer } from '../../utils/videoPreloadCache';
 import { hasActiveMediaUploads } from '../../utils/telegramMedia';
+import { SmartMediaImage } from '../common/SmartMediaImage';
+import { isImageLikeUrl, getPostImageThumb } from '../../utils/mediaUrl';
 import { MediaOverlaysLayer } from '../create/MediaOverlaysLayer';
 import { getRepostedPostIds, toggleRepostPost } from '../../utils/reelActions';
 import { formatMoney } from '../../utils/boostPricing';
@@ -296,7 +298,7 @@ export const PostCard: React.FC<PostCardProps> = ({
       return;
     }
     const url = currentSlide.url;
-    const cached = getCachedVideoBlobUrl(url);
+    const cached = retryKey === 0 ? getCachedVideoBlobUrl(url) : undefined;
     if (boundVideoSourceRef.current !== url || retryKey > 0) {
       boundVideoSourceRef.current = url;
       setResolvedSlideVideoUrl(cached || url);
@@ -923,9 +925,15 @@ export const PostCard: React.FC<PostCardProps> = ({
           <>
             {!shouldRenderVideoElement ? (
               <div className="relative w-full h-full flex items-center justify-center bg-black">
-                {(currentSlide.coverImageUrl || livePost.coverImageUrl || livePost.imageUrl) && (
-                  <img
-                    src={currentSlide.coverImageUrl || livePost.coverImageUrl || livePost.imageUrl}
+                {(currentSlide.coverImageUrl || livePost.coverImageUrl || livePost.imageUrl || currentSlide.url) && (
+                  <SmartMediaImage
+                    src={
+                      isImageLikeUrl(currentSlide.coverImageUrl)
+                        ? currentSlide.coverImageUrl
+                        : getPostImageThumb(livePost)
+                    }
+                    fallbackVideoSrc={currentSlide.url}
+                    isVideo
                     alt={livePost.caption || 'Video preview'}
                     style={{ filter: composedFilterCss, transform: mediaTransformCss }}
                     className={`w-full h-full bg-black select-none pointer-events-none ${
@@ -948,7 +956,11 @@ export const PostCard: React.FC<PostCardProps> = ({
                 data-feed-media={forceActive ? 'modal' : 'home'}
                 key={`${currentSlide.url}_${retryKey}`}
                 src={resolvedSlideVideoUrl || currentSlide.url}
-                poster={(currentSlide.coverImageUrl || livePost.coverImageUrl || livePost.imageUrl) || undefined}
+                poster={
+                  (isImageLikeUrl(currentSlide.coverImageUrl)
+                    ? currentSlide.coverImageUrl
+                    : getPostImageThumb(livePost)) || undefined
+                }
                 loop
                 muted={effectiveMuted}
                 playsInline
@@ -1054,6 +1066,11 @@ export const PostCard: React.FC<PostCardProps> = ({
                   }
                 }}
                 onError={() => {
+                  // Evict any bad/corrupt cached Blob URL so retry hits live `/api/media/stream/*`
+                  if (currentSlide?.url) {
+                    evictCachedVideoBlobUrl(currentSlide.url);
+                    setResolvedSlideVideoUrl(currentSlide.url);
+                  }
                   if (autoRetryCountRef.current < 2) {
                     autoRetryCountRef.current += 1;
                     needsPlayRetryRef.current = true;
@@ -1141,8 +1158,9 @@ export const PostCard: React.FC<PostCardProps> = ({
             )}
           </>
         ) : (currentSlide?.url || livePost.imageUrl || livePost.coverImageUrl) ? (
-          <img
+          <SmartMediaImage
             src={currentSlide?.url || livePost.imageUrl || livePost.coverImageUrl}
+            fallbackVideoSrc={livePost.videoUrl}
             alt={livePost.caption || 'Social City post'}
             style={{ filter: composedFilterCss, transform: mediaTransformCss }}
             className="w-full h-full object-cover select-none pointer-events-none"

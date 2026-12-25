@@ -71,6 +71,24 @@ export function getCachedVideoBlobUrl(srcUrl?: string): string | undefined {
   return hit.objectUrl;
 }
 
+/**
+ * Drops a cached Blob URL when `<video>` fails to decode/play it so the caller
+ * can retry cleanly against the live `/api/media/stream/*` endpoint.
+ */
+export function evictCachedVideoBlobUrl(srcUrl?: string): void {
+  if (!srcUrl) return;
+  const key = resolveApiUrl(srcUrl);
+  for (const candidateKey of [key, srcUrl]) {
+    const entry = blobUrlCache.get(candidateKey);
+    if (entry) {
+      blobUrlCache.delete(candidateKey);
+      try {
+        URL.revokeObjectURL(entry.objectUrl);
+      } catch {}
+    }
+  }
+}
+
 export function subscribeVideoPreloaded(
   srcUrl: string,
   cb: (blobUrl: string) => void
@@ -173,6 +191,19 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
       });
       if (!resp.ok) return null;
 
+      // Never wrap SPA fallback HTML or JSON error payloads as `video/mp4`
+      const respMime = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (
+        !respMime ||
+        respMime.startsWith('text/') ||
+        respMime === 'application/json' ||
+        respMime.includes('html') ||
+        respMime.includes('xml') ||
+        (!respMime.startsWith('video/') && respMime !== 'application/octet-stream')
+      ) {
+        return null;
+      }
+
       const contentLen = Number(resp.headers.get('content-length') || 0);
       if (contentLen > MAX_SINGLE_PREFETCH_BYTES) {
         controller.abort();
@@ -184,10 +215,18 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
         return null;
       }
 
+      // Sniff first bytes when server reported generic octet-stream to rule out HTML/JSON
+      if (respMime === 'application/octet-stream') {
+        const headText = (await blob.slice(0, 64).text()).trimStart().toLowerCase();
+        if (headText.startsWith('<!doctype') || headText.startsWith('<html') || headText.startsWith('{')) {
+          return null;
+        }
+      }
+
       const typedBlob =
         blob.type && blob.type.startsWith('video/')
           ? blob
-          : new Blob([blob], { type: 'video/mp4' });
+          : new Blob([blob], { type: respMime.startsWith('video/') ? respMime : 'video/mp4' });
       const objectUrl = URL.createObjectURL(typedBlob);
       blobUrlCache.set(cacheKey, {
         objectUrl,
