@@ -745,9 +745,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       )}
 
       {/* Profile Summary Info */}
-      <div className={`p-3.5 ${liveUser.hasGoldCrown ? 'pt-5' : 'pt-4'} space-y-2.5`}>
+      <div className={`p-3 ${liveUser.hasGoldCrown ? 'pt-4' : 'pt-3'} space-y-2`}>
         {/* Avatar & Counts (Posts, Views, Followers, Following) */}
-        <div className="flex items-center justify-between gap-4 sm:gap-7">
+        <div className="flex items-center justify-between gap-3 sm:gap-7">
           <button
             type="button"
             onClick={() => liveUser.photoURL && setOriginalPreviewUrl({ url: liveUser.photoURL, title: `@${liveUser.username}` })}
@@ -917,13 +917,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <>
                 <button
                   onClick={onOpenEditProfile}
-                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-[11.5px] font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Edit Profile
                 </button>
                 <button
                   onClick={() => setShowQrCode(true)}
-                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-[11.5px] font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Share Profile
                 </button>
@@ -942,7 +942,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     }
                     toggleFollow(liveUser.uid).catch(err => console.warn('Follow error:', err));
                   }}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 ${
+                  className={`flex-1 py-1 px-2.5 rounded-lg text-[11.5px] font-semibold transition-all active:scale-98 flex items-center justify-center space-x-1 ${
                     isFollowing
                       ? 'bg-neutral-100 dark:bg-neutral-900 text-neutral-950 dark:text-white border border-neutral-200 dark:border-neutral-800'
                       : 'bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black'
@@ -966,7 +966,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     }
                     onDirectMessage(liveUser);
                   }}
-                  className="flex-1 py-1.5 px-3 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-xs font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
+                  className="flex-1 py-1 px-2.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-[11.5px] font-semibold text-neutral-900 dark:text-white border border-neutral-200/70 dark:border-neutral-800 active:scale-98 transition-all"
                 >
                   Message
                 </button>
@@ -1015,7 +1015,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <div className="border-t border-neutral-100 dark:border-neutral-900 flex items-center justify-around text-neutral-600 dark:text-neutral-400 shrink-0">
         <button
           onClick={() => setActiveTab('posts')}
-          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2 flex justify-center border-b-2 transition-all ${
             activeTab === 'posts'
               ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
               : 'border-transparent text-neutral-400'
@@ -1023,12 +1023,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Posts Grid"
           title="Posts"
         >
-          <Grid size={20} />
+          <Grid size={17.5} />
         </button>
 
         <button
           onClick={() => setActiveTab('reels')}
-          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2 flex justify-center border-b-2 transition-all ${
             activeTab === 'reels'
               ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
               : 'border-transparent text-neutral-400'
@@ -1036,7 +1036,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Reels Grid"
           title="Reels"
         >
-          <ReelsIcon active={activeTab === 'reels'} size={20} />
+          <ReelsIcon active={activeTab === 'reels'} size={17.5} />
         </button>
 
         {isOwnProfile && (
@@ -1045,7 +1045,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               setActiveTab('private');
               void refreshPrivateVideos();
             }}
-            className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all relative ${
+            className={`flex-1 py-2 flex justify-center border-b-2 transition-all relative ${
               activeTab === 'private'
                 ? 'border-amber-500 text-amber-500'
                 : 'border-transparent text-neutral-400 hover:text-amber-500'
@@ -1053,9 +1053,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             aria-label="Private Videos"
             title="Private Videos"
           >
-            <Lock size={19} />
+            <Lock size={16.5} />
             {privateVideos.length > 0 && (
-              <span className="ml-1 text-[10px] font-bold tabular-nums self-center">
+              <span className="ml-1 text-[9.5px] font-bold tabular-nums self-center">
                 {privateVideos.length}
               </span>
             )}
@@ -1065,7 +1065,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         {isOwnProfile && (
           <button
             onClick={() => setActiveTab('liked')}
-            className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+            className={`flex-1 py-2 flex justify-center border-b-2 transition-all ${
               activeTab === 'liked'
                 ? 'border-rose-500 text-rose-500'
                 : 'border-transparent text-neutral-400 hover:text-rose-400'
@@ -1073,14 +1073,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             aria-label="Liked Posts"
             title="Liked Photos"
           >
-            <Heart size={20} className={activeTab === 'liked' ? 'fill-rose-500 text-rose-500' : ''} />
+            <Heart size={17.5} className={activeTab === 'liked' ? 'fill-rose-500 text-rose-500' : ''} />
           </button>
         )}
 
         {isOwnProfile && (
           <button
             onClick={() => setActiveTab('saved')}
-            className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+            className={`flex-1 py-2 flex justify-center border-b-2 transition-all ${
               activeTab === 'saved'
                 ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
                 : 'border-transparent text-neutral-400'
@@ -1088,13 +1088,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             aria-label="Saved Posts"
             title="Saved"
           >
-            <Bookmark size={20} />
+            <Bookmark size={17.5} />
           </button>
         )}
 
         <button
           onClick={() => setActiveTab('tagged')}
-          className={`flex-1 py-2.5 flex justify-center border-b-2 transition-all ${
+          className={`flex-1 py-2 flex justify-center border-b-2 transition-all ${
             activeTab === 'tagged'
               ? 'border-neutral-900 dark:border-white text-neutral-900 dark:text-white'
               : 'border-transparent text-neutral-400'
@@ -1102,7 +1102,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           aria-label="Tagged Photos"
           title="Tagged"
         >
-          <UserCheck size={20} />
+          <UserCheck size={17.5} />
         </button>
       </div>
 

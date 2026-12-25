@@ -27,17 +27,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Primary Navigation"
-      className="md:hidden w-full h-12 shrink-0 px-2 bg-white/95 dark:bg-black/95 backdrop-blur-lg border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-around z-30 select-none pb-safe"
+      className="md:hidden w-full h-11 shrink-0 px-1.5 bg-white/95 dark:bg-black/95 backdrop-blur-lg border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-around z-30 select-none pb-safe"
     >
       {/* 1. Home */}
       <button
         type="button"
         onClick={() => onTabChange('home')}
-        className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center min-w-[38px] min-h-[38px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Home Feed"
       >
         <Home
-          size={22}
+          size={19}
           className={`transition-all ${
             !isMessagesActive && currentTab === 'home'
               ? 'stroke-[2.5] fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white'
@@ -50,13 +50,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <button
         type="button"
         onClick={() => onTabChange('reels')}
-        className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center min-w-[38px] min-h-[38px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Reels"
         title="Reels"
       >
         <ReelsIcon
           active={!isMessagesActive && currentTab === 'reels'}
-          size={22}
+          size={19}
           className={`transition-all ${
             !isMessagesActive && currentTab === 'reels'
               ? 'text-neutral-900 dark:text-white scale-105'
@@ -75,12 +75,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }
           onOpenMessages();
         }}
-        className="relative flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="relative flex items-center justify-center min-w-[38px] min-h-[38px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Direct Messages"
         title="Messages"
       >
         <Send
-          size={21}
+          size={18}
           className={`-rotate-12 transition-all ${
             isMessagesActive
               ? 'stroke-[2.5] text-neutral-950 dark:text-white scale-105'
@@ -88,7 +88,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }`}
         />
         {unreadMessages > 0 && (
-          <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center border border-white dark:border-black tabular-nums">
+          <span className="absolute top-1 right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center border border-white dark:border-black tabular-nums">
             {unreadMessages > 99 ? '99+' : unreadMessages}
           </span>
         )}
@@ -98,11 +98,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <button
         type="button"
         onClick={() => onTabChange('explore')}
-        className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center min-w-[38px] min-h-[38px] rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
         aria-label="Explore & Search"
       >
         <Search
-          size={22}
+          size={19}
           className={`transition-all ${
             !isMessagesActive && currentTab === 'explore'
               ? 'stroke-[2.9] text-neutral-900 dark:text-white scale-105'
@@ -121,13 +121,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           }
           onTabChange('profile');
         }}
-        className="flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full active:scale-90 transition-transform cursor-pointer"
+        className="flex items-center justify-center min-w-[38px] min-h-[38px] rounded-full active:scale-90 transition-transform cursor-pointer"
         aria-label="Your Profile"
       >
         <div
           className={`rounded-full transition-all ${
             !isMessagesActive && currentTab === 'profile'
-              ? 'ring-2 ring-neutral-900 dark:ring-white p-[1px]'
+              ? 'ring-[1.5px] ring-neutral-900 dark:ring-white p-[1px]'
               : 'opacity-90'
           }`}
         >

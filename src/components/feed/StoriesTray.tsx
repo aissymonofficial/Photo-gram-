@@ -48,9 +48,9 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
   }, [activeStories, currentUser?.uid]);
 
   return (
-    <div className="w-full py-2.5 px-3 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-center space-x-2.5 bg-white dark:bg-black select-none shrink-0">
+    <div className="w-full py-2 px-2.5 border-b border-neutral-100 dark:border-neutral-900 overflow-x-auto no-scrollbar flex items-center space-x-2 bg-white dark:bg-black select-none shrink-0">
       {/* 1. Current User's Story Item */}
-      <div className="flex flex-col items-center space-y-1 shrink-0 w-[66px]">
+      <div className="flex flex-col items-center space-y-0.5 shrink-0 w-[58px]">
         <div className="relative overflow-visible">
           <Avatar
             src={currentUser?.photoURL}
@@ -74,14 +74,14 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
               e.stopPropagation();
               onCreateStory();
             }}
-            className="absolute bottom-0.5 right-0.5 z-30 w-4 h-4 rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black flex items-center justify-center border-2 border-white dark:border-black shadow-xs active:scale-90 transition-transform cursor-pointer"
+            className="absolute bottom-0.5 right-0.5 z-30 w-3.5 h-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black flex items-center justify-center border-[1.5px] border-white dark:border-black shadow-xs active:scale-90 transition-transform cursor-pointer"
             aria-label="Add to Story"
             title="Add to Story"
           >
-            <Plus size={10} className="stroke-[3]" />
+            <Plus size={9} className="stroke-[3]" />
           </button>
         </div>
-        <span className="text-[10px] font-normal tracking-tight text-neutral-600 dark:text-neutral-400 truncate w-full text-center">
+        <span className="text-[9.5px] font-normal tracking-tight text-neutral-600 dark:text-neutral-400 truncate w-full text-center">
           Your story
         </span>
       </div>
@@ -93,7 +93,7 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
           <div
             key={story.id}
             onClick={() => onOpenStory(story)}
-            className="flex flex-col items-center space-y-1 shrink-0 w-[66px] cursor-pointer group"
+            className="flex flex-col items-center space-y-0.5 shrink-0 w-[58px] cursor-pointer group"
           >
             <div className="transform group-active:scale-95 transition-transform overflow-visible">
               <Avatar
@@ -106,7 +106,7 @@ export const StoriesTray: React.FC<StoriesTrayProps> = ({
                 isStorySeen={false}
               />
             </div>
-            <span className="text-[10px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
+            <span className="text-[9.5px] font-normal tracking-tight text-neutral-800 dark:text-neutral-300 truncate w-full text-center">
               {liveAuthor?.username || story.authorUsername}
             </span>
           </div>

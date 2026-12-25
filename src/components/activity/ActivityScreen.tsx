@@ -105,26 +105,26 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
   return (
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 select-none overflow-y-auto no-scrollbar">
       {/* 1. Header */}
-      <div className="h-11 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
-        <div className="flex items-center space-x-1.5">
+      <div className="h-10.5 px-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20 shrink-0">
+        <div className="flex items-center space-x-1">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center -ml-1.5 rounded-full text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center -ml-1 rounded-full text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
               aria-label="Back to Home"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={18} />
             </button>
           )}
-          <h1 className="font-bold text-sm tracking-tight">Activity</h1>
+          <h1 className="font-bold text-[13px] tracking-tight">Activity</h1>
         </div>
-        <div className="flex items-center space-x-1 text-xs">
+        <div className="flex items-center space-x-0.5 text-xs">
           {(['all', 'follows', 'likes', 'comments'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setFilter(tab)}
-              className={`px-2 py-0.5 rounded-md capitalize text-[11px] transition-colors cursor-pointer ${
+              className={`px-1.5 py-0.5 rounded-md capitalize text-[10.5px] transition-colors cursor-pointer ${
                 filter === tab
                   ? 'bg-neutral-900 dark:bg-white text-white dark:text-black font-bold'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
@@ -136,11 +136,11 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
           <button
             type="button"
             onClick={() => setSettingsModalOpen(true)}
-            className="p-1.5 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
+            className="p-1 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
             aria-label="Notification settings"
             title="Notification settings"
           >
-            <SlidersHorizontal size={15} />
+            <SlidersHorizontal size={14} />
           </button>
         </div>
       </div>

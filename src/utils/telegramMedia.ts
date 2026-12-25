@@ -216,6 +216,12 @@ export interface TelegramVerifyInfo {
 
 export async function checkTelegramStorageStatus(): Promise<TelegramStatusInfo> {
   const resp = await fetch('/api/telegram/status', { cache: 'no-store' });
+  const contentType = resp.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Telegram ব্যাকএন্ড সার্ভার পাওয়া যায়নি। দয়া করে Node ব্যাকএন্ড চালু করুন অথবা VITE_API_BASE_URL / API proxy সেট করুন।'
+    );
+  }
   if (!resp.ok) {
     throw new Error('সার্ভার স্ট্যাটাস যাচাই করা যায়নি।');
   }
@@ -224,6 +230,12 @@ export async function checkTelegramStorageStatus(): Promise<TelegramStatusInfo> 
 
 export async function verifyTelegramConnection(): Promise<TelegramVerifyInfo> {
   const resp = await fetch('/api/telegram/verify', { cache: 'no-store' });
+  const contentType = resp.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Telegram ব্যাকএন্ড সার্ভার পাওয়া যায়নি। দয়া করে Node ব্যাকএন্ড চালু করুন অথবা VITE_API_BASE_URL / API proxy সেট করুন।'
+    );
+  }
   if (!resp.ok) {
     throw new Error('সংযোগ যাচাই করা যায়নি।');
   }

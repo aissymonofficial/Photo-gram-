@@ -4,6 +4,7 @@
  * replaying, or swiping between Reels plays directly from RAM with zero network stalls.
  */
 import { hasActiveMediaUploads } from './telegramMedia';
+import { isMediaStreamUrl, extractMediaStreamFileId, resolveApiUrl } from './apiConfig';
 
 interface CacheEntry {
   objectUrl: string;
@@ -62,8 +63,9 @@ function evictIfNeeded() {
 }
 
 export function getCachedVideoBlobUrl(srcUrl?: string): string | undefined {
-  if (!srcUrl || !srcUrl.startsWith('/api/media/stream/')) return undefined;
-  const hit = blobUrlCache.get(srcUrl);
+  if (!srcUrl || !isMediaStreamUrl(srcUrl)) return undefined;
+  const key = resolveApiUrl(srcUrl);
+  const hit = blobUrlCache.get(key) || blobUrlCache.get(srcUrl);
   if (!hit) return undefined;
   hit.lastUsedAt = Date.now();
   return hit.objectUrl;
@@ -73,17 +75,18 @@ export function subscribeVideoPreloaded(
   srcUrl: string,
   cb: (blobUrl: string) => void
 ): () => void {
-  let set = listeners.get(srcUrl);
+  const key = resolveApiUrl(srcUrl);
+  let set = listeners.get(key);
   if (!set) {
     set = new Set();
-    listeners.set(srcUrl, set);
+    listeners.set(key, set);
   }
   set.add(cb);
   return () => {
-    const cur = listeners.get(srcUrl);
+    const cur = listeners.get(key);
     if (cur) {
       cur.delete(cb);
-      if (cur.size === 0) listeners.delete(srcUrl);
+      if (cur.size === 0) listeners.delete(key);
     }
   };
 }
@@ -116,19 +119,17 @@ function isConstrainedNetwork(): boolean {
  * once per URL so initial playback or upcoming slides start in <2ms from local disk.
  */
 export function warmMediaOnServer(srcUrl?: string, priority: 'high' | 'normal' = 'normal'): void {
-  if (!srcUrl || !srcUrl.startsWith('/api/media/stream/')) return;
+  if (!srcUrl || !isMediaStreamUrl(srcUrl)) return;
   if (priority === 'normal' && isDataSaverActive()) return;
   const key = `${priority}:${srcUrl}`;
   if (warmedServerUrls.has(key) || (priority === 'normal' && warmedServerUrls.has(`high:${srcUrl}`))) {
     return;
   }
-  const match = srcUrl.match(/^\/api\/media\/stream\/([A-Za-z0-9_-]{8,256})/);
-  if (!match) return;
-  const fileId = match[1];
+  const fileId = extractMediaStreamFileId(srcUrl);
+  if (!fileId) return;
   warmedServerUrls.add(key);
-  fetch(`/api/media/warm/${encodeURIComponent(fileId)}?type=video&priority=${priority}`, {
+  fetch(resolveApiUrl(`/api/media/warm/${encodeURIComponent(fileId)}?type=video&priority=${priority}`), {
     method: 'GET',
-    credentials: 'same-origin',
   }).catch(() => {
     warmedServerUrls.delete(key);
   });
@@ -140,7 +141,7 @@ export function warmMediaOnServer(srcUrl?: string, priority: 'high' | 'normal' =
  * so background prefetch never competes with foreground playback sockets.
  */
 export async function prefetchVideoSequential(srcUrl?: string): Promise<string | null> {
-  if (!srcUrl || !srcUrl.startsWith('/api/media/stream/')) return null;
+  if (!srcUrl || !isMediaStreamUrl(srcUrl)) return null;
   if (isDataSaverActive()) return null;
   // On constrained cellular networks, warm server LRU disk cache instead of pulling full blobs into RAM
   if (isConstrainedNetwork()) {
@@ -154,7 +155,8 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
   // Yield network sockets completely whenever user is uploading media
   if (hasActiveMediaUploads()) return null;
 
-  const running = inFlightFetches.get(srcUrl);
+  const cacheKey = resolveApiUrl(srcUrl);
+  const running = inFlightFetches.get(cacheKey);
   if (running) return running.promise;
 
   // Keep only 1 sequential prefetch active at a time to protect foreground video bandwidth
@@ -166,9 +168,8 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
   const abortTimer = window.setTimeout(() => controller.abort(), 35000);
   const promise = (async () => {
     try {
-      const resp = await fetch(srcUrl, {
+      const resp = await fetch(cacheKey, {
         signal: controller.signal,
-        credentials: 'same-origin',
       });
       if (!resp.ok) return null;
 
@@ -188,14 +189,14 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
           ? blob
           : new Blob([blob], { type: 'video/mp4' });
       const objectUrl = URL.createObjectURL(typedBlob);
-      blobUrlCache.set(srcUrl, {
+      blobUrlCache.set(cacheKey, {
         objectUrl,
         size: typedBlob.size,
         lastUsedAt: Date.now(),
       });
       evictIfNeeded();
 
-      const subs = listeners.get(srcUrl);
+      const subs = listeners.get(cacheKey);
       if (subs) {
         subs.forEach((cb) => {
           try {
@@ -208,10 +209,10 @@ export async function prefetchVideoSequential(srcUrl?: string): Promise<string |
       return null;
     } finally {
       window.clearTimeout(abortTimer);
-      inFlightFetches.delete(srcUrl);
+      inFlightFetches.delete(cacheKey);
     }
   })();
 
-  inFlightFetches.set(srcUrl, { promise, controller });
+  inFlightFetches.set(cacheKey, { promise, controller });
   return promise;
 }

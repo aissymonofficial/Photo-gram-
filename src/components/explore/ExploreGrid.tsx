@@ -77,25 +77,25 @@ export const ExploreGrid: React.FC<ExploreGridProps> = ({
   return (
     <div className="w-full flex-1 flex flex-col overflow-y-auto no-scrollbar bg-white dark:bg-black select-none">
       {/* 1. Top Search Bar */}
-      <div className="p-3 pb-2 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
+      <div className="px-2.5 pt-2.5 pb-1.5 sticky top-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
         <div
           onClick={onOpenSearch}
-          className="w-full h-10 px-3.5 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2.5 text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-99 transition-transform border border-transparent dark:border-neutral-800"
+          className="w-full h-8.5 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-lg flex items-center space-x-2 text-neutral-500 dark:text-neutral-400 cursor-pointer active:scale-99 transition-transform border border-transparent dark:border-neutral-800"
         >
-          <Search size={16} />
-          <span className="text-xs font-normal">Search photos, reels, accounts, #hashtags...</span>
+          <Search size={14} />
+          <span className="text-[11.5px] font-normal">Search photos, reels, accounts, #hashtags...</span>
         </div>
       </div>
 
       {/* 2. Horizontal Category Buttons */}
-      <div className="px-3 pb-2 overflow-x-auto no-scrollbar flex items-center space-x-1.5 shrink-0">
+      <div className="px-2.5 pb-1.5 overflow-x-auto no-scrollbar flex items-center space-x-1.5 shrink-0">
         {categories.map((cat) => {
           const isCustomTag = cat.startsWith('#') && !EXPLORE_CATEGORIES.includes(cat);
           return (
             <button
               key={cat}
               onClick={() => handleSelectCat(cat)}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-all flex items-center space-x-1 cursor-pointer ${
+              className={`min-h-[28px] px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-all flex items-center space-x-1 cursor-pointer ${
                 selectedCategory === cat
                   ? 'bg-neutral-900 text-white dark:bg-white dark:text-black'
                   : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800'

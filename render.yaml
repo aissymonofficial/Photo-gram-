@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: social-city
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /tmp
+      - key: FIREBASE_PROJECT_ID
+        value: photo-a2213
+      - key: TELEGRAM_CHANNEL_ID
+        value: "-1006045397288"
+      - key: TELEGRAM_API_BASE_URL
+        value: https://api.telegram.org
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: VIDEO_ACCESS_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: "*"

@@ -1016,19 +1016,19 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
         />
 
         {/* 1. Chat Header */}
-        <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
-          <div className="flex items-center space-x-1.5 min-w-0">
+        <div className="h-11 px-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-20">
+          <div className="flex items-center space-x-1 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center -ml-1.5 rounded-full text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center -ml-1 rounded-full text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 cursor-pointer"
               aria-label="Back"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={18} />
             </button>
             <div
               onClick={() => onViewProfile(targetUser.uid)}
-              className="flex items-center space-x-2.5 cursor-pointer min-w-0"
+              className="flex items-center space-x-2 cursor-pointer min-w-0"
             >
               <div className="relative">
                 <Avatar
@@ -1050,7 +1050,7 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
                   {liveTargetUser.hasGoldCrown && <GoldCrownBadge size={12} />}
                 </div>
                 <span
-                  className={`text-[10px] truncate ${
+                  className={`text-[9.5px] truncate ${
                     isPartnerTyping || isTargetOnline
                       ? 'text-emerald-500 font-semibold'
                       : 'text-neutral-400'
@@ -1073,9 +1073,9 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
               onClick={() => startCall(targetUser, 'audio')}
               title="Start Audio Call"
               aria-label="Start Audio Call"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
             >
-              <Phone size={18} className="stroke-[2]" />
+              <Phone size={16} className="stroke-[2]" />
             </button>
 
             <button
@@ -1083,18 +1083,18 @@ export const ChatConversationScreen: React.FC<ChatConversationScreenProps> = ({
               onClick={() => startCall(targetUser, 'video')}
               title="Start Video Call"
               aria-label="Start Video Call"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform cursor-pointer"
             >
-              <Video size={19} className="stroke-[2]" />
+              <Video size={17} className="stroke-[2]" />
             </button>
 
             <button
               type="button"
               onClick={() => onViewProfile(targetUser.uid)}
               aria-label="Chat Info"
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center text-neutral-500 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center text-neutral-500 hover:text-neutral-950 dark:hover:text-white cursor-pointer"
             >
-              <Info size={18} />
+              <Info size={16} />
             </button>
           </div>
         </div>

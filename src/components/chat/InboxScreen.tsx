@@ -202,40 +202,40 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({ onBack, onOpenConversa
     <div className="w-full flex-1 flex flex-col bg-white dark:bg-black text-neutral-950 dark:text-white select-none overflow-hidden">
       <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col md:border-x border-neutral-100 dark:border-neutral-900 overflow-hidden relative">
         {/* 1. Instagram Inbox Header */}
-        <div className="h-12 px-3 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-10">
-          <div className="flex items-center space-x-1.5">
+        <div className="h-11 px-2.5 border-b border-neutral-100 dark:border-neutral-900 flex items-center justify-between shrink-0 bg-white/95 dark:bg-black/95 backdrop-blur-md z-10">
+          <div className="flex items-center space-x-1">
             <button
               type="button"
               onClick={onBack}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center -ml-1.5 rounded-full text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center -ml-1 rounded-full text-neutral-950 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 cursor-pointer"
               aria-label="Back"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={18} />
             </button>
-            <div className="flex items-center space-x-1.5 cursor-pointer">
-              <span className="font-extrabold text-sm tracking-tight truncate">
+            <div className="flex items-center space-x-1 cursor-pointer">
+              <span className="font-extrabold text-[13px] tracking-tight truncate">
                 {currentUser?.username || 'inbox'}
               </span>
-              {currentUser?.isVerified && <VerifiedBadge size={13} />}
-              {currentUser?.hasGoldCrown && <GoldCrownBadge size={14} />}
-              <ChevronDown size={13} className="text-neutral-400" />
+              {currentUser?.isVerified && <VerifiedBadge size={12} />}
+              {currentUser?.hasGoldCrown && <GoldCrownBadge size={13} />}
+              <ChevronDown size={12} className="text-neutral-400" />
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => setShowComposeModal(true)}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-950 dark:text-white cursor-pointer"
+            className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 active:scale-90 transition-transform text-neutral-950 dark:text-white cursor-pointer"
             aria-label="New Message"
           >
-            <Edit3 size={19} className="stroke-[2]" />
+            <Edit3 size={16.5} className="stroke-[2]" />
           </button>
         </div>
 
         {/* 2. Search Bar */}
-        <div className="p-3 pb-2 shrink-0">
-          <div className="w-full h-9 px-3 bg-neutral-100 dark:bg-neutral-900 rounded-xl flex items-center space-x-2 text-neutral-500 border border-transparent focus-within:border-neutral-300 dark:focus-within:border-neutral-700">
-            <Search size={15} />
+        <div className="px-2.5 pt-2.5 pb-1.5 shrink-0">
+          <div className="w-full h-8.5 px-2.5 bg-neutral-100 dark:bg-neutral-900 rounded-lg flex items-center space-x-2 text-neutral-500 border border-transparent focus-within:border-neutral-300 dark:focus-within:border-neutral-700">
+            <Search size={14} />
             <input
               type="text"
               value={search}

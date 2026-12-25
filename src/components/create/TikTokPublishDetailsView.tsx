@@ -24,6 +24,10 @@ import {
   Music,
   ExternalLink,
   RotateCcw,
+  Search,
+  LocateFixed,
+  Loader2,
+  Clock,
 } from 'lucide-react';
 import { MentionAutocompleteInput } from '../common/MentionAutocompleteInput';
 import { sanitizeExternalUrl } from '../../utils/urlUtils';
@@ -100,15 +104,83 @@ export interface TikTokPublishDetailsViewProps {
   errorMsg?: string | null;
 }
 
-const SUGGESTED_LOCATIONS = [
-  'Kuakata Tourism Park',
-  'কুয়াকাটা সুন্দরবন কুয়াকাটা',
-  "Cox's Bazar Sea Beach",
-  'Dhaka, Bangladesh',
-  'Sylhet Tea Garden',
-  'Sajek Valley',
-  'Chittagong, Bangladesh',
-];
+interface LocationResultItem {
+  id: string;
+  name: string;
+  subtitle: string;
+  fullLabel: string;
+  lat?: string;
+  lon?: string;
+  type?: string;
+}
+
+const RECENT_LOCATIONS_KEY = 'sc_recent_locations_v1';
+
+function readRecentLocations(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_LOCATIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.map((v) => String(v || '').trim()).filter(Boolean).slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentLocation(loc: string): string[] {
+  const clean = loc.trim();
+  if (!clean) return readRecentLocations();
+  const next = [clean, ...readRecentLocations().filter((l) => l.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+  try {
+    localStorage.setItem(RECENT_LOCATIONS_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+function formatNominatimClientFallback(item: any): LocationResultItem | null {
+  if (!item) return null;
+  const addr = item.address || {};
+  const primary =
+    String(
+      item.name ||
+        addr.amenity ||
+        addr.tourism ||
+        addr.suburb ||
+        addr.neighbourhood ||
+        addr.village ||
+        addr.town ||
+        addr.city ||
+        addr.county ||
+        addr.state ||
+        ''
+    ).trim() ||
+    String(item.display_name || '')
+      .split(',')[0]
+      .trim();
+  if (!primary) return null;
+  const parts = Array.from(
+    new Set(
+      [
+        addr.suburb || addr.neighbourhood || addr.village,
+        addr.city || addr.town || addr.municipality || addr.county,
+        addr.state_district || addr.state,
+        addr.country,
+      ]
+        .map((p) => String(p || '').trim())
+        .filter((p) => p && p.toLowerCase() !== primary.toLowerCase())
+    )
+  );
+  const subtitle = parts.slice(0, 3).join(', ') || String(item.display_name || '').trim();
+  const fullLabel = parts.length > 0 ? `${primary}, ${parts[0]}` : primary;
+  return {
+    id: String(item.place_id || `${item.lat}_${item.lon}_${primary}`),
+    name: primary,
+    subtitle,
+    fullLabel: fullLabel.slice(0, 120),
+  };
+}
 
 const QUICK_HASHTAGS = [
   '#SocialCity',
@@ -181,14 +253,213 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
     null | 'preview' | 'disclosure' | 'location' | 'link' | 'audience' | 'more'
   >(null);
   const [customLocationInput, setCustomLocationInput] = useState(location);
+  const [recentLocations, setRecentLocations] = useState<string[]>(() => readRecentLocations());
+  const [nearbyLocations, setNearbyLocations] = useState<string[]>([]);
+  const [locationResults, setLocationResults] = useState<LocationResultItem[]>([]);
+  const [searchingLocations, setSearchingLocations] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [locationSearchError, setLocationSearchError] = useState<string | null>(null);
+  const [hasSearchedLocation, setHasSearchedLocation] = useState(false);
   const [draftLinkUrl, setDraftLinkUrl] = useState(externalLink);
   const [draftLinkTitle, setDraftLinkTitle] = useState(externalLinkTitle);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const toastTimerRef = React.useRef<number | null>(null);
 
   const showTempNote = (msg: string) => {
     setStatusNote(msg);
-    setTimeout(() => setStatusNote(null), 2600);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setStatusNote(null);
+      toastTimerRef.current = null;
+    }, 2600);
   };
+
+  React.useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const applySelectedLocation = (loc: string) => {
+    const clean = loc.trim();
+    onChangeLocation(clean);
+    if (clean) {
+      setRecentLocations(saveRecentLocation(clean));
+    }
+  };
+
+  // Debounced live worldwide location search (supports Bengali & English)
+  React.useEffect(() => {
+    if (activeSheet !== 'location') return;
+    const q = customLocationInput.trim();
+    if (q.length < 2) {
+      setLocationResults([]);
+      setSearchingLocations(false);
+      setLocationSearchError(null);
+      setHasSearchedLocation(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSearchingLocations(true);
+      setLocationSearchError(null);
+      try {
+        let items: LocationResultItem[] = [];
+        let proxyOk = false;
+        try {
+          const resp = await fetch(`/api/locations/search?q=${encodeURIComponent(q)}&lang=bn,en`);
+          const contentType = resp.headers.get('content-type') || '';
+          if (resp.ok && contentType.includes('application/json')) {
+            const data = await resp.json();
+            if (Array.isArray(data?.results)) {
+              items = data.results;
+              proxyOk = true;
+            }
+          }
+        } catch {}
+
+        // Fallback directly to Nominatim if running on static host without /api proxy
+        if (!proxyOk) {
+          const resp = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=15&accept-language=bn,en&q=${encodeURIComponent(q)}`
+          );
+          if (resp.ok) {
+            const raw = await resp.json();
+            if (Array.isArray(raw)) {
+              items = raw
+                .map(formatNominatimClientFallback)
+                .filter(Boolean) as LocationResultItem[];
+            }
+          }
+        }
+
+        if (!cancelled) {
+          setLocationResults(items);
+          setHasSearchedLocation(true);
+        }
+      } catch {
+        if (!cancelled) {
+          setLocationSearchError('লোকেশন সার্চ করা যায়নি। চাইলে নিচে Save Location দিয়ে ম্যানুয়ালি যোগ করুন।');
+          setLocationResults([]);
+          setHasSearchedLocation(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchingLocations(false);
+        }
+      }
+    }, 320);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeSheet, customLocationInput]);
+
+  const handleUseCurrentLocation = (selectImmediately = true) => {
+    if (locatingGps) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationSearchError('এই ডিভাইসে GPS লোকেশন সাপোর্ট করে না।');
+      showTempNote('GPS লোকেশন পাওয়া যায়নি');
+      return;
+    }
+
+    setLocatingGps(true);
+    setLocationSearchError(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        try {
+          let primary: LocationResultItem | null = null;
+          let nearby: string[] = [];
+          let proxyOk = false;
+          try {
+            const resp = await fetch(
+              `/api/locations/reverse?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}&lang=bn,en`
+            );
+            const contentType = resp.headers.get('content-type') || '';
+            if (resp.ok && contentType.includes('application/json')) {
+              const data = await resp.json();
+              primary = data?.location || null;
+              nearby = Array.isArray(data?.nearby) ? data.nearby : [];
+              proxyOk = true;
+            }
+          } catch {}
+
+          if (!proxyOk) {
+            const resp = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=bn,en&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`
+            );
+            if (resp.ok) {
+              const raw = await resp.json();
+              primary = formatNominatimClientFallback(raw);
+              const addr = raw?.address || {};
+              nearby = Array.from(
+                new Set(
+                  [addr.neighbourhood, addr.suburb, addr.village, addr.town, addr.city, addr.state, addr.country]
+                    .map((p) => String(p || '').trim())
+                    .filter(Boolean)
+                )
+              );
+            }
+          }
+
+          if (nearby.length > 0) {
+            setNearbyLocations(nearby);
+          }
+          if (primary?.fullLabel) {
+            setCustomLocationInput(primary.fullLabel);
+            if (selectImmediately) {
+              applySelectedLocation(primary.fullLabel);
+              if (activeSheet === 'location') {
+                setActiveSheet(null);
+              }
+              showTempNote(`লোকেশন সেট হয়েছে: ${primary.fullLabel}`);
+            }
+          } else {
+            setLocationSearchError('বর্তমান ঠিকানা শনাক্ত করা যায়নি। সার্চ করে নির্বাচন করুন।');
+          }
+        } catch {
+          setLocationSearchError('বর্তমান লোকেশন লোড করা যায়নি।');
+        } finally {
+          setLocatingGps(false);
+        }
+      },
+      (err) => {
+        setLocatingGps(false);
+        const msg =
+          err.code === err.PERMISSION_DENIED
+            ? 'লোকেশন পারমিশন দেওয়া হয়নি। সার্চ করে লোকেশন যোগ করুন।'
+            : 'বর্তমান লোকেশন পাওয়া যায়নি।';
+        setLocationSearchError(msg);
+        showTempNote(msg);
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+    );
+  };
+
+  const chipLocations = React.useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const push = (val: string) => {
+      const clean = val.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(clean);
+    };
+    if (location) push(location);
+    nearbyLocations.forEach(push);
+    recentLocations.forEach(push);
+    return out.slice(0, 10);
+  }, [location, nearbyLocations, recentLocations]);
 
   const audienceLabelMap = {
     public: 'Everyone can view this post',
@@ -226,11 +497,14 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
     }
   };
 
-  const disclosureSummary = isPromotional
-    ? 'Promotional'
-    : isAiGenerated
-    ? 'AI-generated'
-    : '';
+  const disclosureSummary =
+    isPromotional && isAiGenerated
+      ? 'Promotional & AI-generated'
+      : isPromotional
+      ? 'Promotional'
+      : isAiGenerated
+      ? 'AI-generated'
+      : '';
 
   return (
     <div className="relative flex flex-col h-full bg-white dark:bg-black text-neutral-950 dark:text-white select-none">
@@ -380,11 +654,16 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
             <button
               type="button"
               onClick={() => {
-                setShowHashtagBar((v) => !v);
+                setShowHashtagBar((v) => {
+                  const next = !v;
+                  if (next && !caption.endsWith('#')) {
+                    onChangeCaption(caption ? `${caption.trimEnd()} #` : '#');
+                  } else if (!next && caption.endsWith('#')) {
+                    onChangeCaption(caption.slice(0, -1).trimEnd());
+                  }
+                  return next;
+                });
                 setShowMentionDrawer(false);
-                if (!caption.endsWith('#')) {
-                  onChangeCaption(caption ? `${caption} #` : '#');
-                }
               }}
               className="min-w-[44px] min-h-[38px] px-3 rounded-lg bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200 dark:hover:bg-neutral-800 text-neutral-900 dark:text-white text-sm font-bold flex items-center justify-center cursor-pointer"
               aria-label="Add hashtag"
@@ -428,19 +707,30 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
         {/* Inline Hashtag Tray when [#] clicked */}
         {showHashtagBar && (
           <div className="py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-neutral-200/80 dark:border-neutral-800">
-            {QUICK_HASHTAGS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => {
-                  const cleaned = caption.endsWith('#') ? caption.slice(0, -1).trimEnd() : caption;
-                  onChangeCaption(cleaned ? `${cleaned} ${tag}` : tag);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-xs font-semibold text-neutral-800 dark:text-neutral-200 shrink-0 cursor-pointer"
-              >
-                {tag}
-              </button>
-            ))}
+            {QUICK_HASHTAGS.map((tag) => {
+              const alreadyAdded = new RegExp(`(^|\\s)${tag}(\\s|$)`, 'i').test(caption);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => {
+                    const cleaned = caption.endsWith('#') ? caption.slice(0, -1).trimEnd() : caption;
+                    if (alreadyAdded) {
+                      showTempNote(`${tag} ইতিমধ্যেই যুক্ত আছে`);
+                      return;
+                    }
+                    onChangeCaption(cleaned ? `${cleaned} ${tag}` : tag);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
+                    alreadyAdded
+                      ? 'bg-neutral-950 text-white dark:bg-white dark:text-black'
+                      : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -531,9 +821,23 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
               </p>
             )}
 
-            {/* Horizontal Location Suggestion Buttons */}
+            {/* Horizontal Location Suggestion Buttons (GPS + Nearby/Recent + Search Trigger) */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              {SUGGESTED_LOCATIONS.map((loc) => {
+              <button
+                type="button"
+                onClick={() => handleUseCurrentLocation(true)}
+                disabled={locatingGps}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg text-[12px] font-medium shrink-0 transition-colors cursor-pointer bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-neutral-800 flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {locatingGps ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <LocateFixed size={13} />
+                )}
+                <span>{locatingGps ? 'খোঁজা হচ্ছে...' : 'Current location'}</span>
+              </button>
+
+              {chipLocations.map((loc) => {
                 const isSelected = location === loc;
                 return (
                   <button
@@ -550,6 +854,18 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomLocationInput(location);
+                  setActiveSheet('location');
+                }}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg text-[12px] font-medium shrink-0 transition-colors cursor-pointer bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-800 flex items-center gap-1.5"
+              >
+                <Search size={13} />
+                <span>Search any location</span>
+              </button>
             </div>
           </div>
 
@@ -658,16 +974,23 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
             placeholder="Add a catchy title"
             className="w-full py-3 bg-transparent text-base font-bold border-b border-neutral-200 dark:border-neutral-800 focus:outline-hidden"
           />
-          <textarea
-            value={caption}
-            onChange={(e) => onChangeCaption(e.target.value)}
-            placeholder="Writing a long description can help get 3x more views on average."
-            className="flex-1 w-full py-3 bg-transparent text-sm leading-relaxed focus:outline-hidden resize-none"
-          />
+          <div className="flex-1 overflow-y-auto no-scrollbar py-3 flex flex-col">
+            <MentionAutocompleteInput
+              multiline
+              rows={12}
+              value={caption}
+              onChange={(val) => onChangeCaption(val.slice(0, 2200))}
+              placeholder="Writing a long description can help get 3x more views on average."
+              className="flex-1 w-full bg-transparent border-0 px-0 py-1 text-sm leading-relaxed focus:outline-hidden resize-none"
+            />
+            <div className="pt-2 text-right text-[11px] font-medium text-neutral-400 tabular-nums">
+              {caption.length} / 2200
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => setIsExpandedEditor(false)}
-            className="h-11 w-full rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black text-sm font-bold cursor-pointer"
+            className="h-11 w-full rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black text-sm font-bold cursor-pointer shrink-0"
           >
             Done
           </button>
@@ -802,28 +1125,133 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                     <X size={18} />
                   </button>
                 </div>
-                <input
-                  type="text"
-                  value={customLocationInput}
-                  onChange={(e) => setCustomLocationInput(e.target.value)}
-                  placeholder="লোকেশন সার্চ বা টাইপ করুন..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs focus:outline-hidden"
-                />
-                <div className="flex flex-wrap gap-2">
-                  {SUGGESTED_LOCATIONS.map((loc) => (
+
+                <div className="relative flex items-center">
+                  <Search size={15} className="absolute left-3.5 text-neutral-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={customLocationInput}
+                    onChange={(e) => setCustomLocationInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && customLocationInput.trim()) {
+                        e.preventDefault();
+                        applySelectedLocation(customLocationInput.trim());
+                        setActiveSheet(null);
+                      }
+                    }}
+                    placeholder="যেকোনো শহর, এলাকা বা দেশের নাম সার্চ করুন..."
+                    className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs focus:outline-hidden"
+                  />
+                  {searchingLocations ? (
+                    <Loader2 size={14} className="absolute right-3 animate-spin text-neutral-400" />
+                  ) : customLocationInput ? (
                     <button
-                      key={loc}
                       type="button"
                       onClick={() => {
-                        onChangeLocation(loc);
-                        setActiveSheet(null);
+                        setCustomLocationInput('');
+                        setLocationResults([]);
+                        setHasSearchedLocation(false);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-900 text-xs font-medium cursor-pointer"
+                      className="absolute right-2.5 p-1 rounded-full text-neutral-400 hover:text-neutral-700 dark:hover:text-white cursor-pointer"
+                      aria-label="Clear search"
                     >
-                      {loc}
+                      <X size={13} />
                     </button>
-                  ))}
+                  ) : null}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleUseCurrentLocation(true)}
+                  disabled={locatingGps}
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-neutral-100 dark:bg-neutral-900 hover:bg-neutral-200/70 dark:hover:bg-neutral-800 flex items-center gap-2.5 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {locatingGps ? (
+                    <Loader2 size={15} className="animate-spin text-neutral-500 shrink-0" />
+                  ) : (
+                    <LocateFixed size={15} className="text-neutral-900 dark:text-white shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {locatingGps ? 'আপনার বর্তমান লোকেশন খোঁজা হচ্ছে...' : 'Use current location (GPS)'}
+                  </span>
+                </button>
+
+                {locationSearchError && (
+                  <p className="text-[11px] text-rose-500 font-medium px-1">{locationSearchError}</p>
+                )}
+
+                {/* Live Worldwide Search Results */}
+                {customLocationInput.trim().length >= 2 && (
+                  <div className="max-h-60 overflow-y-auto no-scrollbar divide-y divide-neutral-100 dark:divide-neutral-900 rounded-xl border border-neutral-200/70 dark:border-neutral-800">
+                    {searchingLocations && locationResults.length === 0 ? (
+                      <div className="py-5 text-center text-xs text-neutral-500 flex items-center justify-center gap-2">
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>সকল লোকেশন খোঁজা হচ্ছে...</span>
+                      </div>
+                    ) : locationResults.length > 0 ? (
+                      locationResults.map((item) => {
+                        const isSelected = location === item.fullLabel;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              applySelectedLocation(item.fullLabel);
+                              setActiveSheet(null);
+                            }}
+                            className="w-full px-3 py-2.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <MapPin size={15} className="text-neutral-500 mt-0.5 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold truncate">{item.name}</p>
+                                {item.subtitle && (
+                                  <p className="text-[11px] text-neutral-500 truncate">{item.subtitle}</p>
+                                )}
+                              </div>
+                            </div>
+                            {isSelected && <Check size={15} className="shrink-0" />}
+                          </button>
+                        );
+                      })
+                    ) : hasSearchedLocation ? (
+                      <div className="py-4 px-3 text-center text-xs text-neutral-500">
+                        কোনো মিল পাওয়া যায়নি। চাইলে নিচে <strong>Save Location</strong> চাপুন।
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                {/* Recent & Nearby Places when search box is empty */}
+                {customLocationInput.trim().length < 2 && (nearbyLocations.length > 0 || recentLocations.length > 0) && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-neutral-500 flex items-center gap-1 px-0.5">
+                      <Clock size={12} />
+                      <span>{nearbyLocations.length > 0 ? 'Nearby & recent' : 'Recent locations'}</span>
+                    </span>
+                    <div className="max-h-52 overflow-y-auto no-scrollbar divide-y divide-neutral-100 dark:divide-neutral-900 rounded-xl border border-neutral-200/70 dark:border-neutral-800">
+                      {Array.from(new Set([...nearbyLocations, ...recentLocations])).map((loc) => (
+                        <button
+                          key={loc}
+                          type="button"
+                          onClick={() => {
+                            applySelectedLocation(loc);
+                            setActiveSheet(null);
+                          }}
+                          className="w-full px-3 py-2.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900 flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <MapPin size={14} className="text-neutral-500 shrink-0" />
+                            <span className="text-xs font-medium truncate">{loc}</span>
+                          </div>
+                          {location === loc && <Check size={15} className="shrink-0" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center gap-2 pt-1">
                   {location && (
                     <button
@@ -839,11 +1267,12 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                   )}
                   <button
                     type="button"
+                    disabled={!customLocationInput.trim()}
                     onClick={() => {
-                      onChangeLocation(customLocationInput.trim());
+                      applySelectedLocation(customLocationInput.trim());
                       setActiveSheet(null);
                     }}
-                    className="flex-1 h-10 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold cursor-pointer"
+                    className="flex-1 h-10 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold cursor-pointer disabled:opacity-40"
                   >
                     Save Location
                   </button>
@@ -860,7 +1289,10 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setActiveSheet(null)}
+                    onClick={() => {
+                      setLinkError(null);
+                      setActiveSheet(null);
+                    }}
                     className="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 cursor-pointer"
                   >
                     <X size={18} />
@@ -869,7 +1301,10 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                 <input
                   type="url"
                   value={draftLinkUrl}
-                  onChange={(e) => setDraftLinkUrl(e.target.value)}
+                  onChange={(e) => {
+                    setDraftLinkUrl(e.target.value);
+                    if (linkError) setLinkError(null);
+                  }}
                   placeholder="https://example.com"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs focus:outline-hidden"
                 />
@@ -881,6 +1316,9 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                   placeholder="লিংকের নাম (যেমন: Watch Full Video)"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-900 text-xs focus:outline-hidden"
                 />
+                {linkError && (
+                  <p className="text-[11px] font-medium text-rose-500 px-1">{linkError}</p>
+                )}
                 <div className="flex items-center gap-2 pt-1">
                   {externalLink && (
                     <button
@@ -888,6 +1326,7 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                       onClick={() => {
                         onChangeExternalLink('');
                         onChangeExternalLinkTitle('');
+                        setLinkError(null);
                         setActiveSheet(null);
                       }}
                       className="flex-1 h-10 rounded-full bg-neutral-100 dark:bg-neutral-900 text-xs font-bold text-rose-500 cursor-pointer"
@@ -902,18 +1341,19 @@ export const TikTokPublishDetailsView: React.FC<TikTokPublishDetailsViewProps> =
                       if (!raw) {
                         onChangeExternalLink('');
                         onChangeExternalLinkTitle('');
+                        setLinkError(null);
                         setActiveSheet(null);
                         return;
                       }
-                      const safeUrl = sanitizeExternalUrl(raw);
-                      if (!safeUrl) {
-                        onChangeExternalLink('');
-                        onChangeExternalLinkTitle('');
-                        setActiveSheet(null);
+                      const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+                      const safeUrl = sanitizeExternalUrl(normalized);
+                      if (!safeUrl || !safeUrl.includes('.')) {
+                        setLinkError('অনুগ্রহ করে সঠিক লিংক দিন (যেমন: https://example.com)');
                         return;
                       }
                       onChangeExternalLink(safeUrl);
                       onChangeExternalLinkTitle(draftLinkTitle.trim());
+                      setLinkError(null);
                       setActiveSheet(null);
                     }}
                     className="flex-1 h-10 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold cursor-pointer"

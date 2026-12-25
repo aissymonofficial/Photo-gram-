@@ -836,10 +836,10 @@ export const PostCard: React.FC<PostCardProps> = ({
   return (
     <article ref={cardRef} id={`post-card-${livePost.id}`} className="w-full border-b border-neutral-200 dark:border-neutral-800 pb-2.5 bg-white dark:bg-black select-none">
       {/* 1. Post Header */}
-      <div className="w-full px-3 py-2.5 flex items-center justify-between">
+      <div className="w-full px-2.5 py-2 flex items-center justify-between">
         <div
           onClick={() => onViewProfile(livePost.authorId)}
-          className="flex items-center space-x-2 cursor-pointer flex-1 min-w-0"
+          className="flex items-center space-x-1.5 cursor-pointer flex-1 min-w-0"
         >
           <Avatar
             src={displayAuthorPhoto}
@@ -1282,11 +1282,11 @@ export const PostCard: React.FC<PostCardProps> = ({
       )}
 
       {/* 3. Action Buttons Row */}
-      <div className="w-full px-1.5 pt-1 pb-0.5 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
-        <div className="flex items-center space-x-1">
+      <div className="w-full px-1.5 pt-0.5 pb-0.5 flex items-center justify-between text-neutral-800 dark:text-neutral-200">
+        <div className="flex items-center space-x-0.5">
           <button
             onClick={handleLikeClick}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center active:scale-75 transition-transform cursor-pointer"
+            className="min-w-[34px] min-h-[34px] flex items-center justify-center active:scale-75 transition-transform cursor-pointer"
             aria-label="Like Post"
           >
             <motion.div
@@ -1296,11 +1296,11 @@ export const PostCard: React.FC<PostCardProps> = ({
               transition={{ duration: 0.28, ease: 'easeOut' }}
             >
               <Heart
-                size={22}
+                size={19}
                 className={`transition-colors duration-150 ${
                   isLiked
                     ? 'fill-rose-500 text-rose-500 stroke-rose-500'
-                    : 'stroke-[1.8] hover:text-neutral-600'
+                    : 'stroke-[1.85] hover:text-neutral-600'
                 }`}
               />
             </motion.div>
@@ -1309,14 +1309,14 @@ export const PostCard: React.FC<PostCardProps> = ({
           {!livePost.hideComments ? (
             <button
               onClick={() => onOpenComments(livePost)}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
               aria-label="Comment"
             >
-              <MessageCircle size={22} className="stroke-[1.8] -rotate-6 hover:text-neutral-600" />
+              <MessageCircle size={19} className="stroke-[1.85] -rotate-6 hover:text-neutral-600" />
             </button>
           ) : (
-            <span title="Comments are turned off" className="min-w-[40px] min-h-[40px] flex items-center justify-center text-neutral-400 dark:text-neutral-600 cursor-not-allowed">
-              <MessageSquareOff size={19} className="stroke-[1.5]" />
+            <span title="Comments are turned off" className="min-w-[34px] min-h-[34px] flex items-center justify-center text-neutral-400 dark:text-neutral-600 cursor-not-allowed">
+              <MessageSquareOff size={17} className="stroke-[1.5]" />
             </span>
           )}
 
@@ -1331,21 +1331,21 @@ export const PostCard: React.FC<PostCardProps> = ({
                 if (livePost.authorId === currentUser.uid) return;
                 void toggleRepostPost(livePost.id, currentUser.uid, livePost.authorId);
               }}
-              className="min-w-[40px] min-h-[40px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
               aria-label={isReposted ? 'Remove Repost' : 'Repost'}
               title={isReposted ? 'Reposted' : 'Repost'}
             >
               <Repeat2
-                size={21}
+                size={18.5}
                 className={`transition-colors ${
                   isReposted
                     ? 'text-emerald-500 stroke-[2.3]'
-                    : 'stroke-[1.8] hover:text-neutral-600'
+                    : 'stroke-[1.85] hover:text-neutral-600'
                 }`}
               />
               {repostsCount > 0 && (
                 <span
-                  className={`ml-1 text-[11px] font-semibold tabular-nums ${
+                  className={`ml-0.5 text-[10.5px] font-semibold tabular-nums ${
                     isReposted ? 'text-emerald-500' : 'text-neutral-700 dark:text-neutral-300'
                   }`}
                 >
@@ -1358,12 +1358,12 @@ export const PostCard: React.FC<PostCardProps> = ({
           {livePost.allowSharing !== false && (
             <button
               onClick={() => onOpenShare(livePost)}
-              className="min-w-[40px] min-h-[40px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
+              className="min-w-[34px] min-h-[34px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
               aria-label="Share"
             >
-              <Send size={20} className="stroke-[1.8] -rotate-12 hover:text-neutral-600" />
+              <Send size={17.5} className="stroke-[1.85] -rotate-12 hover:text-neutral-600" />
               {sharesCount > 0 && (
-                <span className="ml-1 text-[11px] font-semibold tabular-nums text-neutral-700 dark:text-neutral-300">
+                <span className="ml-0.5 text-[10.5px] font-semibold tabular-nums text-neutral-700 dark:text-neutral-300">
                   {formatPostLikes(sharesCount)}
                 </span>
               )}
@@ -1379,19 +1379,19 @@ export const PostCard: React.FC<PostCardProps> = ({
             }
             toggleSavePost(livePost.id);
           }}
-          className="min-w-[40px] min-h-[40px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
+          className="min-w-[34px] min-h-[34px] px-1 flex items-center justify-center active:scale-80 transition-transform cursor-pointer"
           aria-label="Save Post"
         >
           <Bookmark
-            size={21}
+            size={18.5}
             className={`transition-colors ${
               isSaved
                 ? 'fill-neutral-900 dark:fill-white text-neutral-900 dark:text-white stroke-[2]'
-                : 'stroke-[1.8] hover:text-neutral-600'
+                : 'stroke-[1.85] hover:text-neutral-600'
             }`}
           />
           {savesCount > 0 && (
-            <span className="ml-1 text-[11px] font-semibold tabular-nums text-neutral-700 dark:text-neutral-300">
+            <span className="ml-0.5 text-[10.5px] font-semibold tabular-nums text-neutral-700 dark:text-neutral-300">
               {formatPostLikes(savesCount)}
             </span>
           )}

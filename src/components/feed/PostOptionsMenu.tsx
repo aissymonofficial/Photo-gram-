@@ -176,35 +176,57 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
       // Delete Firestore document first so we never orphan a post pointing to deleted Telegram media
       await deleteDoc(doc(db, 'posts', post.id));
 
+      const deletedPostSnapshot = post;
+      try {
+        const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
+        safeLocalStorageSet(
+          'aissymon_custom_posts',
+          JSON.stringify(compactPostsForCache(cached.filter((p) => p.id !== deletedPostSnapshot.id), 20))
+        );
+        const adminCached: Post[] = JSON.parse(localStorage.getItem('aissymon_admin_posts') || '[]');
+        safeLocalStorageSet(
+          'aissymon_admin_posts',
+          JSON.stringify(compactPostsForCache(adminCached.filter((p) => p.id !== deletedPostSnapshot.id), 25))
+        );
+        window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
+      } catch {}
+
+      // Close UI immediately once the authoritative Firestore delete finishes
+      setConfirmingDelete(false);
+      setIsDeleting(false);
+      onDeleted?.(deletedPostSnapshot.id);
+      onClose();
+
+      // Run Telegram storage cleanup and author counter sync in the background so UI never stays spinning
       const cleanupTasks: Promise<void>[] = [];
-      if (post.telegramMessageId || post.uniqueMediaId) {
+      if (deletedPostSnapshot.telegramMessageId || deletedPostSnapshot.uniqueMediaId) {
         cleanupTasks.push(
           deleteTelegramMedia({
-            telegramMessageId: post.telegramMessageId,
-            uniqueMediaId: post.uniqueMediaId,
-            telegramChatId: post.telegramChatId,
+            telegramMessageId: deletedPostSnapshot.telegramMessageId,
+            uniqueMediaId: deletedPostSnapshot.uniqueMediaId,
+            telegramChatId: deletedPostSnapshot.telegramChatId,
           })
         );
       }
-      if (post.coverTelegramMessageId) {
+      if (deletedPostSnapshot.coverTelegramMessageId) {
         cleanupTasks.push(
           deleteTelegramMedia({
-            telegramMessageId: post.coverTelegramMessageId,
-            telegramChatId: post.telegramChatId,
+            telegramMessageId: deletedPostSnapshot.coverTelegramMessageId,
+            telegramChatId: deletedPostSnapshot.telegramChatId,
           })
         );
       }
-      if (post.audioMediaMeta?.telegramMessageId || post.audioMediaMeta?.uniqueMediaId) {
+      if (deletedPostSnapshot.audioMediaMeta?.telegramMessageId || deletedPostSnapshot.audioMediaMeta?.uniqueMediaId) {
         cleanupTasks.push(
           deleteTelegramMedia({
-            telegramMessageId: post.audioMediaMeta.telegramMessageId,
-            uniqueMediaId: post.audioMediaMeta.uniqueMediaId,
-            telegramChatId: post.audioMediaMeta.telegramChatId,
+            telegramMessageId: deletedPostSnapshot.audioMediaMeta.telegramMessageId,
+            uniqueMediaId: deletedPostSnapshot.audioMediaMeta.uniqueMediaId,
+            telegramChatId: deletedPostSnapshot.audioMediaMeta.telegramChatId,
           })
         );
       }
-      if (Array.isArray(post.mediaItems)) {
-        for (const item of post.mediaItems) {
+      if (Array.isArray(deletedPostSnapshot.mediaItems)) {
+        for (const item of deletedPostSnapshot.mediaItems) {
           if (item.telegramMessageId || item.uniqueMediaId) {
             cleanupTasks.push(
               deleteTelegramMedia({
@@ -224,33 +246,21 @@ export const PostOptionsMenu: React.FC<PostOptionsMenuProps> = ({
           }
         }
       }
-      await Promise.allSettled(cleanupTasks);
-
-      try {
-        const cached: Post[] = JSON.parse(localStorage.getItem('aissymon_custom_posts') || '[]');
-        safeLocalStorageSet(
-          'aissymon_custom_posts',
-          JSON.stringify(compactPostsForCache(cached.filter((p) => p.id !== post.id), 20))
-        );
-        const adminCached: Post[] = JSON.parse(localStorage.getItem('aissymon_admin_posts') || '[]');
-        safeLocalStorageSet(
-          'aissymon_admin_posts',
-          JSON.stringify(compactPostsForCache(adminCached.filter((p) => p.id !== post.id), 25))
-        );
-        window.dispatchEvent(new CustomEvent('aissymon_storage_sync'));
-      } catch {}
-
-      if (post.authorId) {
-        const authorRef = doc(db, 'users', post.authorId);
-        const authorSnap = await getDoc(authorRef).catch(() => null);
-        const currentAuthorPosts = Number(authorSnap?.exists() ? authorSnap.data()?.postsCount : 0) || 0;
-        await updateDoc(authorRef, {
-          postsCount: currentAuthorPosts <= 0 ? 0 : increment(-1),
-        }).catch(() => {});
+      if (cleanupTasks.length > 0) {
+        void Promise.allSettled(cleanupTasks);
       }
-      onDeleted?.(post.id);
-      setIsDeleting(false);
-      onClose();
+
+      if (deletedPostSnapshot.authorId) {
+        const authorRef = doc(db, 'users', deletedPostSnapshot.authorId);
+        void getDoc(authorRef)
+          .then((authorSnap) => {
+            const currentAuthorPosts = Number(authorSnap?.exists() ? authorSnap.data()?.postsCount : 0) || 0;
+            return updateDoc(authorRef, {
+              postsCount: currentAuthorPosts <= 0 ? 0 : increment(-1),
+            });
+          })
+          .catch(() => {});
+      }
     } catch (e: any) {
       console.warn('Delete post note:', e);
       setActionError(e?.message || 'পোস্ট ডিলিট করা যায়নি। পুনরায় চেষ্টা করুন।');

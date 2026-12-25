@@ -1,5 +1,6 @@
 import { auth, db } from '../firebase/config';
 import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { resolveApiUrl } from './apiConfig';
 
 export interface ApkTelegramPart {
   index: number;
@@ -54,7 +55,7 @@ export function formatApkSize(bytes: number): string {
 
 export async function fetchActiveAppApkInfo(): Promise<ServerAppInfoResponse> {
   try {
-    const resp = await fetch('/api/app/info', { cache: 'no-store' });
+    const resp = await fetch(resolveApiUrl('/api/app/info'), { cache: 'no-store' });
     if (resp.ok) {
       const data = (await resp.json()) as ServerAppInfoResponse;
       if (data?.ok) return data;
@@ -116,7 +117,7 @@ export async function triggerApkDownload(): Promise<{ started: boolean; message?
   }
 
   const link = document.createElement('a');
-  link.href = `/api/app/download?t=${Date.now()}`;
+  link.href = resolveApiUrl(`/api/app/download?t=${Date.now()}`);
   link.setAttribute('download', info.apk.fileName || 'social-city.apk');
   link.rel = 'noopener';
   document.body.appendChild(link);

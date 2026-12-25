@@ -40,11 +40,13 @@ const DEFAULT_CHANNEL_ID = '-1006045397288';
 const CHANNEL_USERNAME = '@aissocialcity';
 const CHANNEL_LINK = 'https://t.me/aissocialcity';
 
-const UPLOAD_TMP_DIR = '/tmp/social-city-uploads';
-const CHUNK_TMP_DIR = '/tmp/social-city-chunks';
-const MEDIA_CACHE_DIR = '/tmp/social-city-media-cache';
-const REGISTRY_FILE = '/tmp/social-city-media-registry.json';
+const DATA_DIR = (process.env.DATA_DIR || '/tmp').trim().replace(/\/+$/, '') || '/tmp';
+const UPLOAD_TMP_DIR = path.join(DATA_DIR, 'social-city-uploads');
+const CHUNK_TMP_DIR = path.join(DATA_DIR, 'social-city-chunks');
+const MEDIA_CACHE_DIR = path.join(DATA_DIR, 'social-city-media-cache');
+const REGISTRY_FILE = path.join(DATA_DIR, 'social-city-media-registry.json');
 
+fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_TMP_DIR, { recursive: true });
 fs.mkdirSync(CHUNK_TMP_DIR, { recursive: true });
 fs.mkdirSync(MEDIA_CACHE_DIR, { recursive: true });
@@ -1830,13 +1832,62 @@ const chunkUpload = multer({
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
-app.use((_req: Request, res: Response, next: NextFunction) => {
+app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  // Allow cross-origin video/image/audio playback from Netlify, Vercel, Cloudflare Pages, APK WebView, or custom domains
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+
+  const allowedOriginsRaw = (process.env.ALLOWED_ORIGINS || '').trim();
+  const reqOrigin = String(req.headers.origin || '').trim();
+  if (allowedOriginsRaw && allowedOriginsRaw !== '*') {
+    const allowList = allowedOriginsRaw
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+    if (reqOrigin && allowList.includes(reqOrigin.replace(/\/+$/, ''))) {
+      res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Authorization, Content-Type, Range, X-Upload-Session, X-Chunk-Index, X-Idempotency-Key, Cache-Control, Accept, X-Requested-With'
+  );
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    'Accept-Ranges, Content-Range, Content-Length, Content-Type, Content-Disposition, X-Media-Cache'
+  );
+  res.setHeader('Access-Control-Max-Age', '86400');
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
   next();
 });
 app.use(express.json({ limit: '2mb' }));
+
+// Health check endpoint for Cloud Run, Render, Railway, Fly.io, Docker, and uptime monitors
+app.get('/api/health', (_req: Request, res: Response) => {
+  const cfg = getTelegramConfig();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    service: 'social-city',
+    uptimeSec: Math.floor(process.uptime()),
+    nodeVersion: process.version,
+    firebaseProjectId: FIREBASE_PROJECT_ID,
+    telegramConfigured: Boolean(cfg.botToken),
+    channelId: cfg.channelId,
+    dataDir: DATA_DIR,
+    env: process.env.NODE_ENV || 'development',
+  });
+});
 
 // Lightweight in-memory rate limiter for auth & media mutation endpoints
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -3917,8 +3968,8 @@ app.post('/api/boost/validate-order', mediaMutationLimiter, requireAuth, express
 // ============================================================================
 // Android App (APK) Release System — Admin Upload to Telegram & Direct Download
 // ============================================================================
-const ACTIVE_APK_META_FILE = '/tmp/social-city-active-apk.json';
-const APK_CHUNK_TMP_DIR = '/tmp/social-city-apk-chunks';
+const ACTIVE_APK_META_FILE = path.join(DATA_DIR, 'social-city-active-apk.json');
+const APK_CHUNK_TMP_DIR = path.join(DATA_DIR, 'social-city-apk-chunks');
 fs.mkdirSync(APK_CHUNK_TMP_DIR, { recursive: true });
 
 // Public Telegram Cloud Bot API caps individual getFile downloads at 20 MB.
@@ -5000,9 +5051,9 @@ app.get('/api/app/download', apkDownloadLimiter, (req: Request, res: Response) =
 // ============================================================================
 // Private Videos + Permanent Telegram Deleted Video Archive System
 // ============================================================================
-const PRIVATE_VIDEOS_FILE = '/tmp/social-city-private-videos.json';
-const DELETED_VIDEO_ARCHIVE_FILE = '/tmp/social-city-deleted-video-archive.json';
-const VIDEO_AUDIT_LOG_FILE = '/tmp/social-city-video-audit-logs.json';
+const PRIVATE_VIDEOS_FILE = path.join(DATA_DIR, 'social-city-private-videos.json');
+const DELETED_VIDEO_ARCHIVE_FILE = path.join(DATA_DIR, 'social-city-deleted-video-archive.json');
+const VIDEO_AUDIT_LOG_FILE = path.join(DATA_DIR, 'social-city-video-audit-logs.json');
 
 const VIDEO_ACCESS_SECRET = crypto
   .createHash('sha256')
@@ -5048,7 +5099,7 @@ interface DeletedVideoArchiveEntry {
   deletionOwnerUsername: string;
   deletionReason: string;
   storageRetentionStatus: 'retained';
-  telegramCaptionStatus: 'updated' | 'failed' | 'skipped';
+  telegramCaptionStatus: 'pending' | 'updated' | 'failed' | 'skipped';
   telegramCaptionError?: string;
   telegramCaptionUpdatedAt?: string;
   deletedPreviewSvgDataUrl: string;
@@ -5808,26 +5859,15 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       sourcePost.audience === 'private' || sourcePost.privacyStatus === 'private' ? 'private' : 'public';
 
     // CRITICAL: NEVER call Telegram deleteMessage!
-    // Update the original Telegram message caption to prepend [DELETED] safely.
-    const captionResult = await updateTelegramDeletedCaption({
-      chatId: tgChannelId,
-      messageId: tgMessageId,
-      originalCaption,
-      videoId: postId,
-      username: ownerUsername,
-      mode: 'add',
-    });
-
-    if (coverTgMessageId > 0 && coverTgMessageId !== tgMessageId) {
-      void updateTelegramDeletedCaption({
-        chatId: tgChannelId,
-        messageId: coverTgMessageId,
-        originalCaption: `[COVER] ${originalCaption}`,
-        videoId: postId,
-        username: ownerUsername,
-        mode: 'add',
-      });
-    }
+    // Return immediately after Firestore deletion; update Telegram [DELETED] caption asynchronously
+    const initialCaptionStatus: 'pending' | 'skipped' =
+      cfg.botToken && Number.isInteger(tgMessageId) && tgMessageId > 0 ? 'pending' : 'skipped';
+    const initialCaptionError =
+      initialCaptionStatus === 'skipped'
+        ? !cfg.botToken
+          ? 'TELEGRAM_BOT_TOKEN সেট করা নেই।'
+          : 'telegramMessageId সংরক্ষিত নেই।'
+        : undefined;
 
     const deletedPreviewSvgDataUrl = buildDeletedOverlayPreviewSvgDataUrl({
       videoId: postId,
@@ -5864,9 +5904,8 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       deletionOwnerUsername: actor.isAdmin ? 'admin' : ownerUsername,
       deletionReason: reason,
       storageRetentionStatus: 'retained',
-      telegramCaptionStatus: captionResult.status,
-      telegramCaptionError: captionResult.error,
-      telegramCaptionUpdatedAt: captionResult.status === 'updated' ? nowIso : undefined,
+      telegramCaptionStatus: initialCaptionStatus,
+      telegramCaptionError: initialCaptionError,
       deletedPreviewSvgDataUrl,
       mediaIds,
       originalPost: {
@@ -5890,33 +5929,34 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
     persistPrivateVideosToDisk();
     rebuildRestrictedMediaIndices();
 
-    // Write admin-protected archive entry to Firestore
-    const archiveWriteRes = await firestoreRestSet(
-      'deletedVideoArchives',
-      postId,
-      {
-        ...archiveEntry,
-        video_id: postId,
-        owner_id: ownerUid,
-        telegram_message_id: tgMessageId,
-        telegram_file_id: archiveEntry.telegramFileId,
-        original_caption: originalCaption,
-        original_upload_date: archiveEntry.originalUploadDate,
-        privacy_status: prevPrivacy,
-        deletion_status: 'deleted',
-        deleted_at: nowIso,
-        deletion_owner_id: actor.uid,
-        storage_retention_status: 'retained',
-      },
-      actor.bearerToken
-    );
+    // Run archive write and public/private Firestore removals in parallel for fast response
+    const [archiveWriteRes, publicDeleted, privateDeleted] = await Promise.all([
+      firestoreRestSet(
+        'deletedVideoArchives',
+        postId,
+        {
+          ...archiveEntry,
+          video_id: postId,
+          owner_id: ownerUid,
+          telegram_message_id: tgMessageId,
+          telegram_file_id: archiveEntry.telegramFileId,
+          original_caption: originalCaption,
+          original_upload_date: archiveEntry.originalUploadDate,
+          privacy_status: prevPrivacy,
+          deletion_status: 'deleted',
+          deleted_at: nowIso,
+          deletion_owner_id: actor.uid,
+          storage_retention_status: 'retained',
+        },
+        actor.bearerToken
+      ),
+      firestoreRestDelete('posts', postId, actor.bearerToken),
+      firestoreRestDelete('privateVideos', postId, actor.bearerToken),
+    ]);
     if (!archiveWriteRes.ok) {
       console.warn('[videos/delete] deletedVideoArchives Firestore write status:', archiveWriteRes.status, postId);
     }
 
-    // Remove from normal user-facing public/private listings and verify actual deletion
-    const publicDeleted = await firestoreRestDelete('posts', postId, actor.bearerToken);
-    const privateDeleted = await firestoreRestDelete('privateVideos', postId, actor.bearerToken);
     if (!publicDeleted || !privateDeleted) {
       deletedArchiveMap.delete(postId);
       if (prevPrivacy === 'private' && privateDocLocal) {
@@ -5931,26 +5971,7 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       return;
     }
 
-    // Decrement owner's post counter safely once
-    if (req.body?.skipAuthorCountDecrement !== true) {
-      await adjustAuthorPostCount(ownerUid, -1, actor.bearerToken);
-    }
-
-    recordVideoAuditLog(
-      {
-        action: 'SOFT_DELETE_VIDEO',
-        videoId: postId,
-        ownerId: ownerUid,
-        actorUid: actor.uid,
-        actorUsername: ownerUsername,
-        actorIsAdmin: actor.isAdmin,
-        details: `Soft-deleted; Telegram media retained (${captionResult.status}${captionResult.error ? ': ' + captionResult.error : ''})`,
-        telegramMessageId: tgMessageId || undefined,
-        telegramCaptionStatus: captionResult.status,
-      },
-      actor.bearerToken
-    );
-
+    // Respond immediately so the user's UI never hangs waiting on Telegram API retries
     res.json({
       ok: true,
       videoId: postId,
@@ -5958,9 +5979,74 @@ app.post('/api/videos/delete', videoMutationLimiter, express.json({ limit: '128k
       storageRetentionStatus: 'retained',
       archiveSyncStatus: archiveWriteRes.ok ? 'synced' : 'local_fallback',
       telegramMessageId: tgMessageId,
-      telegramCaptionStatus: captionResult.status,
-      telegramCaptionError: captionResult.error,
+      telegramCaptionStatus: initialCaptionStatus,
+      telegramCaptionError: initialCaptionError,
     });
+
+    // Background tasks: decrement author post count, update Telegram [DELETED] caption, and write audit log
+    if (req.body?.skipAuthorCountDecrement !== true) {
+      void adjustAuthorPostCount(ownerUid, -1, actor.bearerToken);
+    }
+
+    void (async () => {
+      let finalCaptionStatus: 'updated' | 'failed' | 'skipped' = initialCaptionStatus === 'pending' ? 'failed' : 'skipped';
+      let finalCaptionError: string | undefined = initialCaptionError;
+      let updatedAtIso: string | undefined;
+
+      if (initialCaptionStatus === 'pending') {
+        const captionResult = await updateTelegramDeletedCaption({
+          chatId: tgChannelId,
+          messageId: tgMessageId,
+          originalCaption,
+          videoId: postId,
+          username: ownerUsername,
+          mode: 'add',
+        });
+        finalCaptionStatus = captionResult.status;
+        finalCaptionError = captionResult.error;
+        if (captionResult.status === 'updated') {
+          updatedAtIso = new Date().toISOString();
+        }
+        const cur = deletedArchiveMap.get(postId);
+        if (cur) {
+          const nextEntry: DeletedVideoArchiveEntry = {
+            ...cur,
+            telegramCaptionStatus: finalCaptionStatus,
+            telegramCaptionError: finalCaptionError,
+            telegramCaptionUpdatedAt: updatedAtIso,
+          };
+          deletedArchiveMap.set(postId, nextEntry);
+          persistDeletedArchiveToDisk();
+          void firestoreRestSet('deletedVideoArchives', postId, nextEntry, actor.bearerToken);
+        }
+      }
+
+      if (coverTgMessageId > 0 && coverTgMessageId !== tgMessageId) {
+        void updateTelegramDeletedCaption({
+          chatId: tgChannelId,
+          messageId: coverTgMessageId,
+          originalCaption: `[COVER] ${originalCaption}`,
+          videoId: postId,
+          username: ownerUsername,
+          mode: 'add',
+        });
+      }
+
+      recordVideoAuditLog(
+        {
+          action: 'SOFT_DELETE_VIDEO',
+          videoId: postId,
+          ownerId: ownerUid,
+          actorUid: actor.uid,
+          actorUsername: ownerUsername,
+          actorIsAdmin: actor.isAdmin,
+          details: `Soft-deleted; Telegram media retained (${finalCaptionStatus}${finalCaptionError ? ': ' + finalCaptionError : ''})`,
+          telegramMessageId: tgMessageId || undefined,
+          telegramCaptionStatus: finalCaptionStatus,
+        },
+        actor.bearerToken
+      );
+    })();
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'ভিডিওটি ডিলিট করা যায়নি।' });
   }
@@ -6244,6 +6330,180 @@ app.post('/api/admin/deleted-videos/:postId/restore', mediaMutationLimiter, asyn
   res.json({ ok: true, videoId: postId, privacyStatus: restoreAsPrivate ? 'private' : 'public' });
 });
 
+// ============================================================================
+// Worldwide Location Search & Reverse Geocoding (OpenStreetMap Nominatim Proxy)
+// ============================================================================
+interface LocationSuggestion {
+  id: string;
+  name: string;
+  subtitle: string;
+  fullLabel: string;
+  lat?: string;
+  lon?: string;
+  type?: string;
+}
+
+const locationSearchCache = new Map<string, { expiresAt: number; results: LocationSuggestion[] }>();
+const LOCATION_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function formatNominatimResult(item: any): LocationSuggestion | null {
+  if (!item) return null;
+  const addr = item.address || {};
+  const primary =
+    String(
+      item.name ||
+        addr.amenity ||
+        addr.tourism ||
+        addr.suburb ||
+        addr.neighbourhood ||
+        addr.village ||
+        addr.town ||
+        addr.city ||
+        addr.county ||
+        addr.state ||
+        ''
+    ).trim() ||
+    String(item.display_name || '')
+      .split(',')[0]
+      .trim();
+
+  if (!primary) return null;
+
+  const secondaryParts = [
+    addr.suburb || addr.neighbourhood || addr.village,
+    addr.city || addr.town || addr.municipality || addr.county,
+    addr.state_district || addr.state,
+    addr.country,
+  ]
+    .map((p) => String(p || '').trim())
+    .filter((p) => p && p.toLowerCase() !== primary.toLowerCase());
+
+  const uniqueSecondary = Array.from(new Set(secondaryParts));
+  const subtitle = uniqueSecondary.slice(0, 3).join(', ') || String(item.display_name || '').trim();
+  const fullLabel = uniqueSecondary.length > 0 ? `${primary}, ${uniqueSecondary[0]}` : primary;
+
+  return {
+    id: String(item.place_id || `${item.lat}_${item.lon}_${primary}`),
+    name: primary,
+    subtitle,
+    fullLabel: fullLabel.slice(0, 120),
+    lat: item.lat ? String(item.lat) : undefined,
+    lon: item.lon ? String(item.lon) : undefined,
+    type: item.type ? String(item.type) : undefined,
+  };
+}
+
+app.get('/api/locations/search', async (req: Request, res: Response) => {
+  const q = String(req.query.q || '').trim().slice(0, 120);
+  if (!q || q.length < 2) {
+    res.json({ ok: true, results: [] });
+    return;
+  }
+
+  const lang = String(req.query.lang || 'bn,en').replace(/[^a-zA-Z0-9,-]/g, '').slice(0, 20) || 'bn,en';
+  const cacheKey = `${lang}:${q.toLowerCase()}`;
+  const cached = locationSearchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.json({ ok: true, results: cached.results });
+    return;
+  }
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=15&accept-language=${encodeURIComponent(
+      lang
+    )}&q=${encodeURIComponent(q)}`;
+    const resp = await fetch(url, {
+      headers: {
+        'User-Agent': 'SocialCityApp/1.0 (location-search)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!resp.ok) {
+      res.json({ ok: true, results: [] });
+      return;
+    }
+    const raw = (await resp.json().catch(() => [])) as any[];
+    const seen = new Set<string>();
+    const results: LocationSuggestion[] = [];
+    for (const item of Array.isArray(raw) ? raw : []) {
+      const formatted = formatNominatimResult(item);
+      if (!formatted) continue;
+      const key = `${formatted.name.toLowerCase()}|${formatted.subtitle.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push(formatted);
+    }
+
+    if (locationSearchCache.size > 300) {
+      const firstKey = locationSearchCache.keys().next().value;
+      if (firstKey) locationSearchCache.delete(firstKey);
+    }
+    locationSearchCache.set(cacheKey, { expiresAt: Date.now() + LOCATION_CACHE_TTL_MS, results });
+    res.json({ ok: true, results });
+  } catch {
+    res.json({ ok: true, results: [] });
+  }
+});
+
+app.get('/api/locations/reverse', async (req: Request, res: Response) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    res.status(400).json({ ok: false, error: 'অবৈধ লোকেশন কোঅর্ডিনেট।' });
+    return;
+  }
+
+  const lang = String(req.query.lang || 'bn,en').replace(/[^a-zA-Z0-9,-]/g, '').slice(0, 20) || 'bn,en';
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=16&accept-language=${encodeURIComponent(
+      lang
+    )}&lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}`;
+    const resp = await fetch(url, {
+      headers: {
+        'User-Agent': 'SocialCityApp/1.0 (location-reverse)',
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!resp.ok) {
+      res.json({ ok: true, location: null, nearby: [] });
+      return;
+    }
+    const data = (await resp.json().catch(() => null)) as any;
+    const primary = formatNominatimResult(data);
+    const addr = data?.address || {};
+    const nearbyLabels = Array.from(
+      new Set(
+        [
+          addr.neighbourhood,
+          addr.suburb,
+          addr.village,
+          addr.town,
+          addr.city,
+          addr.state_district,
+          addr.state,
+          addr.country,
+        ]
+          .map((p) => String(p || '').trim())
+          .filter(Boolean)
+      )
+    );
+    res.json({
+      ok: true,
+      location: primary,
+      nearby: nearbyLabels.slice(0, 8),
+    });
+  } catch {
+    res.json({ ok: true, location: null, nearby: [] });
+  }
+});
+
+// Return clean JSON 404 for unknown /api/* routes (never HTML)
+app.use('/api', (req: Request, res: Response) => {
+  res.status(404).json({ error: `API রুট পাওয়া যায়নি: ${req.method} ${req.originalUrl}` });
+});
+
 // Ensure any unhandled /api error (including Multer size/field errors) returns clean JSON
 app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) => {
   if (res.headersSent) return;
@@ -6270,13 +6530,34 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { maxAge: '7d' }));
+    app.use(
+      express.static(distDir, {
+        maxAge: '7d',
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (
+            base === 'index.html' ||
+            base === 'sw.js' ||
+            base === 'registerSW.js' ||
+            base === 'manifest.webmanifest' ||
+            base === 'manifest.json'
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (req: Request, res: Response, next: NextFunction) => {
       if (req.path.startsWith('/api/')) {
         next();
         return;
       }
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(path.join(distDir, 'index.html'), (err) => {
+        if (err && !res.headersSent) {
+          res.status(500).type('text/plain').send('Build files missing. Run "npm run build" first.');
+        }
+      });
     });
   }
 
@@ -6290,6 +6571,19 @@ async function startServer() {
   httpServer.requestTimeout = 600000;
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[Social City] Received ${signal}, shutting down gracefully...`);
+    httpServer.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 10000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

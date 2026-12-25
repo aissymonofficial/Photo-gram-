@@ -607,28 +607,31 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
   const handleDeleteMyStory = async () => {
     if (!currentStory?.id || !currentUser?.uid || isDeletingStory) return;
+    const targetStory = currentStory;
     setIsDeletingStory(true);
     try {
       // Delete Firestore document first so we never orphan a story pointing to deleted Telegram media
-      await deleteDoc(doc(db, 'stories', currentStory.id));
-      await deleteTelegramMedia({
-        telegramMessageId: currentStory.telegramMessageId,
-        uniqueMediaId: currentStory.uniqueMediaId,
-        telegramChatId: currentStory.telegramChatId,
-      }).catch(() => {});
+      await deleteDoc(doc(db, 'stories', targetStory.id));
       try {
         const cached = JSON.parse(localStorage.getItem('aissymon_custom_stories') || '[]');
         safeLocalStorageSet(
           'aissymon_custom_stories',
-          JSON.stringify(compactStoriesForCache(cached.filter((s: any) => s.id !== currentStory.id), 15))
+          JSON.stringify(compactStoriesForCache(cached.filter((s: any) => s.id !== targetStory.id), 15))
         );
       } catch {}
       showToast('স্টোরি ডিলিট করা হয়েছে');
+      setIsDeletingStory(false);
+      setConfirmDeleteOpen(false);
       onClose();
+      // Cleanup Telegram storage in the background so UI never stays spinning
+      void deleteTelegramMedia({
+        telegramMessageId: targetStory.telegramMessageId,
+        uniqueMediaId: targetStory.uniqueMediaId,
+        telegramChatId: targetStory.telegramChatId,
+      }).catch(() => {});
     } catch (e) {
       console.warn('Delete story error:', e);
       showToast('স্টোরি ডিলিট করা যায়নি। পুনরায় চেষ্টা করুন।');
-    } finally {
       setIsDeletingStory(false);
       setConfirmDeleteOpen(false);
     }

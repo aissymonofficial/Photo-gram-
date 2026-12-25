@@ -2,9 +2,19 @@
   command = "npm run build"
   publish = "dist"
 
-# SPA fallback so refreshing any client route works cleanly on Netlify.
-# Note: Backend Express endpoints (/api/*) require either a separate Node host
-# (proxied here via Netlify redirects) or running `npm start` on a Node server.
+# IMPORTANT:
+# Netlify only hosts static files (`dist/`), NOT the Express Telegram server (`server.ts`).
+# To keep Telegram videos, uploads, APK download, privacy & delete working on Netlify:
+#   Option 1 (Recommended): Set VITE_API_BASE_URL="https://YOUR-BACKEND-URL" in Netlify
+#     Environment Variables (built-in global router automatically routes all `/api/*` and media).
+#   Option 2: Uncomment the proxy rule below BEFORE the SPA fallback and replace YOUR-BACKEND-URL.
+#
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR-BACKEND-URL/api/:splat"
+#   status = 200
+#   force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

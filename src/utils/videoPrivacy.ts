@@ -29,7 +29,7 @@ export interface DeletedVideoArchiveItem {
   deletionOwnerUsername: string;
   deletionReason: string;
   storageRetentionStatus: 'retained';
-  telegramCaptionStatus: 'updated' | 'failed' | 'skipped';
+  telegramCaptionStatus: 'pending' | 'updated' | 'failed' | 'skipped';
   telegramCaptionError?: string;
   telegramCaptionUpdatedAt?: string;
   deletedPreviewSvgDataUrl: string;
@@ -134,6 +134,12 @@ async function authedJsonRequest<T = any>(
     resp = await doFetch(token);
   }
 
+  const contentType = resp.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'ব্যাকএন্ড সার্ভার থেকে সঠিক JSON উত্তর পাওয়া যায়নি। দয়া করে Node ব্যাকএন্ড চালু করুন অথবা VITE_API_BASE_URL সেট করুন।'
+    );
+  }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     throw new Error(data?.error || `Request failed (${resp.status})`);
@@ -190,7 +196,7 @@ export async function softDeleteVideo(
   alreadyDeleted?: boolean;
   storageRetentionStatus: 'retained';
   telegramMessageId?: number;
-  telegramCaptionStatus: 'updated' | 'failed' | 'skipped';
+  telegramCaptionStatus: 'pending' | 'updated' | 'failed' | 'skipped';
   telegramCaptionError?: string;
 }> {
   const data = await authedJsonRequest<{
@@ -199,7 +205,7 @@ export async function softDeleteVideo(
     alreadyDeleted?: boolean;
     storageRetentionStatus: 'retained';
     telegramMessageId?: number;
-    telegramCaptionStatus: 'updated' | 'failed' | 'skipped';
+    telegramCaptionStatus: 'pending' | 'updated' | 'failed' | 'skipped';
     telegramCaptionError?: string;
   }>('/api/videos/delete', {
     method: 'POST',

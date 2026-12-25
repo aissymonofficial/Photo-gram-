@@ -29,7 +29,7 @@
 
 @media (max-width: 480px) {
   :root {
-    font-size: 81.5%; /* Ultra-balanced compact density for Android & smaller mobile screens */
+    font-size: 78.5%; /* Compact native-feeling density for Android & smaller mobile screens */
   }
 }
 

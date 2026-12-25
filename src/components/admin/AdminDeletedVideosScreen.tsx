@@ -85,7 +85,9 @@ export const AdminDeletedVideosScreen: React.FC = () => {
   const summary = useMemo(() => {
     const total = archives.length;
     const captionUpdated = archives.filter((a) => a.telegramCaptionStatus === 'updated').length;
-    const captionNeedsRetry = archives.filter((a) => a.telegramCaptionStatus !== 'updated').length;
+    const captionNeedsRetry = archives.filter(
+      (a) => a.telegramCaptionStatus !== 'updated' && a.telegramCaptionStatus !== 'pending'
+    ).length;
     return { total, captionUpdated, captionNeedsRetry };
   }, [archives]);
 
@@ -290,6 +292,7 @@ export const AdminDeletedVideosScreen: React.FC = () => {
                 const isRetrying = busyId === `cap:${item.videoId}`;
                 const isRestoring = busyId === `res:${item.videoId}`;
                 const captionOk = item.telegramCaptionStatus === 'updated';
+                const captionPending = item.telegramCaptionStatus === 'pending';
                 return (
                   <div
                     key={item.videoId}
@@ -385,7 +388,7 @@ export const AdminDeletedVideosScreen: React.FC = () => {
                         <div className="min-w-0 flex-1">
                           <span className="font-bold">
                             Telegram [DELETED] Caption:{' '}
-                            {item.telegramCaptionStatus.toUpperCase()}
+                            {captionPending ? 'UPDATING...' : item.telegramCaptionStatus.toUpperCase()}
                           </span>
                           {item.telegramCaptionError && (
                             <p className="text-[10.5px] opacity-90 break-words mt-0.5">

@@ -1200,7 +1200,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
 
       {/* Official Instagram Reels Right Action Rail */}
       {!isCleanMode && (
-        <div className="absolute right-2.5 bottom-6 z-20 flex flex-col items-center space-y-4">
+        <div className="absolute right-2 bottom-5 z-20 flex flex-col items-center space-y-3">
           {/* 1. Like */}
           <button
             type="button"
@@ -1216,12 +1216,12 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             aria-label="Like reel"
           >
             <Heart
-              size={27}
+              size={22}
               className={`drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
                 isLiked ? 'text-rose-500 fill-rose-500' : 'text-white stroke-[2]'
               }`}
             />
-            <span className="text-[12px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
+            <span className="text-[10.5px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
               {formatPostLikes(likesCount)}
             </span>
           </button>
@@ -1237,10 +1237,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             aria-label="Comments"
           >
             <MessageCircle
-              size={26}
+              size={21}
               className="text-white stroke-[2] -scale-x-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
             />
-            <span className="text-[12px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
+            <span className="text-[10.5px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
               {formatPostLikes(reel.commentsCount || 0)}
             </span>
           </button>
@@ -1258,13 +1258,13 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               title={isReposted ? 'Reposted' : 'Repost'}
             >
               <Repeat2
-                size={25}
+                size={21}
                 className={`drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
                   isReposted ? 'text-emerald-400 stroke-[2.4]' : 'text-white stroke-[2]'
                 }`}
               />
               <span
-                className={`text-[11px] font-bold drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums ${
+                className={`text-[10px] font-bold drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums ${
                   isReposted ? 'text-emerald-300' : 'text-white'
                 }`}
               >
@@ -1285,10 +1285,10 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               aria-label="Share"
             >
               <Send
-                size={24}
+                size={20}
                 className="text-white stroke-[2] -rotate-12 drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
               />
-              <span className="text-[11px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
+              <span className="text-[10px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
                 {(reel.sharesCount || 0) > 0 ? formatPostLikes(reel.sharesCount) : 'Share'}
               </span>
             </button>
@@ -1309,12 +1309,12 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
             aria-label="Save reel"
           >
             <Bookmark
-              size={24}
+              size={20}
               className={`drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)] ${
                 isSaved ? 'fill-white text-white' : 'text-white stroke-[2]'
               }`}
             />
-            <span className="text-[11px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
+            <span className="text-[10px] font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)] tabular-nums">
               {(reel.savesCount || 0) > 0 ? formatPostLikes(reel.savesCount) : 'Save'}
             </span>
           </button>
@@ -1326,11 +1326,11 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               e.stopPropagation();
               onOpenReelSheet(reel);
             }}
-            className="p-1 text-white active:scale-90 transition-transform cursor-pointer"
+            className="p-0.5 text-white active:scale-90 transition-transform cursor-pointer"
             aria-label="Reel options and playback controls"
           >
             <MoreVertical
-              size={22}
+              size={19}
               className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.65)]"
             />
           </button>
@@ -1342,7 +1342,7 @@ const ReelSlide: React.FC<ReelSlideProps> = ({
               e.stopPropagation();
               onOpenAudioSheet(reel);
             }}
-            className="relative mt-0.5 w-8 h-8 rounded-lg border-2 border-white/90 bg-neutral-900 overflow-hidden shadow-lg active:scale-90 transition-transform cursor-pointer"
+            className="relative mt-0.5 w-7 h-7 rounded-md border-[1.5px] border-white/90 bg-neutral-900 overflow-hidden shadow-lg active:scale-90 transition-transform cursor-pointer"
             aria-label="Open audio details"
             title={reel.audioTitle || `Original audio • ${authorName}`}
           >
@@ -2335,26 +2335,26 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
     <div className="w-full flex-1 h-full bg-black text-white relative flex flex-col overflow-hidden select-none">
       {/* Top Overlay Header: Following | Friends | For You + Sound + Create '+' */}
       {!isCleanMode && (
-        <div className="absolute top-0 left-0 right-0 px-3 pt-2.5 pb-2 z-30 flex items-center justify-between pointer-events-none">
-          <div className="w-16 shrink-0 flex items-center">
+        <div className="absolute top-0 left-0 right-0 px-2.5 pt-2 pb-1.5 z-30 flex items-center justify-between pointer-events-none">
+          <div className="w-10 shrink-0 flex items-center">
             <button
               type="button"
               onClick={handleToggleMute}
-              className="pointer-events-auto min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:scale-90 transition-all cursor-pointer"
+              className="pointer-events-auto min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:scale-90 transition-all cursor-pointer"
               aria-label={isMuted ? 'Unmute reels' : 'Mute reels'}
               title={isMuted ? 'Sound off' : 'Sound on'}
             >
               {isMuted ? (
-                <VolumeX size={19} className="drop-shadow-md" />
+                <VolumeX size={16.5} className="drop-shadow-md" />
               ) : (
-                <Volume2 size={19} className="drop-shadow-md" />
+                <Volume2 size={16.5} className="drop-shadow-md" />
               )}
             </button>
           </div>
 
           <nav
             aria-label="Reels feed tabs"
-            className="pointer-events-auto flex items-center justify-center gap-4 sm:gap-5"
+            className="pointer-events-auto flex items-center justify-center gap-3.5 sm:gap-4"
           >
             {(
               [
@@ -2369,7 +2369,7 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectReelTab(tab.id)}
-                  className={`relative py-1.5 px-1 text-[15px] tracking-tight transition-all cursor-pointer drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${
+                  className={`relative py-1 px-0.5 text-[13.5px] tracking-tight transition-all cursor-pointer drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] ${
                     isTabActive
                       ? 'font-extrabold text-white scale-[1.03]'
                       : 'font-semibold text-white/65 hover:text-white/90'
@@ -2377,23 +2377,23 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({
                 >
                   <span>{tab.label}</span>
                   {isTabActive && (
-                    <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-7 h-[2.5px] rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.6)]" />
+                    <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-6 h-[2px] rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.6)]" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="w-16 shrink-0 flex items-center justify-end">
+          <div className="w-10 shrink-0 flex items-center justify-end">
             {onCreateReel && (
               <button
                 type="button"
                 onClick={onCreateReel}
-                className="pointer-events-auto min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-90 transition-all cursor-pointer"
+                className="pointer-events-auto min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full text-white hover:bg-white/15 active:scale-90 transition-all cursor-pointer"
                 aria-label="Create reel"
                 title="নতুন Reel তৈরি করুন"
               >
-                <Plus size={24} strokeWidth={2.3} className="drop-shadow-md" />
+                <Plus size={20} strokeWidth={2.3} className="drop-shadow-md" />
               </button>
             )}
           </div>
