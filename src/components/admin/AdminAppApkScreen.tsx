@@ -21,6 +21,7 @@ import {
   formatApkSize,
   uploadAppApkToTelegram,
 } from '../../utils/appDownload';
+import { resolveApiUrl } from '../../utils/apiConfig';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const AdminAppApkScreen: React.FC = () => {
@@ -265,7 +266,7 @@ export const AdminAppApkScreen: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href={`/api/app/download?t=${Date.now()}`}
+                href={resolveApiUrl(`/api/app/download?t=${Date.now()}`)}
                 download={activeApk.fileName}
                 className="flex-1 min-w-[160px] py-2 px-3 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-black text-xs font-bold flex items-center justify-center space-x-1.5 hover:opacity-90 transition-opacity"
               >

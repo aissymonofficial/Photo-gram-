@@ -51,6 +51,7 @@ interface LocationSuggestion {
   id: string;
   name: string;
   subtitle: string;
+  fullLabel: string;
   displayName: string;
   lat?: string;
   lon?: string;
@@ -549,6 +550,65 @@ async function firestoreRestDelete(
   }
 }
 
+async function firestoreRestList(
+  projectId: string,
+  collection: string,
+  bearerToken: string,
+  pageSize = 200
+): Promise<Record<string, any>[]> {
+  try {
+    const resp = await fetch(
+      `${firestoreBaseUrl(projectId)}/${encodeURIComponent(collection)}?pageSize=${pageSize}`,
+      {
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      }
+    );
+    if (!resp.ok) return [];
+    const data = (await resp.json().catch(() => null)) as { documents?: any[] } | null;
+    const docs: Record<string, any>[] = [];
+    for (const raw of data?.documents || []) {
+      const parsed = decodeFirestoreDoc(raw);
+      if (parsed) docs.push(parsed);
+    }
+    return docs;
+  } catch {
+    return [];
+  }
+}
+
+function buildDeletedOverlayPreviewSvgDataUrl(params: {
+  videoId: string;
+  username: string;
+  messageId: number;
+  deletedAt: string;
+  caption?: string;
+}): string {
+  const esc = (v: string) =>
+    String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const dateLabel = (() => {
+    try {
+      return new Date(params.deletedAt).toISOString().slice(0, 10);
+    } catch {
+      return 'ARCHIVED';
+    }
+  })();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640">
+  <rect width="360" height="640" fill="#111114"/>
+  <rect x="18" y="18" width="324" height="604" rx="24" fill="#18181b" stroke="#ef4444" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="90" y="250" width="180" height="44" rx="10" fill="#ef4444"/>
+  <text x="180" y="279" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="800" fill="#ffffff" letter-spacing="3">DELETED</text>
+  <text x="180" y="328" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#e4e4e7">@${esc(params.username || 'user')}</text>
+  <text x="180" y="352" text-anchor="middle" font-family="monospace" font-size="11" fill="#a1a1aa">ID: ${esc(params.videoId.slice(0, 22))}</text>
+  <text x="180" y="374" text-anchor="middle" font-family="monospace" font-size="11" fill="#a1a1aa">MSG: #${params.messageId || 0} · ${esc(dateLabel)}</text>
+  <text x="180" y="408" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#71717a">Retained in Telegram Archive</text>
+</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 async function isFirestoreAdmin(
   projectId: string,
   uid: string,
@@ -660,14 +720,18 @@ async function verifyMediaAccessToken(
 async function callTelegramApi(
   env: WorkerEnv,
   method: string,
-  init?: RequestInit
+  init?: RequestInit,
+  timeoutMs = 20000
 ): Promise<any> {
   const cfg = getConfig(env);
   if (!cfg.botToken) {
     throw new Error('TELEGRAM_BOT_TOKEN সেট করা হয়নি।');
   }
   const url = `${cfg.apiBaseUrl}/bot${cfg.botToken}/${method}`;
-  const resp = await fetch(url, init);
+  const resp = await fetch(url, {
+    ...init,
+    signal: init?.signal || AbortSignal.timeout(timeoutMs),
+  });
   const data = (await resp.json().catch(() => null)) as any;
   if (!resp.ok || !data?.ok) {
     const err = new Error(sanitizeTelegramText(data?.description || `Telegram API HTTP ${resp.status}`)) as Error & {
@@ -776,17 +840,23 @@ async function handleMediaStream(
   cacheKeyUrl.searchParams.delete('token');
   const cacheReq = new Request(cacheKeyUrl.toString(), { method: 'GET' });
 
-  // 1. Check Cloudflare Edge Cache for public media (handles Range slices automatically)
+  // 1. Check Cloudflare Edge Cache for public media (wrapped in try/catch for *.workers.dev safety)
   if (!isRestricted && !isHead && edgeCache) {
-    const cachedHit = await edgeCache.match(request.headers.has('range') ? request : cacheReq);
-    if (cachedHit) {
-      const hitHeaders = new Headers(cachedHit.headers);
-      for (const [k, v] of Object.entries(corsHeaders)) hitHeaders.set(k, v);
-      return new Response(cachedHit.body, {
-        status: cachedHit.status,
-        headers: hitHeaders,
-      });
-    }
+    try {
+      const lookupReq = rawRange
+        ? new Request(cacheKeyUrl.toString(), { method: 'GET', headers: { Range: rawRange } })
+        : cacheReq;
+      const cachedHit = await edgeCache.match(lookupReq);
+      if (cachedHit) {
+        const hitHeaders = new Headers(cachedHit.headers);
+        for (const [k, v] of Object.entries(corsHeaders)) hitHeaders.set(k, v);
+        hitHeaders.set('Vary', 'Range');
+        return new Response(cachedHit.body, {
+          status: cachedHit.status,
+          headers: hitHeaders,
+        });
+      }
+    } catch {}
   }
 
   // 2. Resolve Telegram file_path
@@ -812,7 +882,7 @@ async function handleMediaStream(
       ...corsHeaders,
       'Content-Type': mime,
       'Accept-Ranges': 'bytes',
-      Vary: 'Range, Origin',
+      Vary: 'Range',
       'Cache-Control': isRestricted
         ? 'private, no-store'
         : 'public, max-age=86400, stale-while-revalidate=604800',
@@ -867,15 +937,20 @@ async function handleMediaStream(
     upstreamMime: upstreamResp.headers.get('content-type') || '',
   });
 
-  const respHeaders = new Headers({
-    ...corsHeaders,
+  const basePublicHeaders: Record<string, string> = {
     'Content-Type': finalMime,
     'Accept-Ranges': 'bytes',
-    Vary: 'Range, Origin',
+    Vary: 'Range',
     'Cache-Control': isRestricted
       ? 'private, no-store'
       : 'public, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
+  };
+
+  const respHeaders = new Headers({
+    ...basePublicHeaders,
+    ...corsHeaders,
+    Vary: 'Range',
   });
 
   const contentLength = upstreamResp.headers.get('content-length');
@@ -917,10 +992,16 @@ async function handleMediaStream(
               const remaining = expectedBytes - emitted;
               if (remaining <= 0) break;
               const slice = view.byteLength > remaining ? view.subarray(0, remaining) : view;
-              await writer.write(slice);
+              try {
+                await writer.write(slice);
+              } catch {
+                break;
+              }
               emitted += slice.byteLength;
               if (emitted >= expectedBytes) break;
             }
+          } catch {
+            // Client disconnected or upstream ended early
           } finally {
             reader.cancel().catch(() => {});
             await writer.close().catch(() => {});
@@ -934,17 +1015,34 @@ async function handleMediaStream(
     }
   }
 
-  const finalResp = new Response(upstreamResp.body, {
+  // Cache full public 200 responses at Cloudflare Edge WITHOUT CORS/Origin baked in
+  if (!isRestricted && upstreamResp.status === 200 && !rawRange && edgeCache && upstreamResp.body) {
+    const [clientStream, cacheStream] = upstreamResp.body.tee();
+    const cacheHeaders = new Headers(basePublicHeaders);
+    if (contentLength) cacheHeaders.set('Content-Length', contentLength);
+    ctx.waitUntil(
+      Promise.resolve()
+        .then(() =>
+          edgeCache.put(
+            cacheReq,
+            new Response(cacheStream, {
+              status: 200,
+              headers: cacheHeaders,
+            })
+          )
+        )
+        .catch(() => {})
+    );
+    return new Response(clientStream, {
+      status: 200,
+      headers: respHeaders,
+    });
+  }
+
+  return new Response(upstreamResp.body, {
     status: upstreamResp.status,
     headers: respHeaders,
   });
-
-  // Cache full public 200 responses at Cloudflare Edge for near-instant repeat loads
-  if (!isRestricted && upstreamResp.status === 200 && !rawRange && edgeCache && finalResp.body) {
-    ctx.waitUntil(edgeCache.put(cacheReq, finalResp.clone()).catch(() => {}));
-  }
-
-  return finalResp;
 }
 
 async function handleMediaUpload(
@@ -1052,17 +1150,27 @@ async function handleMediaUpload(
 
   let tgMsg: any;
   try {
-    tgMsg = await callTelegramApi(env, primaryMethod, {
-      method: 'POST',
-      body: buildUploadForm(primaryMethod),
-    });
+    tgMsg = await callTelegramApi(
+      env,
+      primaryMethod,
+      {
+        method: 'POST',
+        body: buildUploadForm(primaryMethod),
+      },
+      60000
+    );
   } catch (err: any) {
     if (primaryMethod !== 'sendDocument') {
       try {
-        tgMsg = await callTelegramApi(env, 'sendDocument', {
-          method: 'POST',
-          body: buildUploadForm('sendDocument'),
-        });
+        tgMsg = await callTelegramApi(
+          env,
+          'sendDocument',
+          {
+            method: 'POST',
+            body: buildUploadForm('sendDocument'),
+          },
+          60000
+        );
       } catch (fallbackErr: any) {
         return jsonResponse(
           { error: translateTelegramError(fallbackErr?.message || err?.message || 'Upload failed') },
@@ -1130,6 +1238,7 @@ async function handleMediaDelete(
     telegramMessageId?: number | string;
     telegramChatId?: string;
     postId?: string;
+    uniqueMediaId?: string;
   };
   const msgIdNum = Number(body.telegramMessageId || 0);
   if (!Number.isInteger(msgIdNum) || msgIdNum <= 0) {
@@ -1137,9 +1246,42 @@ async function handleMediaDelete(
   }
 
   const cfg = getConfig(env);
-  if (!auth.user.isAdmin && body.postId) {
-    const post = await firestoreRestGet(cfg.firebaseProjectId, 'posts', String(body.postId), auth.user.bearerToken);
-    if (post && String(post.authorId || '') !== auth.user.uid) {
+  if (!auth.user.isAdmin) {
+    let authorized = false;
+    if (body.postId) {
+      const post = await firestoreRestGet(cfg.firebaseProjectId, 'posts', String(body.postId), auth.user.bearerToken);
+      authorized = Boolean(post && String(post.authorId || '') === auth.user.uid);
+    }
+    if (!authorized) {
+      try {
+        const queryResp = await fetch(`${firestoreBaseUrl(cfg.firebaseProjectId)}:runQuery`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${auth.user.bearerToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'posts' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'telegramMessageId' },
+                  op: 'EQUAL',
+                  value: { integerValue: String(msgIdNum) },
+                },
+              },
+              limit: 2,
+            },
+          }),
+        });
+        const rows = (await queryResp.json().catch(() => [])) as any[];
+        const docs = Array.isArray(rows) ? rows.map((r) => decodeFirestoreDoc(r?.document)).filter(Boolean) : [];
+        if (docs.length > 0 && docs.every((d: any) => String(d.authorId || '') === auth.user!.uid)) {
+          authorized = true;
+        }
+      } catch {}
+    }
+    if (!authorized) {
       return jsonResponse({ error: 'এই মিডিয়াটি ডিলিট করার অনুমতি আপনার নেই।' }, 403, corsHeaders);
     }
   }
@@ -1506,8 +1648,12 @@ async function handleVideoDelete(
 
   const [archiveRes, publicDeleted, privateDeleted] = await Promise.all([
     firestoreRestSet(cfg.firebaseProjectId, 'deletedVideoArchives', postId, archiveEntry, auth.user.bearerToken),
-    firestoreRestDelete(cfg.firebaseProjectId, 'posts', postId, auth.user.bearerToken),
-    firestoreRestDelete(cfg.firebaseProjectId, 'privateVideos', postId, auth.user.bearerToken),
+    publicDoc
+      ? firestoreRestDelete(cfg.firebaseProjectId, 'posts', postId, auth.user.bearerToken)
+      : Promise.resolve(true),
+    privateDoc
+      ? firestoreRestDelete(cfg.firebaseProjectId, 'privateVideos', postId, auth.user.bearerToken)
+      : Promise.resolve(true),
   ]);
 
   if (!publicDeleted || !privateDeleted) {
@@ -1603,12 +1749,14 @@ function formatNominatimResult(item: any): LocationSuggestion | null {
         .filter((p) => p && p.toLowerCase() !== primary.toLowerCase())
     )
   );
-  const subtitle = subParts.slice(0, 3).join(', ');
-  const displayName = subtitle ? `${primary}, ${subtitle}` : String(item.display_name || primary);
+  const subtitle = subParts.slice(0, 3).join(', ') || String(item.display_name || '').trim();
+  const fullLabel = (subParts.length > 0 ? `${primary}, ${subParts[0]}` : primary).slice(0, 120);
+  const displayName = subtitle && subtitle !== primary ? `${primary}, ${subtitle}` : String(item.display_name || primary);
   return {
     id: String(item.place_id || `${item.lat || ''},${item.lon || ''}:${primary}`),
     name: primary,
     subtitle,
+    fullLabel,
     displayName,
     lat: item.lat ? String(item.lat) : undefined,
     lon: item.lon ? String(item.lon) : undefined,
@@ -1761,6 +1909,7 @@ async function handleAppDownload(
     ...corsHeaders,
     'Content-Type': 'application/vnd.android.package-archive',
     'Content-Disposition': `attachment; filename="${safeName}"`,
+    'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
   };
   if (Number(active.fileSize) > 0) {
@@ -1768,14 +1917,43 @@ async function handleAppDownload(
   }
   if (isHead) return new Response(null, { status: 200, headers });
 
+  // Single-part APK supports HTTP Range resume for Android DownloadManager
+  if (parts.length === 1 && parts[0]?.fileId) {
+    const singleFileId = parts[0].fileId;
+    let resolved = await resolveTelegramFilePath(env, singleFileId);
+    const upstreamHeaders: Record<string, string> = {};
+    const rawRange = (request.headers.get('range') || '').trim();
+    if (rawRange) upstreamHeaders.Range = rawRange;
+    const makeUrl = (fp: string) => `${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${fp.replace(/^\/+/, '')}`;
+    let upstream = await fetch(makeUrl(resolved.filePath), { headers: upstreamHeaders });
+    if (upstream.status === 404) {
+      filePathCache.delete(singleFileId);
+      resolved = await resolveTelegramFilePath(env, singleFileId);
+      upstream = await fetch(makeUrl(resolved.filePath), { headers: upstreamHeaders });
+    }
+    if (!upstream.ok && upstream.status !== 206) {
+      return jsonResponse({ error: 'Telegram Storage থেকে APK ডাউনলোড করা যায়নি।' }, upstream.status || 502, corsHeaders);
+    }
+    const cl = upstream.headers.get('content-length');
+    const cr = upstream.headers.get('content-range');
+    if (cl) headers['Content-Length'] = cl;
+    if (cr) headers['Content-Range'] = cr;
+    return new Response(upstream.body, { status: upstream.status, headers });
+  }
+
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   (async () => {
     const writer = writable.getWriter();
     try {
       for (const part of parts) {
         if (!part?.fileId) continue;
-        const resolved = await resolveTelegramFilePath(env, part.fileId);
-        const upstream = await fetch(`${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${resolved.filePath.replace(/^\/+/, '')}`);
+        let resolved = await resolveTelegramFilePath(env, part.fileId);
+        let upstream = await fetch(`${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${resolved.filePath.replace(/^\/+/, '')}`);
+        if (upstream.status === 404) {
+          filePathCache.delete(part.fileId);
+          resolved = await resolveTelegramFilePath(env, part.fileId);
+          upstream = await fetch(`${cfg.apiBaseUrl}/file/bot${cfg.botToken}/${resolved.filePath.replace(/^\/+/, '')}`);
+        }
         if (!upstream.ok || !upstream.body) {
           throw new Error(`APK part download failed (${upstream.status})`);
         }
@@ -1793,6 +1971,226 @@ async function handleAppDownload(
   })();
 
   return new Response(readable, { status: 200, headers });
+}
+
+async function handleAppDelete(
+  request: Request,
+  env: WorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, false);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+  if (!auth.user.isAdmin) {
+    return jsonResponse({ error: 'শুধুমাত্র এডমিন APK মুছে ফেলতে পারবেন।' }, 403, corsHeaders);
+  }
+  const cfg = getConfig(env);
+  const active = await firestoreRestGet(cfg.firebaseProjectId, 'appSettings', 'androidApk', auth.user.bearerToken);
+  const parts: Array<{ messageId?: number; chatId?: string }> = Array.isArray(active?.parts) ? active.parts : [];
+  if (cfg.botToken) {
+    for (const part of parts) {
+      const mid = Number(part?.messageId || 0);
+      if (Number.isInteger(mid) && mid > 0) {
+        await callTelegramApi(env, 'deleteMessage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: String(part.chatId || cfg.channelId), message_id: mid }),
+        }).catch(() => {});
+      }
+    }
+  }
+  await firestoreRestDelete(cfg.firebaseProjectId, 'appSettings', 'androidApk', auth.user.bearerToken);
+  return jsonResponse({ ok: true, deleted: true }, 200, corsHeaders);
+}
+
+async function handleAdminDeletedVideosList(
+  request: Request,
+  env: WorkerEnv,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, false);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+  if (!auth.user.isAdmin) {
+    return jsonResponse({ error: 'শুধুমাত্র এডমিন ডিলিট আর্কাইভ দেখতে পারবেন।' }, 403, corsHeaders);
+  }
+  const cfg = getConfig(env);
+  const url = new URL(request.url);
+  const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+
+  const [fsEntries, auditEntries] = await Promise.all([
+    firestoreRestList(cfg.firebaseProjectId, 'deletedVideoArchives', auth.user.bearerToken, 200),
+    firestoreRestList(cfg.firebaseProjectId, 'videoArchiveAuditLogs', auth.user.bearerToken, 100),
+  ]);
+
+  let items = fsEntries
+    .map((entry) => {
+      const vid = String(entry.videoId || entry.id || '');
+      return {
+        ...entry,
+        videoId: vid,
+        deletedPreviewSvgDataUrl:
+          entry.deletedPreviewSvgDataUrl ||
+          buildDeletedOverlayPreviewSvgDataUrl({
+            videoId: vid,
+            username: String(entry.ownerUsername || 'user'),
+            messageId: Number(entry.telegramMessageId) || 0,
+            deletedAt: String(entry.deletedAt || new Date().toISOString()),
+            caption: String(entry.originalCaption || ''),
+          }),
+      };
+    })
+    .filter((item) => item.videoId)
+    .sort((a: any, b: any) => (Date.parse(String(b.deletedAt || '')) || 0) - (Date.parse(String(a.deletedAt || '')) || 0));
+
+  if (q) {
+    items = items.filter((item: any) =>
+      String(item.ownerUsername || '').toLowerCase().includes(q) ||
+      String(item.ownerDisplayName || '').toLowerCase().includes(q) ||
+      String(item.videoId || '').toLowerCase().includes(q) ||
+      String(item.telegramMessageId || '').toLowerCase().includes(q) ||
+      String(item.originalCaption || '').toLowerCase().includes(q)
+    );
+  }
+
+  const adminUid = auth.user.uid;
+  const appendSigned = async (raw: any) => {
+    if (typeof raw !== 'string') return undefined;
+    const match = raw.match(/\/api\/media\/stream\/([A-Za-z0-9_-]{8,256})/);
+    if (!match?.[1]) return raw;
+    const token = await signMediaAccessToken(env, match[1], adminUid, 'admin');
+    if (!token) return raw;
+    const sep = raw.includes('?') ? '&' : '?';
+    return raw.includes('token=') ? raw : `${raw}${sep}token=${encodeURIComponent(token)}`;
+  };
+
+  const archives = await Promise.all(
+    items.map(async (entry: any) => ({
+      ...entry,
+      adminPreviewVideoUrl: entry.originalPost?.videoUrl ? await appendSigned(entry.originalPost.videoUrl) : undefined,
+      adminPreviewImageUrl:
+        entry.originalPost?.coverImageUrl || entry.originalPost?.imageUrl
+          ? await appendSigned(entry.originalPost.coverImageUrl || entry.originalPost.imageUrl)
+          : undefined,
+    }))
+  );
+
+  const auditLogs = auditEntries
+    .sort((a: any, b: any) => (Date.parse(String(b.createdAt || '')) || 0) - (Date.parse(String(a.createdAt || '')) || 0))
+    .slice(0, 100);
+
+  return jsonResponse(
+    { ok: true, total: archives.length, archives, auditLogs },
+    200,
+    corsHeaders,
+    { 'Cache-Control': 'private, no-store' }
+  );
+}
+
+async function handleAdminRetryCaption(
+  request: Request,
+  env: WorkerEnv,
+  postId: string,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, false);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+  if (!auth.user.isAdmin) {
+    return jsonResponse({ error: 'শুধুমাত্র এডমিন এই কাজটি করতে পারবেন।' }, 403, corsHeaders);
+  }
+  const cfg = getConfig(env);
+  const entry = await firestoreRestGet(cfg.firebaseProjectId, 'deletedVideoArchives', postId, auth.user.bearerToken);
+  if (!entry) return jsonResponse({ error: 'আর্কাইভ রেকর্ড পাওয়া যায়নি।' }, 404, corsHeaders);
+
+  const captionRes = await updateTelegramDeletedCaption(env, {
+    chatId: String(entry.telegramChannelId || cfg.channelId),
+    messageId: Number(entry.telegramMessageId) || 0,
+    originalCaption: String(entry.originalCaption || ''),
+    videoId: postId,
+    username: String(entry.ownerUsername || 'user'),
+    mode: 'add',
+  });
+
+  await firestoreRestSet(
+    cfg.firebaseProjectId,
+    'deletedVideoArchives',
+    postId,
+    {
+      ...entry,
+      telegramCaptionStatus: captionRes.status,
+      telegramCaptionError: captionRes.error,
+      telegramCaptionUpdatedAt: captionRes.status === 'updated' ? new Date().toISOString() : entry.telegramCaptionUpdatedAt,
+    },
+    auth.user.bearerToken
+  );
+
+  return jsonResponse(
+    { ok: true, telegramCaptionStatus: captionRes.status, telegramCaptionError: captionRes.error },
+    200,
+    corsHeaders
+  );
+}
+
+async function handleAdminRestoreVideo(
+  request: Request,
+  env: WorkerEnv,
+  ctx: WorkerExecutionContext,
+  postId: string,
+  corsHeaders: Record<string, string>
+): Promise<Response> {
+  const auth = await requireAuthUser(request, env, false);
+  if (!auth.user) return jsonResponse({ error: auth.error }, auth.status || 401, corsHeaders);
+  if (!auth.user.isAdmin) {
+    return jsonResponse({ error: 'শুধুমাত্র এডমিন ভিডিও পুনরুদ্ধার করতে পারবেন।' }, 403, corsHeaders);
+  }
+  const cfg = getConfig(env);
+  const entry = await firestoreRestGet(cfg.firebaseProjectId, 'deletedVideoArchives', postId, auth.user.bearerToken);
+  if (!entry || !entry.originalPost) {
+    return jsonResponse({ error: 'পুনরুদ্ধারের জন্য আর্কাইভ রেকর্ড পাওয়া যায়নি।' }, 404, corsHeaders);
+  }
+
+  const restoreAsPrivate = entry.privacyStatus === 'private';
+  const restoredPost: Record<string, any> = {
+    ...entry.originalPost,
+    id: postId,
+    isArchived: false,
+    audience: restoreAsPrivate ? 'private' : 'public',
+    privacyStatus: restoreAsPrivate ? 'private' : 'public',
+    deletionStatus: 'active',
+    deletion_status: 'active',
+    storageRetentionStatus: 'active',
+    storage_retention_status: 'active',
+    updatedAt: new Date().toISOString(),
+  };
+
+  const setRes = await firestoreRestSet(
+    cfg.firebaseProjectId,
+    restoreAsPrivate ? 'privateVideos' : 'posts',
+    postId,
+    restoredPost,
+    auth.user.bearerToken
+  );
+  if (!setRes.ok) {
+    return jsonResponse({ error: 'ভিডিওটি পুনরুদ্ধার করতে ডেটাবেস আপডেট ব্যর্থ হয়েছে।' }, 500, corsHeaders);
+  }
+
+  await firestoreRestDelete(cfg.firebaseProjectId, 'deletedVideoArchives', postId, auth.user.bearerToken);
+
+  ctx.waitUntil(
+    (async () => {
+      await adjustAuthorPostCount(cfg.firebaseProjectId, String(entry.ownerId || ''), 1, auth.user!.bearerToken);
+      if (Number(entry.telegramMessageId) > 0) {
+        await updateTelegramDeletedCaption(env, {
+          chatId: String(entry.telegramChannelId || cfg.channelId),
+          messageId: Number(entry.telegramMessageId),
+          originalCaption: String(entry.originalCaption || ''),
+          videoId: postId,
+          username: String(entry.ownerUsername || 'user'),
+          mode: 'remove',
+        });
+      }
+    })()
+  );
+
+  return jsonResponse({ ok: true, videoId: postId, privacyStatus: restoreAsPrivate ? 'private' : 'public' }, 200, corsHeaders);
 }
 
 function roundMoney(amount: number): number {
@@ -1863,12 +2261,31 @@ async function handleBoostValidateOrder(
   const multRaw = Number(pricingData.discountMultiplier);
   const multiplier = Number.isFinite(multRaw) && multRaw > 0 && multRaw <= 2 ? multRaw : 0.5;
   const currency = pricingData.currency === 'USD' ? 'USD' : 'BDT';
+  const allowMultiple = pricingData.allowMultipleServicesPerOrder !== false;
+
+  const screenshotMimeType = String(body.screenshotMimeType || '').trim().toLowerCase();
+  const screenshotFileSize = Number(body.screenshotFileSize || 0);
+  if (screenshotMimeType && !new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']).has(screenshotMimeType)) {
+    return jsonResponse({ error: 'শুধুমাত্র JPG, JPEG, PNG অথবা WEBP স্ক্রিনশট গ্রহণযোগ্য।' }, 400, corsHeaders);
+  }
+  if (screenshotFileSize > 10 * 1024 * 1024) {
+    return jsonResponse({ error: 'স্ক্রিনশট ফাইলের সাইজ সর্বোচ্চ 10MB হতে পারবে।' }, 400, corsHeaders);
+  }
+  if (!allowMultiple && rawServices.length > 1) {
+    return jsonResponse({ error: 'প্রতি অর্ডারে শুধুমাত্র একটি Boost সার্ভিস নেওয়া যাবে।' }, 400, corsHeaders);
+  }
+
+  const seenTypes = new Set<string>();
   const validatedServices: any[] = [];
   let referenceTotalAmount = 0;
   let totalAmount = 0;
 
   for (const item of rawServices) {
     const sType = String(item?.serviceType || '').trim().toLowerCase();
+    if (!['likes', 'comments', 'followers', 'saves', 'reposts'].includes(sType) || seenTypes.has(sType)) {
+      return jsonResponse({ error: 'অবৈধ বা ডুপ্লিকেট Boost সার্ভিস নির্বাচন করা হয়েছে।' }, 400, corsHeaders);
+    }
+    seenTypes.add(sType);
     const sCfg = pricingData.services?.[sType];
     if (!sCfg || sCfg.enabled !== true) {
       return jsonResponse({ error: `${sType} সার্ভিসটি বর্তমানে বন্ধ রয়েছে।` }, 400, corsHeaders);
@@ -1892,11 +2309,19 @@ async function handleBoostValidateOrder(
         : roundMoney(refTotal * multiplier);
     } else {
       isCustom = true;
+      if (sCfg.customEnabled !== true) {
+        return jsonResponse({ error: `${sCfg.label || sType}-এ কাস্টম পরিমাণ বন্ধ রয়েছে।` }, 400, corsHeaders);
+      }
       qty = Number(item?.quantity);
       if (!Number.isInteger(qty) || qty < 1) return jsonResponse({ error: 'কাস্টম পরিমাণ কমপক্ষে ১ হতে হবে।' }, 400, corsHeaders);
       const unitRef = Math.max(0, Number(sCfg.referencePricePerUnit) || 0);
+      if (unitRef <= 0) return jsonResponse({ error: `${sCfg.label || sType}-এর ইউনিট মূল্য এখনো সেট করা হয়নি।` }, 400, corsHeaders);
       refTotal = roundMoney(qty * unitRef);
       subTotal = roundMoney(refTotal * multiplier);
+    }
+
+    if (subTotal <= 0) {
+      return jsonResponse({ error: `${sCfg.label || sType}-এর মূল্য ০ এর বেশি হতে হবে।` }, 400, corsHeaders);
     }
 
     referenceTotalAmount = roundMoney(referenceTotalAmount + refTotal);
@@ -1916,6 +2341,21 @@ async function handleBoostValidateOrder(
       subtotal: subTotal,
       fulfillmentStatus: 'Pending',
     });
+  }
+
+  if (totalAmount <= 0) {
+    return jsonResponse({ error: 'মোট মূল্য ০ এর বেশি হতে হবে।' }, 400, corsHeaders);
+  }
+  const reportedPaid = Number(body.amountPaidReported ?? totalAmount);
+  if (!Number.isFinite(reportedPaid) || Math.abs(reportedPaid - totalAmount) > 0.5) {
+    return jsonResponse(
+      {
+        error: `মূল্য পরিবর্তন হয়েছে বা মেলেনি। বর্তমান মোট প্রদেয় পরিমাণ: ${currency === 'USD' ? '$' : '৳'}${totalAmount}`,
+        expectedTotalAmount: totalAmount,
+      },
+      400,
+      corsHeaders
+    );
   }
 
   return jsonResponse(
@@ -2081,15 +2521,22 @@ async function handleApiRequest(
     }
   }
 
-  // Media stream & warm
-  const streamMatch = path.match(/^\/api\/media\/stream\/([A-Za-z0-9_-]{8,256})$/);
+  // Media stream & warm (decode safely)
+  const streamMatch = path.match(/^\/api\/media\/stream\/([^/]+)$/);
   if (streamMatch && (method === 'GET' || method === 'HEAD')) {
-    return handleMediaStream(request, env, ctx, streamMatch[1], method === 'HEAD', corsHeaders);
+    let decodedId = streamMatch[1];
+    try {
+      decodedId = decodeURIComponent(streamMatch[1]);
+    } catch {}
+    return handleMediaStream(request, env, ctx, decodedId, method === 'HEAD', corsHeaders);
   }
 
-  const warmMatch = path.match(/^\/api\/media\/warm\/([A-Za-z0-9_-]{8,256})$/);
+  const warmMatch = path.match(/^\/api\/media\/warm\/([^/]+)$/);
   if (warmMatch && method === 'GET') {
-    const fileId = warmMatch[1];
+    let fileId = warmMatch[1];
+    try {
+      fileId = decodeURIComponent(warmMatch[1]);
+    } catch {}
     if (cfg.botToken && TELEGRAM_FILE_ID_REGEX.test(fileId)) {
       ctx.waitUntil(resolveTelegramFilePath(env, fileId).catch(() => {}));
     }
@@ -2128,6 +2575,21 @@ async function handleApiRequest(
     );
   }
 
+  if (
+    (path === '/api/media/upload-chunk' || path === '/api/media/upload-complete') &&
+    method === 'POST'
+  ) {
+    return jsonResponse(
+      { ok: false, useDirectUpload: true, error: 'অনুগ্রহ করে পুনরায় আপলোড শুরু করুন (Direct Upload মোড)।' },
+      400,
+      corsHeaders
+    );
+  }
+
+  if (path.startsWith('/api/media/upload-status/') && method === 'GET') {
+    return jsonResponse({ ok: false, status: 'error', error: 'আপলোড জব পাওয়া যায়নি।' }, 404, corsHeaders);
+  }
+
   if (path === '/api/media/delete' && method === 'POST') {
     return handleMediaDelete(request, env, corsHeaders);
   }
@@ -2142,6 +2604,21 @@ async function handleApiRequest(
 
   if (path === '/api/videos/delete' && method === 'POST') {
     return handleVideoDelete(request, env, ctx, corsHeaders);
+  }
+
+  // Admin Deleted Video Archive Routes
+  if (path === '/api/admin/deleted-videos' && method === 'GET') {
+    return handleAdminDeletedVideosList(request, env, corsHeaders);
+  }
+
+  const retryCaptionMatch = path.match(/^\/api\/admin\/deleted-videos\/([A-Za-z0-9_-]{3,128})\/retry-caption$/);
+  if (retryCaptionMatch && method === 'POST') {
+    return handleAdminRetryCaption(request, env, retryCaptionMatch[1], corsHeaders);
+  }
+
+  const restoreVideoMatch = path.match(/^\/api\/admin\/deleted-videos\/([A-Za-z0-9_-]{3,128})\/restore$/);
+  if (restoreVideoMatch && method === 'POST') {
+    return handleAdminRestoreVideo(request, env, ctx, restoreVideoMatch[1], corsHeaders);
   }
 
   const videoGetMatch = path.match(/^\/api\/videos\/([A-Za-z0-9_-]{3,128})$/);
@@ -2180,6 +2657,28 @@ async function handleApiRequest(
 
   if (path === '/api/app/download' && (method === 'GET' || method === 'HEAD')) {
     return handleAppDownload(request, env, method === 'HEAD', corsHeaders);
+  }
+
+  if (path === '/api/app/delete' && method === 'POST') {
+    return handleAppDelete(request, env, corsHeaders);
+  }
+
+  if (
+    (path === '/api/app/upload-init' || path === '/api/app/upload-chunk' || path === '/api/app/upload-complete') &&
+    method === 'POST'
+  ) {
+    return jsonResponse(
+      {
+        error:
+          'বড় APK ফাইল মাল্টি-পার্ট আপলোড করতে Node ব্যাকএন্ড (server.ts) প্রয়োজন। Cloudflare-এ APK ডাউনলোড ও মুছে ফেলা সরাসরি কাজ করে।',
+      },
+      501,
+      corsHeaders
+    );
+  }
+
+  if (path.startsWith('/api/app/upload-status/') && method === 'GET') {
+    return jsonResponse({ ok: false, status: 'error', error: 'APK আপলোড জব পাওয়া যায়নি।' }, 404, corsHeaders);
   }
 
   if (path === '/api/boost/validate-order' && method === 'POST') {
