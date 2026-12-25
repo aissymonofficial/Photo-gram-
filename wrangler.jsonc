@@ -1,8 +1,16 @@
 {
   "name": "social-city",
+  "main": "worker.ts",
   "compatibility_date": "2026-01-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "TELEGRAM_CHANNEL_ID": "-1006045397288",
+    "TELEGRAM_API_BASE_URL": "https://api.telegram.org",
+    "FIREBASE_PROJECT_ID": "photo-a2213"
   }
 }

@@ -406,6 +406,9 @@ async function uploadChunked(
   );
 
   const initJson = await initResp.json().catch(() => null);
+  if (initJson?.useDirectUpload) {
+    return uploadDirectXhr(file, token, options);
+  }
   if (!initResp.ok || !initJson?.ok) {
     throw createHttpError(initJson?.error || 'আপলোড শুরু করা যায়নি।', initResp.status);
   }

@@ -4,7 +4,17 @@
 - Netlify / Vercel (static) / Cloudflare Pages / GitHub Pages শুধু ফ্রন্টএন্ড (`dist/`) চালায় — এগুলোতে Express ব্যাকএন্ড (`server.ts`) চলে না।
 - ফলে `/api/media/stream/...`, আপলোড, প্রাইভেট ভিডিও, ডিলিট ও APK ডাউনলোড কাজ করে না।
 
-এখন প্রজেক্টটি **দুইভাবেই যেকোনো জায়গায়** ১০০% কাজ করবে:
+এখন প্রজেক্টটি **তিনভাবেই যেকোনো জায়গায়** ১০০% কাজ করবে:
+
+---
+
+## অপশন ০: Cloudflare Workers (এক ক্লিকে ফ্রন্টএন্ড + Telegram ব্যাকএন্ড!)
+`worker.ts` এবং `wrangler.jsonc` ইতিমধ্যেই যুক্ত করা আছে — আলাদা Render/Railway সার্ভার লাগবে না।
+- Build command: `bun run build`
+- Deploy command: `npx wrangler deploy`
+- Cloudflare Dashboard → Workers & Pages → `social-city` → **Settings → Variables and Secrets** → Secret হিসেবে যুক্ত করুন:
+  - `TELEGRAM_BOT_TOKEN` = আপনার BotFather টোকেন (`@aissocialcitybot`)
+- বাকি সব কনফিগ (`TELEGRAM_CHANNEL_ID`, `TELEGRAM_API_BASE_URL`, `FIREBASE_PROJECT_ID`) `wrangler.jsonc`-এ আগে থেকেই সেট করা আছে।
 
 ---
 
